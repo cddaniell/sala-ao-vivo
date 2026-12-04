@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sala dos Robôs ao Vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter+Tight:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sala de controle à noite, divertida mas com números sérios
+   IDEA: um pregão de robôs: cada um na sua mesa, com o placar flutuando em cima da cabeça
+   PICTURE: a sala 3D ao vivo com os 4 robôs digitando e o telão do Bitcoin
+   COLOUR and TYPE: azul-noite profundo, cada robô com sua cor neon (laranja, água, amarelo, coral); Chakra Petch + Inter Tight
+   LAYOUT: sala em cima, placar dos robôs, ficha do robô escolhido com chat, diário da sala */
+:root{color-scheme:dark;--bg:#0a0f1f;--panel:#121a33;--line:#243056;--ink:#eef2ff;--dim:#9aa6cf;--up:#4dff9a;--dn:#ff5d73}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter Tight",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.hd{font-family:"Chakra Petch",sans-serif;font-weight:700;line-height:1.1;margin:0}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:0 14px}
+button:focus-visible,input:focus-visible{outline:3px solid #7fb2ff;outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding:18px max(4vw,14px) 12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px 24px;max-width:calc(1240px + 8vw)}
+.top h1{font-size:clamp(26px,4vw,40px)}
+.top p{margin:4px 0 0;color:var(--dim)}
+.px{display:flex;gap:18px;flex-wrap:wrap}
+.px div{font-size:14px;color:var(--dim)}.px b{display:block;font:700 22px "Chakra Petch",sans-serif;color:var(--ink);transition:color .4s}
+.px b.up{color:var(--up)}.px b.dn{color:var(--dn)}
+.live{font-size:.45em;vertical-align:middle;background:var(--dn);color:#fff;padding:3px 8px;border-radius:6px;letter-spacing:.02em}
+.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:middle;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.2}}
+</style>
+<header class="top">
+  <div><h1>Sala dos Robôs <span class="live">ao vivo</span></h1><p id="turno">Preparando a sala...</p></div>
+  <div class="px"><div>Bitcoin<b class="num" id="pBTC">—</b></div><div>Ethereum<b class="num" id="pETH">—</b></div></div>
+</header>
+
+<style>
+.stage{position:relative;margin:0 max(4vw,14px);height:clamp(340px,58vw,620px);max-width:1240px;border-radius:18px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#1a2550,#070b18);border:1px solid var(--line);touch-action:pan-y}
+.stage canvas{display:block;width:100%;height:100%}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;background:#0a0f1fcc;backdrop-filter:blur(4px);border:2px solid var(--c);border-radius:10px;padding:5px 9px;text-align:center;min-height:0;font-size:12px;line-height:1.3;white-space:nowrap}
+.lbl b{display:block;font:700 13px "Chakra Petch",sans-serif;color:var(--c)}
+.lbl .g{color:var(--up)}.lbl .l{color:var(--dn)}
+.lbl.sel{box-shadow:0 0 0 3px #fff8}
+@media(max-width:600px){.stage{height:420px}.lbl{font-size:9px;padding:2px 5px;border-width:1.5px}.lbl b{font-size:10px}.lbl span{display:block}}
+.bub{position:absolute;left:0;top:0;pointer-events:none;background:#fff;color:#0a0f1f;font:700 13px "Chakra Petch",sans-serif;padding:5px 9px;border-radius:10px;white-space:nowrap;opacity:0;transition:opacity .3s}
+.bub.on{opacity:1}
+.hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--dim);pointer-events:none}
+.fail{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);padding:20px;text-align:center}
+</style>
+<div class="stage" id="stage"><p class="hint">Arraste para girar · toque no placar de um robô</p></div>
+<p style="margin:10px max(4vw,14px) 0;color:var(--dim);font-size:14px;max-width:1240px">Cada robô começou com US$ 1.000 fictícios. Preço ao vivo da Coinbase, notícias lidas a cada 3 minutos e estudo a cada hora. Nenhuma ordem vai para corretora.</p>
+
+<style>
+.band{padding:24px max(4vw,14px);max-width:calc(1240px + 8vw)}
+.band h2{font-size:22px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right}
+th{font-size:13px;color:var(--dim);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover{background:#ffffff08}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
+</style>
+<section class="band">
+  <h2>Placar</h2>
+  <table class="stack"><thead><tr><th>Robô</th><th>Saldo</th><th>Resultado</th><th>Ganhou</th><th>Perdeu</th><th>Acertos</th><th>Versão</th></tr></thead><tbody id="rank"></tbody></table>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h3{font-size:24px;color:var(--c)}
+.card .sub{color:var(--dim);margin:2px 0 12px}
+.card ul{margin:6px 0 0;padding-left:20px}.card li{margin:4px 0}
+.k{font-size:13px;color:var(--dim);margin-top:14px;font-weight:600}
+.empty{color:var(--dim)}
+</style>
+<section class="band grid">
+  <article class="card" id="ficha"></article>
+  <article class="card" id="licoes"></article>
+</section>
+
+<style>
+.hum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.hum>div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.hum small{color:var(--dim)}.hum b{display:block;font:700 22px "Chakra Petch",sans-serif}
+.bar{height:8px;background:#0a0f1f;border-radius:4px;position:relative;margin-top:8px}.bar i{position:absolute;top:0;bottom:0;border-radius:4px}
+.bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--line)}
+.news{display:grid;gap:2px}
+.news a,.news div.n{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.news a:hover .tt{text-decoration:underline}
+.chip{font:700 13px "Chakra Petch",sans-serif;text-align:center;border-radius:8px;padding:4px 0;align-self:start}
+.meta{color:var(--dim);font-size:13px}
+@media(max-width:600px){.hum{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band">
+  <h2>Humor das notícias</h2>
+  <div class="hum" id="hum"></div>
+  <div class="news" id="news"><p class="empty">Lendo as primeiras notícias...</p></div>
+</section>
+
+<style>
+.diary{display:grid;gap:8px}
+.diary div{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.diary time{color:var(--dim);font-size:14px}
+.study{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:16px}
+</style>
+<section class="band">
+  <h2>Diário da sala</h2>
+  
+  <div class="diary" id="diary"></div>
+</section>
+
+<style>
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--dim)}}
+.uest{color:var(--dim);font-size:14px;margin-top:10px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const FALLBACK=[['turbo','Turbo','#ff8a1f'],['zen','Zen','#3ee6c4'],['faisca','Faísca','#ffd23f'],['escudo','Escudo','#ff5d73'],['nova','Nova','#6aa8ff'],['rocha','Rocha','#c7d36f']];
+const BOTS=FALLBACK.map(([id,nome,cor])=>({id,nome,cor}));
+const $=id=>document.getElementById(id);
+const usd=(n,d=2)=>'US$ '+(+n||0).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const T=v=>String(v??'');
+let S=null,sel='turbo';
+const bd=id=>(S&&Array.isArray(S.robos)&&S.robos.find(r=>r.id===id))||{};
+const eq=r=>(+r.caixa||0)+(+r.qtd||0)*(S?.precos?.[r.moedaPos]||0);
+const ago=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return isNaN(m)?'':m<1?'agora':m<60?`há ${m} min`:`há ${Math.round(m/60)} h`};
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+
+function status(){if(!S)return;const ok=Date.now()-lastTick<15000;$('turno').textContent=`${ok?'Preço ao vivo':'Sem preço ao vivo agora'} · ${T(S.estudos)} estudos feitos · próximo estudo em ${T(S.proximoEstudoMin)} min${S.ia?' · notícias lidas por IA':''}`}
+function precos(){for(const m of ['BTC','ETH']){const e=$('p'+m),v=S?.precos?.[m];if(!v)continue;const old=+e.dataset.v||v;e.textContent=usd(v,m==='BTC'?0:2);e.className='num '+(v>old?'up':v<old?'dn':'');e.dataset.v=v}}
+function humor(){const H=$('hum');H.textContent='';for(const [k,n] of [['BTC','Bitcoin'],['ETH','Ethereum'],['MACRO','Economia e regras']]){const v=+(S?.humor?.[k])||0,c=el('div');
+  const b=el('b','num',(v>0?'+':'')+v.toFixed(2).replace('.',','));b.style.color=v>0.1?'var(--up)':v<-0.1?'var(--dn)':'var(--ink)';
+  const bar=el('div','bar'),i=el('i');i.style.background=v>=0?'var(--up)':'var(--dn)';i.style.left=v>=0?'50%':(50+v*50)+'%';i.style.width=Math.abs(v)*50+'%';bar.append(i);
+  c.append(el('small','',n),b,el('small','',v>0.1?"otimista":v<-0.1?"pessimista":"neutro"),bar);H.append(c)}
+ const N=$('news');N.textContent='';const ns=Array.isArray(S?.noticias)?S.noticias.slice(-20).reverse():[];if(!ns.length)N.append(el('p','empty','Lendo as primeiras notícias...'));
+ for(const n of ns){const a=el(n.link&&n.link.startsWith('https://')?'a':'div','n');if(a.tagName==='A'){a.href=n.link;a.target='_blank';a.rel='noopener'}
+  const v=+n.nota||0,ch=el('span','chip num',(v>0?'+':'')+v.toFixed(1).replace('.',','));ch.style.background=v>0.1?'#4dff9a22':v<-0.1?'#ff5d7322':'#ffffff10';ch.style.color=v>0.1?'var(--up)':v<-0.1?'var(--dn)':'var(--dim)';
+  const tx=el('div');tx.append(el('div','tt',T(n.resumo||n.titulo)),el('div','meta',`${T(n.fonte)} · ${(n.temas||[]).join(', ')} · ${ago(n.t)}`));a.append(ch,tx);N.append(a)}}
+function render(){
+ status();precos();humor();
+ const heads=['Robô','Saldo','Resultado','Ganhou','Perdeu','Acertos','Versão'];
+ const rows=BOTS.map(b=>({b,r:bd(b.id)})).sort((x,y)=>eq(y.r)-eq(x.r)),tb=$('rank');tb.textContent='';
+ for(const {b,r} of rows){const tr=el('tr'),has=r.caixa!=null,res=eq(r)-1000;
+  [b.nome,has?usd(eq(r)):'—',has?(res>=0?'+':'')+usd(res):'—',usd(r.ganhos),usd(r.perdas),`${+r.acertos||0} de ${(+r.acertos||0)+(+r.erros||0)}`,'v'+(r.versao||1)].forEach((c,i)=>{
+   const td=el('td',i?'num':'',c);td.dataset.l=heads[i];if(!i){const d=el('span','dot');d.style.background=b.cor;td.prepend(d)}
+   if(i===2&&has)td.style.color=res>=0?'var(--up)':'var(--dn)';if(i===3)td.style.color='var(--up)';if(i===4)td.style.color='var(--dn)';tr.append(td)});
+  tr.onclick=()=>pick(b.id);tb.append(tr)}
+ const b=BOTS.find(x=>x.id===sel),r=bd(sel),f=$('ficha'),L=$('licoes');
+ for(const c of [f,L]){c.style.setProperty('--c',b.cor);c.textContent=''}
+ const cart=r.qtd>0?`Caixa ${usd(r.caixa)} · ${(+r.qtd).toFixed(6)} ${T(r.moedaPos)} (comprou a ${usd(r.custo)})`:`Caixa ${usd(r.caixa)} · sem posição aberta`;
+ f.append(el('h3','',b.nome+' · versão '+(r.versao||1)),el('p','sub',r.perfil||''),el('p','',r.fala?'"'+r.fala+'"':'Aguardando a primeira rodada.'),
+  el('div','k','Agora'),el('p','',T(r.status||'—')),el('div','k','Regra atual'),el('p','',T(r.regras||'—')),el('div','k','Carteira'),el('p','num',r.caixa!=null?cart:'—'));
+ f.lastChild.style.whiteSpace='normal';
+ L.append(el('h3','',`O que ${b.nome} aprendeu`));const ul=el('ul');const ls=Array.isArray(r.licoes)?r.licoes.slice(-8).reverse():[];
+ if(!ls.length)ul.append(el('li','','Ainda nada: as lições aparecem depois dos primeiros estudos e operações.'));ls.forEach(x=>ul.append(el('li','',T(x))));
+ L.append(ul);if(r.ultimoEstudo)L.append(el('p','uest','Último estudo: '+T(r.ultimoEstudo)));
+ const D=$('diary');D.textContent='';const dd=Array.isArray(S?.diario)?S.diario.slice(-30).reverse():[];
+ if(!dd.length)D.append(el('p','empty','O diário começa na primeira rodada.'));
+ for(const e of dd){const row=el('div'),dt=new Date(e.t),t=el('time','',isNaN(dt)?'':dt.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),p=el('span');const bb=BOTS.find(x=>x.id===e.robo);
+  if(bb){const n=el('b','',bb.nome+': ');n.style.color=bb.cor;p.append(n)}p.append(T(e.texto));row.append(t,p);D.append(row)}
+ paint()}
+function pick(id){sel=id;render();labels.forEach(l=>l.el.classList.toggle('sel',l.id===id))}
+
+let lastTick=0;
+function conectar(){const es=new EventSource('api/ao-vivo');
+ es.addEventListener('estado',e=>{const d=JSON.parse(e.data);if(S?.precos&&!d.precos.BTC)d.precos=S.precos;S=d;lastTick=Date.now();render()});
+ es.addEventListener('precos',e=>{const d=JSON.parse(e.data);if(!S)return;S.precos={BTC:d.BTC,ETH:d.ETH};lastTick=Date.now();precos();status();
+  const l=S.velas;if(l){l.BTC.length&&(l.BTC[l.BTC.length-1]=d.BTC);}});
+ es.addEventListener('acao',e=>{const d=JSON.parse(e.data);falar(d.robo,d.texto)});
+ es.addEventListener('evento',e=>{const d=JSON.parse(e.data);if(d.robo&&/^Li /.test(d.texto))falar(d.robo,'Lendo notícia...')});
+ es.onerror=()=>{status()}}
+const bubs={};function falar(id,t){const b=bubs[id];if(!b)return;b.textContent=t;b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('on'),6000)}
+
+/* ---------- sala 3D ---------- */
+const stage=$('stage'),labels=[],screens=[];let wallTex=null,wallCtx=null;
+function paint(){
+ if(wallCtx){const c=wallCtx,W=512,H=256;c.fillStyle='#04121f';c.fillRect(0,0,W,H);c.fillStyle='#f7931a';c.font='bold 30px sans-serif';c.fillText('BTC '+(S?.precos?.BTC?usd(S.precos.BTC,0):''),20,44);
+  const h=(S?.velas?.BTC||[]).map(Number).filter(Boolean);if(h.length>1){const mn=Math.min(...h),mx=Math.max(...h),rg=mx-mn||1;c.lineWidth=5;c.strokeStyle=h.at(-1)>=h[0]?'#4dff9a':'#ff5d73';c.beginPath();h.forEach((v,i)=>{const x=20+i*(W-40)/(h.length-1),y=H-24-(v-mn)/rg*(H-90);i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke()}
+  else{c.fillStyle='#9aa6cf';c.font='22px sans-serif';c.fillText('carregando o gráfico...',20,150)}wallTex.needsUpdate=true}
+ screens.forEach(sc=>{const c=sc.ctx,r=bd(sc.id),res=r.caixa!=null?eq(r)-1000:0;c.fillStyle='#050a14';c.fillRect(0,0,256,160);c.fillStyle=sc.cor;c.font='bold 22px sans-serif';c.fillText(sc.nome+' v'+(r.versao||1),12,30);
+  c.fillStyle=res>=0?'#4dff9a':'#ff5d73';c.font='bold 30px sans-serif';c.fillText((res>=0?'+':'')+res.toFixed(0),12,74);
+  c.fillStyle='#9aa6cf';c.font='16px sans-serif';c.fillText(T(r.status||'estudando...').slice(0,24),12,104);
+  for(let i=0;i<5;i++){c.fillStyle=sc.cor+'55';c.fillRect(12,118+i*7,60+((i*53+(r.operacoes||0)*17)%170),3)}sc.tex.needsUpdate=true});
+}
+if(window.THREE){try{
+ const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));stage.prepend(R.domElement);
+ const sc=new THREE.Scene();sc.fog=new THREE.Fog(0x070b18,16,34);
+ const cam=new THREE.PerspectiveCamera(44,1,.1,100);
+ sc.add(new THREE.HemisphereLight(0x8fb0ff,0x10142a,.55));const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(4,9,6);sc.add(dl);
+ const M=(c,e=0)=>new THREE.MeshStandardMaterial({color:c,emissive:e?c:0,emissiveIntensity:e,roughness:.6,metalness:.2});
+ const box=(w,h,d,m,x,y,z,p=sc)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);p.add(o);return o};
+ box(30,.2,18,M(0x141c38),0,-.1,0);const gr=new THREE.GridHelper(30,30,0x2a3870,0x1b2550);gr.position.y=.01;sc.add(gr);
+ box(30,9,.3,M(0x101733),0,4.5,-7);box(.3,9,18,M(0x0d1430),-15,4.5,2);box(.3,9,18,M(0x0d1430),15,4.5,2);
+ const wc=document.createElement('canvas');wc.width=512;wc.height=256;wallCtx=wc.getContext('2d');wallTex=new THREE.CanvasTexture(wc);
+ const wall=new THREE.Mesh(new THREE.PlaneGeometry(8,4),new THREE.MeshBasicMaterial({map:wallTex}));wall.position.set(0,4.8,-6.8);sc.add(wall);box(8.3,4.3,.1,M(0x000000),0,4.8,-6.87);
+ const robots=[];
+ BOTS.forEach((b,i)=>{const g=new THREE.Group();const ang=(i-2.5)*.34;g.position.set(Math.sin(ang)*9,0,-Math.cos(ang)*9+5.5);g.rotation.y=-ang;sc.add(g);
+  const col=new THREE.Color(b.cor),dark=M(0x222222);
+  box(2.4,.12,1.2,M(0x3a2a20),0,1.05,-.5,g);for(const [x,z] of [[-1.1,-.9],[1.1,-.9],[-1.1,-.1],[1.1,-.1]])box(.1,1,.1,dark,x,.5,z,g);
+  const cv=document.createElement('canvas');cv.width=256;cv.height=160;const tex=new THREE.CanvasTexture(cv);screens.push({id:b.id,nome:b.nome,cor:b.cor,ctx:cv.getContext('2d'),tex});
+  box(1.3,.85,.08,M(0x111111),0,1.65,-.85,g);const scr=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.75),new THREE.MeshBasicMaterial({map:tex}));scr.position.set(0,1.65,-.8);g.add(scr);box(.1,.4,.1,dark,0,1.25,-.85,g);
+  box(.9,.05,.3,M(0x222233),0,1.13,-.3,g);
+  const pl=new THREE.PointLight(col,.9,3.5);pl.position.set(0,1.8,-.4);g.add(pl);
+  box(.8,.1,.8,M(0x1c1c28),0,.6,.6,g);box(.1,.6,.1,dark,0,.3,.6,g);
+  const bot=new THREE.Group();bot.position.set(0,.65,.55);g.add(bot);
+  const body=M(0xc9d2e8),acc=M(col,.25);
+  box(.7,.75,.45,body,0,.45,0,bot);box(.72,.12,.47,acc,0,.2,0,bot);
+  const head=new THREE.Group();head.position.set(0,1.1,0);bot.add(head);box(.62,.48,.5,body,0,0,0,head);
+  box(.5,.2,.05,M(0x05070d),0,.03,-.26,head);box(.1,.06,.02,M(col,2),-.12,.03,-.29,head);box(.1,.06,.02,M(col,2),.12,.03,-.29,head);
+  box(.04,.25,.04,M(0x888888),0,.35,0,head);const tip=new THREE.Mesh(new THREE.SphereGeometry(.07,12,8),M(col,1.5));tip.position.set(0,.5,0);head.add(tip);
+  const arms=[-1,1].map(s=>{const a=new THREE.Group();a.position.set(s*.42,.72,0);bot.add(a);box(.14,.5,.14,body,0,-.22,-.05,a);box(.16,.12,.16,acc,0,-.48,-.05,a);a.rotation.x=-1.1;return a});
+  robots.push({id:b.id,head,arms,tip,ph:i*1.7});
+  const e=el('button','lbl');e.style.setProperty('--c',b.cor);stage.append(e);e.onclick=()=>pick(b.id);const bb=el('div','bub');stage.append(bb);bubs[b.id]=bb;labels.push({id:b.id,el:e,g,bb})});
+ let az=0,drag=null,auto=0,mob=false;
+ stage.addEventListener('pointerdown',e=>{if(e.target.closest('.lbl'))return;drag={x:e.clientX,a:az}});
+ addEventListener('pointermove',e=>{if(drag)az=Math.max(-.7,Math.min(.7,drag.a+(e.clientX-drag.x)*.004))});addEventListener('pointerup',()=>drag=null);
+ const v=new THREE.Vector3();
+ function size(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;mob=w<600;cam.fov=mob?72:44;cam.updateProjectionMatrix()}
+ const ro=new ResizeObserver(size);ro.observe(stage);size();
+ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ function frame(ms){const t=ms/1000;if(!drag&&!still)auto=Math.sin(t*.12)*.18;const a=az+auto;
+  const dz=mob?14.5:13;cam.position.set(Math.sin(a)*dz,mob?9.5:7,Math.cos(a)*dz+1);cam.lookAt(0,mob?1.2:1.6,-1.5);
+  robots.forEach(r=>{if(!still){const hot=bubs[r.id]?.classList.contains('on'),sp=hot?28:14;r.arms[0].rotation.x=-1.1+Math.sin(t*sp+r.ph)*(hot?.35:.18);r.arms[1].rotation.x=-1.1+Math.sin(t*sp+r.ph+2)*(hot?.35:.18);r.head.rotation.y=Math.sin(t*.5+r.ph)*.35;r.head.rotation.x=Math.sin(t*.8+r.ph)*.06;r.tip.material.emissiveIntensity=1+Math.sin(t*4+r.ph)}});
+  R.render(sc,cam);
+  const W=stage.clientWidth,H=stage.clientHeight;
+  labels.forEach((l,i)=>{v.set(0,mob&&i%2?3.9:2.75,.55);l.g.localToWorld(v);v.project(cam);const X=(v.x*.5+.5)*W,Y=(-v.y*.5+.5)*H;l.el.style.transform=`translate(${X}px,${Y}px) translate(-50%,-100%)`;l.bb.style.transform=`translate(${X}px,${Y-(mob?52:58)}px) translate(-50%,-100%)`;
+   const r=bd(l.id),b=BOTS.find(x=>x.id===l.id),k=(r.ganhos||0)+'|'+(r.perdas||0);if(l.k!==k){l.k=k;l.el.textContent='';l.el.append(el('b','',b.nome),el('span','g num','+'+usd(r.ganhos,0)),el('span','l num',' −'+usd(r.perdas,0)))}});
+  requestAnimationFrame(frame)}
+ paint();requestAnimationFrame(frame);
+}catch(e){stage.append(el('div','fail','Este aparelho não conseguiu abrir a sala 3D, mas o placar abaixo funciona normalmente.'))}}
+else stage.append(el('div','fail','Não consegui carregar a sala 3D. Confira a internet e recarregue.'));
+render();conectar();setInterval(()=>{status();if(S)render()},20000);
+}
+</script>
+</body>
+</html>
