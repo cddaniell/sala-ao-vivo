@@ -1,25 +1,29 @@
-# Sala dos Robôs ao Vivo
+# Escritório dos Robôs — ao vivo
 
-Seis robôs operam Bitcoin e Ethereum com **dinheiro fictício** (US$ 1.000 cada). Eles:
+15 robôs operam **Bitcoin, Ethereum e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada), divididos em 4 andares de um prédio:
 
-- **Veem o preço em tempo real**: recebem cada negócio da Coinbase na hora e decidem a cada 2 segundos.
-- **Leem notícias** a cada 3 minutos (Cointelegraph, Decrypt e Google Notícias em inglês e português) sobre Bitcoin, Ethereum, Fed, juros, inflação, regulação, ETFs e ataques hacker. Cada notícia ganha uma nota de -1 (ruim) a +1 (boa), e isso forma o "humor" de cada moeda. Notícia boa deixa o robô mais disposto a comprar. Notícia muito ruim faz ele vender e ficar de fora.
-- **Estudam sem parar**: a cada hora, cada um testa 40 versões da própria regra no histórico de preço e notícias que eles mesmos foram juntando, e pega ideias do colega que está indo melhor. Só troca de regra se a nova for melhor em dois trechos diferentes do histórico, para não aprender sorte. Quanto mais tempo ligado, mais histórico eles têm para estudar.
+| Andar | Mesa | Robôs |
+|---|---|---|
+| 01 | Bitcoin | Turbo (tendência), Zen (paciente), Escudo (defesa), Pulso (scalper) |
+| 02 | Ethereum | Faísca (caça quedas), Rocha (lento), Vela (scalper), Âncora (defesa) |
+| 03 | Ouro (XAUUSD) | Midas (tendência), Garimpo (caça quedas), Cofre (defesa), Lingote (scalper) |
+| 04 | Laboratório | Nova, Atlas e Eco: podem trocar de mercado conforme o que funcionar |
 
-O site mostra a sala 3D com os robôs digitando, o placar de ganho e perda em cima de cada um, balões quando compram ou vendem, o humor das notícias, as notícias com a nota de cada uma, as regras atuais, as lições e o diário.
+O que eles fazem:
+
+- **Preço em tempo real** da Coinbase, decisão a cada 2 segundos. O ouro vem do PAXG, moeda lastreada em ouro físico que acompanha o XAUUSD.
+- **Notícias** a cada 3 minutos (cripto, ouro, Fed, juros, inflação, regulação). Cada notícia ganha nota de −1 a +1 e forma o "humor" de cada mercado.
+- **Calendário econômico** (Forex Factory): robôs com "pausa no calendário" saem e ficam de fora de 10 min antes até 20 min depois de eventos fortes dos EUA (Fed, inflação, payroll). O Cofre, o Escudo e o Âncora sempre respeitam.
+- **Estudo a cada hora**: cada robô testa 40 variações da própria regra no histórico de preço, notícias e eventos que foi juntando, e pega ideias do melhor do próprio andar. O Laboratório aprende com o melhor do prédio.
+
+O site tem duas visões, como uma sala de operações:
+
+- **Escritório**: um andar em 3D isométrico com neon, os robôs digitando nas mesas, telões com o resultado do andar, placar flutuando sobre cada robô e balões quando compram ou vendem.
+- **Prédio**: os 4 andares com a cobertura, cidade ao fundo e a lista de andares com quantos robôs estão operando ou aguardando. Toque num andar para entrar.
+
+E mais: resultado do dia (fechado, aberto ou ambos), mensagem do tipo "Ontem fechou em…", gráfico de resultado por dia, placar completo, ficha e lições de cada robô, calendário, humor das notícias e diário.
 
 Nenhuma ordem vai para corretora. É treino e estudo.
-
-## Os robôs
-
-| Robô | Perfil | Notícias que acompanha |
-|---|---|---|
-| Turbo | Segue a tendência | Bitcoin |
-| Zen | Paciente, longo prazo | Bitcoin, Ethereum e economia |
-| Faísca | Caça quedas do Ethereum | Ethereum |
-| Escudo | Gestor de risco, foge de notícia ruim | Economia e Bitcoin |
-| Nova | Exploradora, testa ideias ousadas | Tudo |
-| Rocha | Lento e firme | Economia e Ethereum |
 
 ## Onde deixar rodando
 
