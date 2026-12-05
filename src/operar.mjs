@@ -6,7 +6,7 @@ import { P } from './mercado.mjs';
 import { humorPara } from './noticias.mjs';
 import { eventoForte } from './calendario.mjs';
 import { Indicadores, caracteristicas } from './indicadores.mjs';
-import { sinal, FAMILIAS } from './estrategias.mjs';
+import { sinal, leitura, FAMILIAS } from './estrategias.mjs';
 import { prever, aprenderOnline, aprendizados } from './cerebro.mjs';
 import { r2, r6, usd, pct, num, hojeBR } from './util.mjs';
 
@@ -51,6 +51,8 @@ function vender(r, p, motivo) {
 }
 
 const avisoVeto = {};
+// atividade = o que o balão mostra: operando, analisando (está avaliando o mercado agora) ou aguardando (impedido de entrar)
+const ativ = (r, a, det) => { r.atividade = a; r.atividadeDet = det; };
 export function decidir() {
   const agora = Date.now(), ev = eventoForte();
   // indicadores das últimas velas, calculados uma vez por rodada para todos
@@ -61,6 +63,7 @@ export function decidir() {
     if (r.qtd > 0) {
       const m = r.moedaPos, p = P[m]; if (!p || !I[m]) continue;
       if (p > r.topo) r.topo = p;
+      ativ(r, 'operando', '');
       if (agora - r.ultimaOp < CFG.esperaEntreOps * 1000) { r.status = `segurando ${NOME_MOEDA[m]} (${pct(p / r.custo - 1)})`; continue; }
       const x = p / r.custo - 1, s = sinal(g, I[m], I[m].n - 1);
       if (x >= g.alvo / 100) vender(r, p, 'alvo');
@@ -72,21 +75,25 @@ export function decidir() {
       else r.status = `segurando ${NOME_MOEDA[m]} (${pct(x)})`;
       continue;
     }
-    if (agora - r.ultimaOp < CFG.esperaEntreOps * 1000) continue;
-    const m = g.moeda, p = P[m]; if (!p || !I[m]) continue;
+    const m = g.moeda, p = P[m];
+    if (!p || !I[m]) { ativ(r, 'aguardando', 'sem preço do mercado'); continue; }
+    if (r.qtd <= 0 && agora - r.ultimaOp < CFG.esperaEntreOps * 1000) { ativ(r, 'aguardando', `pausa de ${Math.ceil((CFG.esperaEntreOps * 1000 - (agora - r.ultimaOp)) / 1000)} s entre operações`); continue; }
     const i = I[m].n - 1, s = sinal(g, I[m], i);
+    if (g.pausa >= 0.5 && ev) ativ(r, 'aguardando', 'evento forte no calendário');
+    else if (humorPara(m) < g.veto) ativ(r, 'aguardando', `notícias ruins (${num(humorPara(m), 2)})`);
+    else ativ(r, 'analisando', leitura(g, I[m], i) || `lendo ${NOME_MOEDA[m]}`);
     if (s === 1 && r.caixa > 5) {
       const x = caracteristicas(I[m], i), treinado = r.cerebro.n >= 20, chance = treinado ? prever(r.cerebro.w, x) : null;
       r.cerebro.ultimaChance = chance;
       if (treinado && g.confianca > 0.01 && chance < g.confianca) {
-        r.status = `cérebro vetou (${num(chance * 100, 0)}% de chance)`;
+        r.status = `cérebro vetou (${num(chance * 100, 0)}% de chance)`; ativ(r, 'analisando', `cérebro vetou: ${num(chance * 100, 0)}% de chance`);
         if (agora - (avisoVeto[r.id] || 0) > 15 * 60000) { avisoVeto[r.id] = agora; diario(r.id, `A regra mandou comprar ${NOME_MOEDA[m]}, mas meu cérebro deu só ${num(chance * 100, 0)}% de chance (preciso de ${num(g.confianca * 100, 0)}%). Fiquei de fora.`); }
         continue;
       }
       const val = r2(r.caixa * g.tamanho / 100), h = humorPara(m);
       r.caixa = r2(r.caixa - val); r.qtd = r6(val * (1 - CFG.taxa) / p); r.custo = p; r.topo = p; r.moedaPos = m; r.operacoes++; r.ultimaOp = agora;
       r.entrada = { t: agora, x, chance, humor: h, valor: val };
-      r.status = `comprou ${usd(val)} de ${NOME_MOEDA[m]}`;
+      r.status = `comprou ${usd(val)} de ${NOME_MOEDA[m]}`; ativ(r, 'operando', '');
       r.fala = `Comprei ${usd(val)} de ${NOME_MOEDA[m]} a ${usd(p)} (${FAMILIAS[g.estrategia].nome.split(' (')[0].toLowerCase()}). Humor das notícias: ${num(h, 2)}${chance != null ? `. Chance estimada pelo cérebro: ${num(chance * 100, 0)}%` : ''}.`;
       diario(r.id, r.fala);
       emitir('acao', { robo: r.id, tipo: 'compra', moeda: m, preco: p, valor: val, chance, texto: `Comprei ${NOME_MOEDA[m]}` });

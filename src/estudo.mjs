@@ -133,7 +133,7 @@ export async function estudar() {
     S.elite[m] = S.elite[m].sort((a, b) => b.nota - a.nota).filter(e => { const k = chaveGenoma(e.g); if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, CFG.elitePorMercado);
   }
   const lider = melhorDe(S.robos);
-  S.ultimoRelatorio = { t: Date.now(), horas: +horas, lider: lider.id, mudaram, segundos: Math.round((Date.now() - t0) / 100) / 10 };
+  S.ultimoRelatorio = { t: Date.now(), variacoes: S.robos.length * CFG.tentativas, horas: +horas, lider: lider.id, mudaram, segundos: Math.round((Date.now() - t0) / 100) / 10 };
   diario('', `Estudo ${S.estudos} concluído (${horas} h de dados, ${S.robos.length * CFG.tentativas} variações testadas em ${S.ultimoRelatorio.segundos} s). Melhor no histórico: ${lider.nome} com ${FAMILIAS[lider.genoma.estrategia].nome.split(' (')[0]}. ${mudaram.length ? 'Evoluíram: ' + mudaram.join(', ') + '.' : 'Ninguém mudou de regra.'}`);
   log(`Estudo ${S.estudos} em ${S.ultimoRelatorio.segundos} s. Evoluíram: ${mudaram.join(', ') || 'ninguém'}`);
   salvar();

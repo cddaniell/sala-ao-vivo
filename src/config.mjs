@@ -22,8 +22,8 @@ export const CFG = {
   decisaoSeg: 2,            // robôs avaliam o mercado a cada 2 s
   esperaEntreOps: 60,       // cada robô espera 60 s entre uma operação e outra
   noticiasMin: 3,           // busca notícias a cada 3 min
-  estudoMin: 60,            // estudo a cada 60 min
-  tentativas: 48,           // variações testadas por robô em cada estudo
+  estudoMin: 15,            // estudo a cada 15 min
+  tentativas: 64,           // variações testadas por operador em cada estudo
   minimoVelasEstudo: 300,   // precisa de 300 velas de 1 min para estudar
   velasGuardadas: 6000,     // ~4 dias de velas de 1 min por mercado
   velasEstudo: 4000,        // quantas velas entram em cada estudo

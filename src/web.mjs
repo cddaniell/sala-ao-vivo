@@ -12,7 +12,7 @@ import { pesosNomeados, aprendizados } from './cerebro.mjs';
 import { REFERENCIAS, AREAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { r2, agoraISO, hojeBR } from './util.mjs';
 
-const situacao = r => Date.now() - tickMoeda[r.moedaPos || r.genoma.moeda] > 120000 ? 'sem sinal' : r.qtd > 0 ? 'operando' : 'aguardando';
+const situacao = r => Date.now() - tickMoeda[r.moedaPos || r.genoma.moeda] > 120000 ? 'sem sinal' : r.qtd > 0 ? 'operando' : r.atividade === 'analisando' ? 'analisando' : 'aguardando';
 const nomeFam = f => FAMILIAS[f]?.nome || f;
 
 export function resumo() {
@@ -28,7 +28,7 @@ export function resumo() {
       patrimonio: r2(r.caixa + (r.qtd > 0 && pm ? r.qtd * pm : 0)),
       ganhos: r.ganhos, perdas: r.perdas, acertos: r.acertos, erros: r.erros, operacoes: r.operacoes,
       taxaAcerto: total ? r.acertos / total : null, expectativa: total ? r2((r.ganhos - r.perdas) / total) : null,
-      ganhoMedio: r2(ganhoMedio), perdaMedia: r2(perdaMedia), situacao: situacao(r),
+      ganhoMedio: r2(ganhoMedio), perdaMedia: r2(perdaMedia), situacao: situacao(r), atividade: r.qtd > 0 ? 'operando' : (r.atividade || 'aguardando'), atividadeDet: r.atividadeDet || '',
       licoes: r.licoes.slice(-10), ultimoEstudo: r.ultimoEstudo, historico: r.historico.slice(-15), ultimoResultado: r.ultimoResultado,
       entrada: r.entrada ? { t: r.entrada.t, chance: r.entrada.chance, valor: r.entrada.valor } : null,
       nota: r.notaEstudo || null,
@@ -37,7 +37,7 @@ export function resumo() {
   });
   const andares = ANDARES.map(a => {
     const rs = robos.filter(r => r.andar === a.n), c = k => rs.filter(r => r.situacao === k).length;
-    return { ...a, operando: c('operando'), aguardando: c('aguardando'), semSinal: c('sem sinal'), robos: rs.length,
+    return { ...a, operando: c('operando'), analisando: c('analisando'), aguardando: c('aguardando'), semSinal: c('sem sinal'), robos: rs.length,
       hoje: r2(S.dias[hoje]?.andares?.[a.n] || 0), aberto: r2(rs.reduce((s, r) => s + r.aberto, 0)), patrimonio: r2(rs.reduce((s, r) => s + r.patrimonio, 0)) };
   });
   const elite = Object.fromEntries(MOEDAS.map(m => [m, (S.elite[m] || []).slice(0, 6).map(e => ({ robo: e.robo, estrategia: nomeFam(e.g.estrategia), nota: e.nota, acerto: e.acerto, regra: descreve(e.g) }))]));

@@ -66,22 +66,22 @@ function andaresUI() {
   A.forEach(a => {
     const b = el('button', 'andar'), v = a.hoje + a.aberto; b.style.setProperty('--ac', COR_ANDAR[a.n]);
     const ro = el('div', 'rostos'); robos().filter(r => r.andar === a.n).forEach(r => { const i = el('i', '', iniciais(r.nome)); i.style.setProperty('--c', r.cor); i.title = r.nome; ro.append(i); });
-    b.append(el('div', 'n', 'ANDAR 0' + a.n), el('h3', '', a.nome), el('div', 'v num ' + cls(v), sgn(v)), el('p', '', `${a.operando} operando · ${a.aguardando} aguardando${a.semSinal ? ' · ' + a.semSinal + ' sem sinal' : ''}`), ro);
+    b.append(el('div', 'n', 'ANDAR 0' + a.n), el('h3', '', a.nome), el('div', 'v num ' + cls(v), sgn(v)), el('p', '', `${a.operando} operando · ${a.analisando || 0} analisando · ${a.aguardando} aguardando${a.semSinal ? ' · ' + a.semSinal + ' sem sinal' : ''}`), ro);
     b.onclick = () => { irAndar(a.n); scrollTo({ top: 0, behavior: 'smooth' }); }; C.append(b);
   });
   const L = $('listaAndares'); L.textContent = '';
   [...A].reverse().forEach(a => {
     const b = el('button'), v = a.hoje + a.aberto; b.append(el('em', '', '0' + a.n), el('strong', '', a.nome), el('span', 'v num ' + cls(v), sgn(v)));
-    const s = el('small'); [['var(--up)', a.operando, 'operando'], ['var(--aviso)', a.aguardando, 'aguardando']].forEach(([c, q, n]) => { const d = el('span', 'ponto'); d.style.background = c; s.append(d, `${q} ${n} `); });
+    const s = el('small'); [['var(--up)', a.operando, 'operando'], ['#60a5fa', a.analisando || 0, 'analisando'], ['var(--aviso)', a.aguardando, 'aguardando']].forEach(([c, q, n]) => { const d = el('span', 'ponto'); d.style.background = c; s.append(d, `${q} ${n} `); });
     b.append(s); b.onclick = () => irAndar(a.n); L.append(b);
   });
   const fs = $('andarSel'); if (!fs.childElementCount) A.forEach(a => { const b = el('button', '', '0' + a.n); b.dataset.n = a.n; b.onclick = () => irAndar(a.n); fs.append(b); });
   fs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === andar));
-  const a = A.find(x => x.n === andar); if (a) { $('andarNome').textContent = `Andar 0${a.n} · ${a.nome}`; $('andarInfo').textContent = `${a.operando} operando · ${a.aguardando} aguardando`; }
+  const a = A.find(x => x.n === andar); if (a) { $('andarNome').textContent = `Andar 0${a.n} · ${a.nome}`; $('andarInfo').textContent = `${a.operando} operando · ${a.analisando || 0} analisando · ${a.aguardando} aguardando`; }
 }
 
 /* ---------- placar ---------- */
-const SIT = { operando: ['op', 'operando'], aguardando: ['ag', 'aguardando'], 'sem sinal': ['ss', 'sem sinal'] };
+const SIT = { operando: ['op', 'operando'], analisando: ['an', 'analisando'], aguardando: ['ag', 'aguardando'], 'sem sinal': ['ss', 'sem sinal'] };
 function placar() {
   const tb = $('placarCorpo'); tb.textContent = '';
   const hs = ['Operador', 'Andar', 'Estratégia', 'Situação', 'Patrimônio', 'Em aberto', 'Acerto', 'Expectativa', 'Versão'];
@@ -190,7 +190,7 @@ function conhecimento() {
   }
   if (!F.childElementCount) F.append(el('p', 'vazio', 'Aparece depois do primeiro estudo.'));
   const R = $('relatorio'), rel = S.relatorio;
-  R.textContent = rel ? `Último estudo ${ago(new Date(rel.t).toISOString())}: ${rel.horas} h de dados, ${robos().length * 48} variações testadas em ${num(rel.segundos)} s. Melhor: ${rb(rel.lider)?.nome || '—'}. ${rel.mudaram.length ? 'Evoluíram: ' + rel.mudaram.join(', ') + '.' : 'Ninguém mudou de regra.'}` : 'O primeiro estudo acontece quando houver 5 h de preços guardados.';
+  R.textContent = rel ? `Último estudo ${ago(new Date(rel.t).toISOString())}: ${rel.horas} h de dados, ${rel.variacoes || robos().length * 64} variações testadas em ${num(rel.segundos)} s. Melhor: ${rb(rel.lider)?.nome || '—'}. ${rel.mudaram.length ? 'Evoluíram: ' + rel.mudaram.join(', ') + '.' : 'Ninguém mudou de regra.'}` : 'O primeiro estudo acontece quando houver 5 h de preços guardados.';
 }
 
 /* ---------- mercado ---------- */

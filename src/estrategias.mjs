@@ -59,6 +59,20 @@ export const FAMILIAS = {
 };
 for (const [k, f] of Object.entries(FAMILIAS)) f.base = BASE_FAMILIA[k] || [];
 
+// O que o operador está olhando agora: quão perto o mercado está do gatilho da regra (texto curto para o balão).
+const sinalPct = v => (v >= 0 ? '+' : '−') + num(Math.abs(v), 2) + '%';
+const LEITURA = {
+  tendencia: (I, i, p) => { const m = I.get('sma', p.janela)[i]; return fin(m) ? `preço ${sinalPct((I.v[i].c / m - 1) * 100)} da média · entra em +${num(p.gatilho, 2)}%` : ''; },
+  reversao: (I, i, p) => { const m = I.get('sma', p.janela)[i]; return fin(m) ? `preço ${sinalPct((I.v[i].c / m - 1) * 100)} da média · entra em −${num(p.gatilho, 2)}%` : ''; },
+  cruzamento: (I, i, p) => { const a = I.get('ema', p.rapida)[i], b = I.get('ema', p.lenta)[i]; return b ? `médias ${sinalPct((a / b - 1) * 100)} · entra em +${num(p.gatilho, 2)}%` : ''; },
+  rsi: (I, i, p) => { const r = I.get('rsi', p.periodo)[i]; return fin(r) ? `RSI ${num(r, 0)} · entra abaixo de ${num(p.compra, 0)}` : ''; },
+  bollinger: (I, i, p) => { const m = I.get('sma', p.janela)[i], s = I.get('std', p.janela)[i]; return fin(s) && s > 0 ? `${num((I.v[i].c - m) / s, 1).replace('-', '−')} desvios · entra em −${num(p.k, 1)}` : ''; },
+  donchian: (I, i, p) => { const h = I.get('max', p.entrada)[i]; return fin(h) ? `${sinalPct((I.v[i].c / h - 1) * 100)} da máxima · entra ao romper` : ''; },
+  momentum: (I, i, p) => { const r = I.get('ret', p.janela)[i]; return fin(r) ? `variação ${sinalPct(r * 100)} · entra em +${num(p.limiar, 2)}%` : ''; },
+  keltner: (I, i, p) => { const m = I.get('ema', p.janela)[i], a = I.get('atr', p.janela)[i]; return fin(a) && a > 0 ? `${num((I.v[i].c - m) / a, 1).replace('-', '−')} ATR · entra em +${num(p.mult, 1)}` : ''; },
+};
+export const leitura = (g, I, i) => { try { return LEITURA[g.estrategia](I, i, g.p); } catch { return ''; } };
+
 function jan(m) { m = Math.round(m); return m >= 120 ? num(m / 60) + ' h' : m + ' min'; }
 
 // Sinal completo: notícias, veto de notícia ruim e pausa no calendário em volta da regra da família.

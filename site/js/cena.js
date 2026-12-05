@@ -23,67 +23,137 @@ export function criarCena(palco, api) {
   const plano = (pai, w, h, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; pai.add(m); return m; };
 
   /* =================== ESCRITÓRIO =================== */
+  // Cada andar tem o próprio ambiente: loft industrial (Bitcoin), futurista (Ethereum),
+  // clássico de luxo (Ouro) e laboratório high-tech. O cenário é remontado ao trocar de andar.
   const W = 14, D = 10, HW = 3.2, escr = new THREE.Group(); sc.add(escr);
-  // piso de madeira escura
-  const piso = textura(1024, 1024); {
-    const g = piso.g; g.fillStyle = '#2a201a'; g.fillRect(0, 0, 1024, 1024);
-    for (let y = 0; y < 1024; y += 64) for (let x = -((y / 64) % 3) * 120; x < 1024; x += 360) {
-      const l = 22 + Math.random() * 10; g.fillStyle = `hsl(24,${22 + Math.random() * 8}%,${l * 0.6}%)`; g.fillRect(x + 2, y + 2, 356, 60);
-      g.strokeStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(x + 10, y + 12 + k * 12 + Math.random() * 4); g.bezierCurveTo(x + 120, y + 8 + k * 13, x + 240, y + 18 + k * 11, x + 350, y + 10 + k * 12); g.stroke(); }
-    }
-    piso.t.wrapS = piso.t.wrapT = THREE.RepeatWrapping; piso.t.repeat.set(W / 5, D / 5);
-  }
-  const chao = plano(escr, W, D, new THREE.MeshStandardMaterial({ map: piso.t, roughness: 0.55, metalness: 0.05 }), 0, 0.001, 0); chao.rotation.x = -Math.PI / 2; chao.receiveShadow = true;
-  malha(escr, caixa(W + 0.2, 0.3, D + 0.2), M(0x16171c), 0, -0.15, 0);
-  // tapete sob as mesas
-  const tap = textura(256, 256); { const g = tap.g; g.fillStyle = '#1b2233'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#2b3550'; g.lineWidth = 6; g.strokeRect(12, 12, 232, 232); g.strokeStyle = '#c9a43c55'; g.lineWidth = 2; g.strokeRect(24, 24, 208, 208); }
-  const tapete = plano(escr, 9.6, 7.6, new THREE.MeshStandardMaterial({ map: tap.t, roughness: 1 }), -0.1, 0.006, 0.2); tapete.rotation.x = -Math.PI / 2; tapete.receiveShadow = true;
-  // paredes
-  const parede = M(0x1d1f27, { roughness: 0.9 });
-  malha(escr, caixa(W, HW, 0.2), parede, 0, HW / 2, -D / 2 - 0.1);
-  malha(escr, caixa(0.2, HW, D), parede, -W / 2 - 0.1, HW / 2, 0);
-  malha(escr, caixa(W, 0.14, 0.04), M(0x101116), 0, 0.07, -D / 2 + 0.02); malha(escr, caixa(0.04, 0.14, D), M(0x101116), -W / 2 + 0.02, 0.07, 0);
-  // janela com a cidade à noite (parede do fundo, à direita)
-  const cid = textura(1024, 400); {
-    const g = cid.g, gr = g.createLinearGradient(0, 0, 0, 400); gr.addColorStop(0, '#0b1230'); gr.addColorStop(0.6, '#1d1f45'); gr.addColorStop(1, '#3a2346'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 400);
-    for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.7})`; g.fillRect(Math.random() * 1024, Math.random() * 160, 1.5, 1.5); }
+  const amb = new THREE.Group(); escr.add(amb);
+  const telao = textura(1024, 512), painel = textura(512, 640);
+  let ledsEscr = [];
+  const leds = [];
+  const ruido = (g, w, h, n, cor, tam = 2) => { for (let i = 0; i < n; i++) { g.fillStyle = cor(); g.fillRect(Math.random() * w, Math.random() * h, tam, tam); } };
+  const repetir = (t, rx, ry) => { t.t.wrapS = t.t.wrapT = THREE.RepeatWrapping; t.t.repeat.set(rx, ry); return t; };
+  const PISOS = {
+    madeira(base = 24) { const t = textura(1024, 1024), g = t.g; g.fillStyle = '#2a201a'; g.fillRect(0, 0, 1024, 1024);
+      for (let y = 0; y < 1024; y += 64) for (let x = -((y / 64) % 3) * 120; x < 1024; x += 360) {
+        g.fillStyle = `hsl(${base},${22 + Math.random() * 8}%,${(22 + Math.random() * 10) * 0.6}%)`; g.fillRect(x + 2, y + 2, 356, 60);
+        g.strokeStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(x + 10, y + 12 + k * 12 + Math.random() * 4); g.bezierCurveTo(x + 120, y + 8 + k * 13, x + 240, y + 18 + k * 11, x + 350, y + 10 + k * 12); g.stroke(); } }
+      return repetir(t, W / 5, D / 5); },
+    concreto() { const t = textura(512, 512), g = t.g; g.fillStyle = '#4a4c52'; g.fillRect(0, 0, 512, 512);
+      ruido(g, 512, 512, 9000, () => `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${Math.random() * 0.08})`, 3);
+      g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.strokeRect(0, 0, 512, 512); return repetir(t, W / 3.5, D / 3.5); },
+    neon(cor) { const t = textura(512, 512), g = t.g; g.fillStyle = '#0c0d18'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = `hsl(240,25%,${7 + Math.random() * 4}%)`; g.fillRect(i * 128 + 3, j * 128 + 3, 122, 122); }
+      g.strokeStyle = cor; g.globalAlpha = 0.45; g.lineWidth = 2; for (let i = 0; i <= 512; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); } g.globalAlpha = 1;
+      return repetir(t, W / 4, D / 4); },
+    marmore() { const t = textura(1024, 1024), g = t.g; g.fillStyle = '#e6dfd2'; g.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(120,110,95,${0.08 + Math.random() * 0.2})`; g.lineWidth = 0.6 + Math.random() * 2; g.beginPath(); let x = Math.random() * 1024, y = Math.random() * 1024; g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (Math.random() - 0.3) * 140; y += (Math.random() - 0.5) * 140; g.lineTo(x, y); } g.stroke(); }
+      g.strokeStyle = 'rgba(90,80,60,.35)'; g.lineWidth = 3; for (let i = 0; i <= 1024; i += 256) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.moveTo(0, i); g.lineTo(1024, i); g.stroke(); }
+      return repetir(t, W / 6, D / 6); },
+    branco() { const t = textura(512, 512), g = t.g; g.fillStyle = '#d9dde3'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(215,12%,${84 + Math.random() * 5}%)`; g.fillRect(i * 256 + 2, j * 256 + 2, 252, 252); }
+      return repetir(t, W / 2.5, D / 2.5); },
+  };
+  const PAREDES = {
+    tijolo() { const t = textura(512, 512), g = t.g; g.fillStyle = '#3b2620'; g.fillRect(0, 0, 512, 512);
+      for (let y = 0, l = 0; y < 512; y += 32, l++) for (let x = (l % 2) * -32; x < 512; x += 64) { g.fillStyle = `hsl(${10 + Math.random() * 10},${38 + Math.random() * 15}%,${22 + Math.random() * 10}%)`; g.fillRect(x + 2, y + 2, 60, 28); }
+      return repetir(t, W / 3, HW / 3); },
+    faixas(cor) { const t = textura(512, 256), g = t.g; g.fillStyle = '#12142a'; g.fillRect(0, 0, 512, 256);
+      for (let x = 0; x < 512; x += 64) { g.fillStyle = '#181b36'; g.fillRect(x + 4, 0, 56, 256); } g.fillStyle = cor; g.globalAlpha = 0.5; for (let x = 62; x < 512; x += 128) g.fillRect(x, 0, 3, 256); g.globalAlpha = 1;
+      return repetir(t, W / 4, 1); },
+    lambri() { const t = textura(512, 512), g = t.g; g.fillStyle = '#1e3328'; g.fillRect(0, 0, 512, 512);
+      g.fillStyle = '#3b2618'; g.fillRect(0, 300, 512, 212); g.strokeStyle = '#2a1a10'; g.lineWidth = 6; for (let x = 0; x < 512; x += 128) g.strokeRect(x + 14, 320, 100, 170);
+      g.fillStyle = '#b8902f'; g.fillRect(0, 292, 512, 8); g.strokeStyle = 'rgba(184,144,47,.25)'; g.lineWidth = 3; for (let x = 0; x < 512; x += 128) g.strokeRect(x + 14, 30, 100, 240);
+      return repetir(t, W / 3, 1); },
+    claro() { const t = textura(256, 256), g = t.g; g.fillStyle = '#c9ced6'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#bfc5ce'; g.fillRect(0, 0, 256, 6); return repetir(t, W / 2, 1); },
+  };
+  const CEUS = { // cores do céu pela janela
+    entardecer: ['#2a1630', '#7a3b2a', '#f08a3c'], noite: ['#090a24', '#1d1a4a', '#4b2a6e'], dourado: ['#1c1530', '#6b3f2a', '#e0a050'], dia: ['#0f2a4a', '#2f6e9a', '#8fd0e0'],
+  };
+  const TEMAS = {
+    1: { nome: 'Loft industrial', piso: () => PISOS.concreto(), parede: () => PAREDES.tijolo(), neon: 0xf7931a, tapete: ['#1d1e22', '#f7931a'], luz: 0xffc58a, ceu: 'entardecer', sofa: 0x5a3a24, exp: 1.25, extra: 'industrial' },
+    2: { nome: 'Futurista', piso: () => PISOS.neon('#8b8cf8'), parede: () => PAREDES.faixas('#8b8cf8'), neon: 0x8b8cf8, tapete: null, luz: 0xb9b8ff, ceu: 'noite', sofa: 0xe9e9f2, exp: 1.3, extra: 'holograma' },
+    3: { nome: 'Clássico de luxo', piso: () => PISOS.marmore(), parede: () => PAREDES.lambri(), neon: 0xf5c542, tapete: ['#5a1420', '#d4af37'], luz: 0xffd99a, ceu: 'dourado', sofa: 0x234a36, exp: 1.05, extra: 'cofre' },
+    4: { nome: 'Laboratório', piso: () => PISOS.branco(), parede: () => PAREDES.claro(), neon: 0x34d399, tapete: null, luz: 0xe6f6ff, ceu: 'dia', sofa: 0x37474f, exp: 0.95, extra: 'lab' },
+  };
+  const pisoPredio = PISOS.madeira();
+  const cidade = (ceu) => { const t = textura(1024, 400), g = t.g, gr = g.createLinearGradient(0, 0, 0, 400); CEUS[ceu].forEach((c, i) => gr.addColorStop(i / 2, c)); g.fillStyle = gr; g.fillRect(0, 0, 1024, 400);
+    if (ceu !== 'dia') for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.7})`; g.fillRect(Math.random() * 1024, Math.random() * 140, 1.5, 1.5); }
     for (let camada = 0; camada < 2; camada++) for (let x = 0; x < 1024;) {
       const w = 40 + Math.random() * 70, h = 120 + Math.random() * (camada ? 200 : 140), y = 400 - h;
-      g.fillStyle = camada ? '#0d0f1a' : '#171a2c'; g.fillRect(x, y, w, h);
-      for (let yy = y + 8; yy < 396; yy += 12) for (let xx = x + 5; xx < x + w - 6; xx += 10) if (Math.random() < (camada ? 0.38 : 0.2)) { g.fillStyle = Math.random() < 0.75 ? '#ffd98a' : '#9fc7ff'; g.globalAlpha = 0.5 + Math.random() * 0.5; g.fillRect(xx, yy, 5, 6); g.globalAlpha = 1; }
+      g.fillStyle = ceu === 'dia' ? (camada ? '#33475c' : '#5a7389') : camada ? '#0d0f1a' : '#171a2c'; g.fillRect(x, y, w, h);
+      for (let yy = y + 8; yy < 396; yy += 12) for (let xx = x + 5; xx < x + w - 6; xx += 10) if (Math.random() < (ceu === 'dia' ? 0.12 : camada ? 0.38 : 0.2)) { g.fillStyle = ceu === 'dia' ? '#9fc7e8' : Math.random() < 0.75 ? '#ffd98a' : '#9fc7ff'; g.globalAlpha = 0.5 + Math.random() * 0.5; g.fillRect(xx, yy, 5, 6); g.globalAlpha = 1; }
       x += w + (camada ? 4 : 20);
+    } return t; };
+  const hex = c => '#' + new THREE.Color(c).getHexString();
+
+  function montarAmbiente(n) {
+    const T = TEMAS[n] || TEMAS[1];
+    amb.traverse(o => { if (o.material?.map && o.material.map !== telao.t && o.material.map !== painel.t) o.material.map.dispose(); });
+    amb.clear(); ledsEscr = [];
+    R.toneMappingExposure = T.exp;
+    const chao = plano(amb, W, D, new THREE.MeshStandardMaterial({ map: T.piso().t, roughness: n === 2 ? 0.25 : n === 3 ? 0.3 : 0.6, metalness: n === 2 ? 0.3 : 0.05 }), 0, 0.001, 0); chao.rotation.x = -Math.PI / 2; chao.receiveShadow = true;
+    malha(amb, caixa(W + 0.2, 0.3, D + 0.2), M(0x16171c), 0, -0.15, 0);
+    if (T.tapete) { const tap = textura(256, 256), g = tap.g; g.fillStyle = T.tapete[0]; g.fillRect(0, 0, 256, 256); g.strokeStyle = T.tapete[1]; g.globalAlpha = 0.7; g.lineWidth = 5; g.strokeRect(12, 12, 232, 232); g.lineWidth = 2; g.strokeRect(24, 24, 208, 208); g.globalAlpha = 1;
+      const tp = plano(amb, 9.6, 7.6, new THREE.MeshStandardMaterial({ map: tap.t, roughness: 1 }), -0.1, 0.006, 0.2); tp.rotation.x = -Math.PI / 2; tp.receiveShadow = true; }
+    // paredes com textura do tema
+    const tf = T.parede(), tl = T.parede(); tl.t.repeat.set(D / (W / tf.t.repeat.x), tf.t.repeat.y);
+    malha(amb, caixa(W, HW, 0.2), new THREE.MeshStandardMaterial({ map: tf.t, roughness: 0.9 }), 0, HW / 2, -D / 2 - 0.1);
+    malha(amb, caixa(0.2, HW, D), new THREE.MeshStandardMaterial({ map: tl.t, roughness: 0.9 }), -W / 2 - 0.1, HW / 2, 0);
+    // janela
+    plano(amb, 5.2, 2, new THREE.MeshBasicMaterial({ map: cidade(T.ceu).t }), 3.6, 1.85, -D / 2 + 0.005);
+    const caix = M(n === 3 ? 0x3b2618 : n === 4 ? 0xe9edf2 : 0x0e0f13);
+    malha(amb, caixa(5.4, 0.08, 0.1), caix, 3.6, 0.82, -D / 2 + 0.04); malha(amb, caixa(5.4, 0.08, 0.1), caix, 3.6, 2.88, -D / 2 + 0.04);
+    for (let i = 0; i <= 4; i++) malha(amb, caixa(0.06, 2.1, 0.08), caix, 1 + i * 1.3, 1.85, -D / 2 + 0.04);
+    // telão do andar e painel de setores
+    malha(amb, caixa(4.6, 2.4, 0.1), M(n === 3 ? 0x2a1a10 : 0x050507), -2.9, 1.85, -D / 2 + 0.05);
+    plano(amb, 4.4, 2.2, new THREE.MeshBasicMaterial({ map: telao.t }), -2.9, 1.85, -D / 2 + 0.105);
+    malha(amb, caixa(0.08, 2.75, 2.3), M(0x050507), -W / 2 + 0.04, 1.65, -2.55);
+    plano(amb, 2.16, 2.7, new THREE.MeshBasicMaterial({ map: painel.t }), -W / 2 + 0.085, 1.65, -2.55, Math.PI / 2);
+    const logo = textura(256, 256); { const g = logo.g, c = hex(T.neon); g.strokeStyle = c; g.lineWidth = 14; g.lineCap = g.lineJoin = 'round'; g.shadowColor = c; g.shadowBlur = 20; g.strokeRect(30, 30, 196, 196); g.beginPath(); g.moveTo(60, 170); g.lineTo(105, 118); g.lineTo(140, 146); g.lineTo(196, 84); g.stroke(); g.beginPath(); g.moveTo(166, 84); g.lineTo(196, 84); g.lineTo(196, 114); g.stroke(); }
+    plano(amb, 1.1, 1.1, new THREE.MeshBasicMaterial({ map: logo.t, transparent: true }), -W / 2 + 0.09, 2.1, -0.6, Math.PI / 2);
+    estante(amb, -W / 2 + 0.25, 1.5, Math.PI / 2);
+    // neon do tema nas bordas
+    neon(amb, -W / 2, D / 2, W / 2, D / 2, 0.03, T.neon); neon(amb, W / 2, D / 2, W / 2, -D / 2, 0.03, T.neon);
+    neon(amb, -W / 2, -D / 2 + 0.02, W / 2, -D / 2 + 0.02, HW, T.neon); neon(amb, -W / 2 + 0.02, -D / 2, -W / 2 + 0.02, D / 2, HW, T.neon);
+    // plantas, sofá, rack e bebedouro com as cores do tema
+    planta(amb, -W / 2 + 0.6, D / 2 - 0.6, 1.1); planta(amb, W / 2 - 0.6, -D / 2 + 0.6, 1.2); planta(amb, W / 2 - 0.6, D / 2 - 0.7, 0.9); planta(amb, -W / 2 + 0.6, -D / 2 + 0.6);
+    { const s = new THREE.Group(); s.position.set(-W / 2 + 1, 0, 3.6); amb.add(s); const tec = M(T.sofa, { roughness: n === 1 ? 0.5 : 0.95 });
+      malha(s, caixa(0.9, 0.42, 2.2), tec, 0, 0.3, 0); malha(s, caixa(0.25, 0.55, 2.2), tec, -0.35, 0.7, 0); for (const z of [-1.1, 1.1]) malha(s, caixa(0.9, 0.55, 0.2), tec, 0, 0.4, z);
+      malha(s, caixa(0.7, 0.05, 1.1), M(n === 4 ? 0xf2f4f7 : 0x3a2c22), 1.2, 0.42, 0); malha(s, caixa(0.06, 0.4, 0.06), M(0x15161a), 1.2, 0.2, 0); malha(s, caixa(0.25, 0.04, 0.3), M(0xd9d4c7), 1.15, 0.46, -0.2); }
+    { const r = new THREE.Group(); r.position.set(W / 2 - 0.7, 0, -1.2); amb.add(r); malha(r, caixa(0.8, 2.3, 0.9), M(0x0f1015, { roughness: 0.4, metalness: 0.4 }), 0, 1.15, 0);
+      for (let i = 0; i < 10; i++) { malha(r, caixa(0.02, 0.16, 0.8), M(0x1d1f27), -0.41, 0.3 + i * 0.2, 0); for (let j = 0; j < 3; j++) ledsEscr.push(malha(r, caixa(0.01, 0.03, 0.05), new THREE.MeshBasicMaterial({ color: [T.neon, 0xf5c542, 0x60a5fa][j] }), -0.425, 0.3 + i * 0.2, -0.3 + j * 0.1)); } }
+    { const b = new THREE.Group(); b.position.set(W / 2 - 0.6, 0, 1.6); amb.add(b); malha(b, caixa(0.5, 1.05, 0.5), M(0xe8e9ee), 0, 0.53, 0); malha(b, new THREE.CylinderGeometry(0.2, 0.2, 0.5, 16), M(0x7cc4ff, { transparent: true, opacity: 0.55, roughness: 0.1 }), 0, 1.31, 0); }
+    // detalhes próprios de cada andar
+    if (T.extra === 'industrial') { // tubulação no alto das paredes e luminárias pendentes
+      const metal = M(0x2b2d33, { metalness: 0.7, roughness: 0.4 });
+      for (const y of [2.75, 2.95]) { const t = malha(amb, new THREE.CylinderGeometry(0.06, 0.06, W, 10), metal, 0, y, -D / 2 + 0.25); t.rotation.z = Math.PI / 2; }
+      for (const [x, z] of [[-2.6, -2.1], [2.4, -2.1], [-2.6, 1.8], [2.4, 1.8]]) { malha(amb, new THREE.CylinderGeometry(0.008, 0.008, 1.0, 4), metal, x, 2.7, z + 0.7); malha(amb, new THREE.ConeGeometry(0.25, 0.22, 16, 1, true), M(0x1b1c20, { side: THREE.DoubleSide, metalness: 0.6 }), x, 2.15, z + 0.7); malha(amb, new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc070 }), x, 2.05, z + 0.7); }
+      const placa = textura(512, 128); { const g = placa.g; g.font = '800 72px Sora,sans-serif'; g.fillStyle = '#f7931a'; g.shadowColor = '#f7931a'; g.shadowBlur = 24; g.fillText('₿ BITCOIN', 40, 92); }
+      plano(amb, 2.4, 0.6, new THREE.MeshBasicMaterial({ map: placa.t, transparent: true }), -W / 2 + 0.1, 2.7, 2.2, Math.PI / 2);
     }
+    if (T.extra === 'holograma') { // diamante do Ethereum flutuando e faixas de luz no chão
+      const d = malha(amb, new THREE.OctahedronGeometry(0.6, 0), new THREE.MeshStandardMaterial({ color: 0x8b8cf8, emissive: 0x5b5cf0, emissiveIntensity: 0.9, transparent: true, opacity: 0.75, metalness: 0.3, roughness: 0.2 }), -W / 2 + 1.6, 1.7, 3.6); d.scale.y = 1.6; d.castShadow = false; d.userData.gira = true;
+      malha(amb, new THREE.CylinderGeometry(0.5, 0.6, 0.12, 24), M(0x1a1b2e, { metalness: 0.6 }), -W / 2 + 1.6, 0.06, 3.6);
+      for (const z of [-3.6, 3.9]) neon(amb, -W / 2 + 0.4, z, W / 2 - 0.4, z, 0.01, 0x22d3ee);
+    }
+    if (T.extra === 'cofre') { // pilha de barras de ouro num pedestal e lustre
+      const ouro = M(0xd4af37, { metalness: 0.9, roughness: 0.25, emissive: 0x3a2a00, emissiveIntensity: 0.4 });
+      const ped = new THREE.Group(); ped.position.set(-W / 2 + 2.6, 0, 3.6); amb.add(ped); malha(ped, caixa(0.8, 0.9, 0.8), M(0x2a1a10, { roughness: 0.4 }), 0, 0.45, 0);
+      for (let c = 0; c < 3; c++) for (let i = 0; i < 3 - c; i++) malha(ped, caixa(0.22, 0.08, 0.11), ouro, -0.12 + i * 0.24 + c * 0.12, 0.94 + c * 0.08, 0);
+      for (const [x, z] of [[-W / 2 + 2.2, 2.4]]) { malha(amb, new THREE.TorusGeometry(0.5, 0.03, 8, 24), ouro, x, 2.7, z).rotation.x = Math.PI / 2; for (let i = 0; i < 8; i++) malha(amb, new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff1c0 }), x + Math.cos(i * 0.785) * 0.5, 2.62, z + Math.sin(i * 0.785) * 0.5); }
+    }
+    if (T.extra === 'lab') { // quadro branco com fórmulas e bancada
+      const q = textura(512, 320); { const g = q.g; g.fillStyle = '#f7f9fb'; g.fillRect(0, 0, 512, 320); g.fillStyle = '#1f6f5a'; g.font = '600 30px "Inter Tight",sans-serif'; ['p = 1/(1+e^-w·x)', 'nota = ret − ½·queda', 'RSI = 100 − 100/(1+RS)', 'walk-forward: A → B → C'].forEach((t, i) => g.fillText(t, 24, 60 + i * 66)); g.strokeStyle = '#34d399'; g.lineWidth = 3; g.beginPath(); g.moveTo(330, 300); for (let x = 330; x < 500; x += 10) g.lineTo(x, 300 - Math.pow((x - 330) / 170, 2) * 120 - Math.random() * 8); g.stroke(); }
+      malha(amb, caixa(0.06, 1.3, 2.1), M(0x9aa3ad), -W / 2 + 0.05, 1.8, 2.6); plano(amb, 2, 1.2, new THREE.MeshBasicMaterial({ map: q.t }), -W / 2 + 0.09, 1.8, 2.6, Math.PI / 2);
+      const bancada = new THREE.Group(); bancada.position.set(W / 2 - 1.2, 0, 3.3); amb.add(bancada); malha(bancada, caixa(1.2, 0.9, 2), M(0xf2f4f7), 0, 0.45, 0);
+      for (let i = 0; i < 3; i++) malha(bancada, new THREE.CylinderGeometry(0.06, 0.06, 0.3, 10), M([0x34d399, 0x60a5fa, 0xf5c542][i], { transparent: true, opacity: 0.7, emissive: [0x34d399, 0x60a5fa, 0xf5c542][i], emissiveIntensity: 0.4 }), -0.2, 1.05, -0.5 + i * 0.5);
+    }
+    for (const [x, z] of [[-2.6, 0], [2.4, 0]]) { const l = new THREE.PointLight(T.luz, 6, 9, 1.4); l.position.set(x, 3, z); amb.add(l); }
+    leds.length = 0; leds.push(...ledsEscr, ...ledsPredio);
+    girando = []; amb.traverse(o => { if (o.userData.gira) girando.push(o); });
   }
-  plano(escr, 5.2, 2, new THREE.MeshBasicMaterial({ map: cid.t }), 3.6, 1.85, -D / 2 + 0.005);
-  malha(escr, caixa(5.4, 0.08, 0.1), M(0x0e0f13), 3.6, 0.82, -D / 2 + 0.04); malha(escr, caixa(5.4, 0.08, 0.1), M(0x0e0f13), 3.6, 2.88, -D / 2 + 0.04);
-  for (let i = 0; i <= 4; i++) malha(escr, caixa(0.06, 2.1, 0.08), M(0x0e0f13), 1 + i * 1.3, 1.85, -D / 2 + 0.04);
-  // telão do andar (parede do fundo, à esquerda)
-  const telao = textura(1024, 512);
-  malha(escr, caixa(4.6, 2.4, 0.1), M(0x050507), -2.9, 1.85, -D / 2 + 0.05);
-  plano(escr, 4.4, 2.2, new THREE.MeshBasicMaterial({ map: telao.t }), -2.9, 1.85, -D / 2 + 0.105);
-  // painel de mercado e logotipo (parede esquerda)
-  const painel = textura(512, 640);
-  malha(escr, caixa(0.08, 2.1, 1.7), M(0x050507), -W / 2 + 0.04, 1.75, -2.6);
-  plano(escr, 1.6, 2, new THREE.MeshBasicMaterial({ map: painel.t }), -W / 2 + 0.085, 1.75, -2.6, Math.PI / 2);
-  const logo = textura(256, 256); { const g = logo.g; g.strokeStyle = '#f5c542'; g.lineWidth = 14; g.lineCap = g.lineJoin = 'round'; g.shadowColor = '#f5c542'; g.shadowBlur = 20; g.strokeRect(30, 30, 196, 196); g.beginPath(); g.moveTo(60, 170); g.lineTo(105, 118); g.lineTo(140, 146); g.lineTo(196, 84); g.stroke(); g.beginPath(); g.moveTo(166, 84); g.lineTo(196, 84); g.lineTo(196, 114); g.stroke(); }
-  plano(escr, 1.1, 1.1, new THREE.MeshBasicMaterial({ map: logo.t, transparent: true }), -W / 2 + 0.09, 2.1, -0.6, Math.PI / 2);
-  estante(escr, -W / 2 + 0.25, 1.5, Math.PI / 2);
-  // neon dourado nas bordas
-  neon(escr, -W / 2, D / 2, W / 2, D / 2, 0.03); neon(escr, W / 2, D / 2, W / 2, -D / 2, 0.03);
-  neon(escr, -W / 2, -D / 2 + 0.02, W / 2, -D / 2 + 0.02, HW); neon(escr, -W / 2 + 0.02, -D / 2, -W / 2 + 0.02, D / 2, HW);
-  // decoração: plantas, sofá, mesa de centro, rack de servidores, bebedouro
-  planta(escr, -W / 2 + 0.6, D / 2 - 0.6, 1.1); planta(escr, W / 2 - 0.6, -D / 2 + 0.6, 1.2); planta(escr, W / 2 - 0.6, D / 2 - 0.7, 0.9); planta(escr, -W / 2 + 0.6, -D / 2 + 0.6);
-  { const s = new THREE.Group(); s.position.set(-W / 2 + 1, 0, 3.6); escr.add(s); const tec = M(0x3d4660, { roughness: 0.95 });
-    malha(s, caixa(0.9, 0.42, 2.2), tec, 0, 0.3, 0); malha(s, caixa(0.25, 0.55, 2.2), tec, -0.35, 0.7, 0); for (const z of [-1.1, 1.1]) malha(s, caixa(0.9, 0.55, 0.2), tec, 0, 0.4, z);
-    malha(s, caixa(0.7, 0.05, 1.1), M(0x3a2c22), 1.2, 0.42, 0); malha(s, caixa(0.06, 0.4, 0.06), M(0x15161a), 1.2, 0.2, 0);
-    malha(s, caixa(0.25, 0.04, 0.3), M(0xd9d4c7), 1.15, 0.46, -0.2); }
-  const leds = [];
-  { const r = new THREE.Group(); r.position.set(W / 2 - 0.7, 0, -1.2); escr.add(r); malha(r, caixa(0.8, 2.3, 0.9), M(0x0f1015, { roughness: 0.4, metalness: 0.4 }), 0, 1.15, 0);
-    for (let i = 0; i < 10; i++) { malha(r, caixa(0.02, 0.16, 0.8), M(0x1d1f27), -0.41, 0.3 + i * 0.2, 0); for (let j = 0; j < 3; j++) { const l = malha(r, caixa(0.01, 0.03, 0.05), new THREE.MeshBasicMaterial({ color: [0x34d399, 0xf5c542, 0x60a5fa][j] }), -0.425, 0.3 + i * 0.2, -0.3 + j * 0.1); leds.push(l); } } }
-  { const b = new THREE.Group(); b.position.set(W / 2 - 0.6, 0, 1.6); escr.add(b); malha(b, caixa(0.5, 1.05, 0.5), M(0xe8e9ee), 0, 0.53, 0);
-    malha(b, new THREE.CylinderGeometry(0.2, 0.2, 0.5, 16), M(0x7cc4ff, { transparent: true, opacity: 0.55, roughness: 0.1 }), 0, 1.31, 0); }
-  // luz quente das luminárias de teto
-  for (const [x, z] of [[-2.6, 0], [2.4, 0]]) { const l = new THREE.PointLight(0xffe2b0, 6, 9, 1.4); l.position.set(x, 3, z); escr.add(l); }
+  let girando = [];
+  const ledsPredio = [];
 
   /* ---------- pessoas e mesas do andar ---------- */
   const VAGAS = [[-2.6, -2.1], [2.4, -2.1], [-2.6, 1.8], [2.4, 1.8]];
@@ -91,7 +161,9 @@ export function criarCena(palco, api) {
   let gente = [];
   const robos = () => api.estado()?.robos || [];
   const rb = id => robos().find(r => r.id === id);
+  let ambAtual = 0;
   function montarAndar() {
+    if (ambAtual !== api.andar()) { ambAtual = api.andar(); montarAmbiente(ambAtual); }
     grupoMesas.clear(); gente.forEach(p => p.balao.remove()); gente = [];
     const rs = robos().filter(r => r.andar === api.andar());
     rs.forEach((r, i) => {
@@ -127,14 +199,29 @@ export function criarCena(palco, api) {
     rs.forEach((r, i) => { const y = 292 + i * 52; g.fillStyle = r.cor; g.beginPath(); g.arc(692, y - 8, 9, 0, 7); g.fill(); g.fillStyle = '#eef0f6'; g.font = '600 26px Sora'; g.fillText(r.nome, 712, y); const d = r.patrimonio - (S.inicial || 1000); g.fillStyle = d >= 0 ? '#34d399' : '#fb7185'; g.font = '700 24px Sora'; g.textAlign = 'right'; g.fillText(sgn(d), 990, y); g.textAlign = 'left'; });
     telao.t.needsUpdate = true;
   }
+  // Painel na parede: lucro de cada setor (andar) = fechado hoje + em aberto, e o patrimônio de cada um.
   function pintarPainel() {
-    const S = api.estado(), g = painel.g; g.fillStyle = '#06080d'; g.fillRect(0, 0, 512, 640);
-    g.fillStyle = '#f5c542'; g.font = '800 40px Sora'; g.fillText('MERCADO', 30, 64);
-    ['BTC', 'ETH', 'XAU'].forEach((m, i) => { const y = 120 + i * 172, v = S?.precos?.[m] || 0, hu = S?.humor?.[m] || 0, h = (S?.velas?.[m] || []).slice(-90);
-      g.fillStyle = '#9aa0b4'; g.font = '600 26px "Inter Tight"'; g.fillText(m === 'XAU' ? 'Ouro (XAUUSD)' : m === 'BTC' ? 'Bitcoin' : 'Ethereum', 30, y);
-      g.fillStyle = '#eef0f6'; g.font = '800 40px Sora'; g.fillText(precoFmt(m, v), 30, y + 46);
-      linha(g, h, 30, y + 62, 450, 60, h.at(-1) >= h[0] ? '#34d399' : '#fb7185', 2.5);
-      g.fillStyle = hu >= 0 ? '#34d399' : '#fb7185'; g.font = '600 20px "Inter Tight"'; g.textAlign = 'right'; g.fillText(`humor ${hu >= 0 ? '+' : ''}${hu.toFixed(2)}`, 480, y); g.textAlign = 'left'; });
+    const S = api.estado(), g = painel.g, T = TEMAS[api.andar()] || TEMAS[1], cor = hex(T.neon), ini = S?.inicial || 1000;
+    g.fillStyle = '#06080d'; g.fillRect(0, 0, 512, 640);
+    g.fillStyle = cor; g.fillRect(0, 0, 512, 6);
+    g.fillStyle = cor; g.font = '800 36px Sora'; g.fillText('LUCRO POR SETOR', 26, 58);
+    g.fillStyle = '#9aa0b4'; g.font = '500 19px "Inter Tight"'; g.fillText('hoje (fechado + aberto) · total desde o início', 26, 88);
+    const as = S?.andares || [], vals = as.map(a => a.hoje + a.aberto), mx = Math.max(1, ...vals.map(Math.abs));
+    let soma = 0, somaTot = 0;
+    as.forEach((a, i) => {
+      const y = 132 + i * 112, v = vals[i], tot = a.patrimonio - ini * a.robos, atual = a.n === api.andar(); soma += v; somaTot += tot;
+      if (atual) { g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(14, y - 30, 484, 102); g.fillStyle = cor; g.fillRect(14, y - 30, 4, 102); }
+      g.fillStyle = hex((TEMAS[a.n] || T).neon); g.font = '700 24px Sora'; g.fillText(`${a.n} · ${a.nome}`, 30, y);
+      g.fillStyle = '#9aa0b4'; g.font = '500 17px "Inter Tight"'; g.fillText(`${a.operando} operando · ${a.robos} operadores`, 30, y + 26);
+      g.textAlign = 'right'; g.fillStyle = v >= 0 ? '#34d399' : '#fb7185'; g.font = '800 30px Sora'; g.fillText(sgn(v), 484, y + 2);
+      g.fillStyle = tot >= 0 ? '#34d399aa' : '#fb7185aa'; g.font = '600 17px "Inter Tight"'; g.fillText(`total ${sgn(tot)}`, 484, y + 26); g.textAlign = 'left';
+      const w = Math.abs(v) / mx * 226; g.fillStyle = '#1a1d26'; g.fillRect(30, y + 42, 454, 10);
+      g.fillStyle = v >= 0 ? '#34d399' : '#fb7185'; g.fillRect(v >= 0 ? 257 : 257 - w, y + 42, w, 10); g.fillStyle = '#4b5060'; g.fillRect(256, y + 38, 2, 18);
+    });
+    g.fillStyle = '#1a1d26'; g.fillRect(14, 586, 484, 2);
+    g.fillStyle = '#eef0f6'; g.font = '700 22px Sora'; g.fillText('PRÉDIO', 30, 622);
+    g.textAlign = 'right'; g.fillStyle = soma >= 0 ? '#34d399' : '#fb7185'; g.font = '800 28px Sora'; g.fillText(sgn(soma), 484, 622);
+    g.fillStyle = '#9aa0b4'; g.font = '500 16px "Inter Tight"'; g.fillText(`total ${sgn(somaTot)}`, 330, 622); g.textAlign = 'left';
     painel.t.needsUpdate = true;
   }
   function pintarMesa(p) {
@@ -159,12 +246,14 @@ export function criarCena(palco, api) {
     if (p.flash && agora < p.flash.ate) { estado = p.flash.tipo; valor = p.flash.valor; sub = p.flash.sub; }
     else if (r.qtd > 0) { estado = r.aberto >= 0 ? 'up' : 'dn'; valor = sgn(r.aberto); sub = `${pct(r.abertoPct)} · em aberto`; }
     else if (r.situacao === 'sem sinal') { estado = 'esp'; valor = 'sem sinal'; sub = 'aguardando preço'; }
-    else if (r.ultimoResultado && agora - r.ultimoResultado.t < 30 * 60000) { estado = 'esp'; valor = 'aguardando'; sub = `última: ${sgn(r.ultimoResultado.res)}`; }
-    else { estado = 'esp'; valor = 'aguardando'; sub = T(r.status).slice(0, 28); }
+    else if (r.atividade === 'analisando') { estado = 'ana'; valor = 'analisando'; sub = T(r.atividadeDet || r.status).slice(0, 40); }
+    else { estado = 'esp'; valor = 'aguardando'; sub = T(r.atividadeDet || (r.ultimoResultado && agora - r.ultimoResultado.t < 30 * 60000 ? `última: ${sgn(r.ultimoResultado.res)}` : r.status)).slice(0, 40); }
     const chave = [estado, valor, sub, tag, r.id === api.selecionado()].join('|'); if (chave === p.chave) return; p.chave = chave;
     b.className = 'balao ' + estado + (r.id === api.selecionado() ? ' sel' : '') + (api.vista() !== 'escritorio' ? ' oculto' : '');
     b.textContent = '';
-    const n = el('span', 'bn'); n.append(el('i'), r.nome, el('em', '', tag)); b.append(n, el('span', 'bv num', valor), el('span', 'bp', sub));
+    const n = el('span', 'bn'); n.append(el('i'), r.nome, el('em', '', tag));
+    const bv = el('span', 'bv' + (estado === 'ana' ? '' : ' num'), valor); if (estado === 'ana') bv.append(el('b', 'pts'));
+    b.append(n, bv, el('span', 'bp', sub));
     b.setAttribute('aria-label', `${r.nome}: ${valor}, ${sub}`);
   }
   function atualizarBaloes() { gente.forEach(pintarBalao); }
@@ -197,7 +286,7 @@ export function criarCena(palco, api) {
     malha(g, caixa(PW, PH - 0.22, 0.1), M(0x23252f), 0, PH / 2 + 0.11, -PD / 2); malha(g, caixa(0.1, PH - 0.22, PD), M(0x23252f), -PW / 2, PH / 2 + 0.11, 0);
     plano(g, PW, PH - 0.22, vidro, 0, PH / 2 + 0.11, PD / 2); plano(g, PD, PH - 0.22, vidro, PW / 2, PH / 2 + 0.11, 0, Math.PI / 2);
     for (let x = -PW / 2 + 2; x < PW / 2; x += 2) malha(g, caixa(0.05, PH - 0.22, 0.05), M(0x2d2f3a), x, PH / 2 + 0.11, PD / 2);
-    const pf = plano(g, PW - 0.2, PD - 0.2, new THREE.MeshStandardMaterial({ map: piso.t, roughness: 0.6 }), 0, 0.225, 0); pf.rotation.x = -Math.PI / 2; pf.receiveShadow = true;
+    const pf = plano(g, PW - 0.2, PD - 0.2, new THREE.MeshStandardMaterial({ map: pisoPredio.t, roughness: 0.6 }), 0, 0.225, 0); pf.rotation.x = -Math.PI / 2; pf.receiveShadow = true;
     const t = textura(256, 128); telasAndar.push(t); plano(g, 2.4, 1.2, new THREE.MeshBasicMaterial({ map: t.t }), PW / 2 - 2.2, 1.6, -PD / 2 + 0.06);
     const l = new THREE.PointLight(0xffe7c0, 5, 10, 1.2); l.position.set(0, PH - 0.4, 0); g.add(l);
     malha(g, caixa(PW - 1, 0.04, 0.25), new THREE.MeshBasicMaterial({ color: 0xfff3d6 }), 0, PH - 0.1, 0).castShadow = false;
@@ -210,7 +299,7 @@ export function criarCena(palco, api) {
     [[-3.2, -2], [-1.2, -2.4]].forEach(([x, z]) => { malha(g, caixa(0.05, 1.3, 0.05), M(0xdddddd), x, 0.85, z); malha(g, new THREE.ConeGeometry(0.8, 0.4, 8), M(OURO), x, 1.6, z); });
     for (let x = -PW / 2; x <= PW / 2; x += 1) malha(g, caixa(0.04, 0.5, 0.04), M(0x888888), x, 0.45, PD / 2);
     neon(g, -PW / 2, PD / 2, PW / 2, PD / 2, 0.7);
-    malha(g, caixa(0.08, 2.4, 0.08), M(0x999999), PW / 2 - 1, 1.3, -PD / 2 + 1); const lz = malha(g, new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030 }), PW / 2 - 1, 2.55, -PD / 2 + 1); leds.push(lz); }
+    malha(g, caixa(0.08, 2.4, 0.08), M(0x999999), PW / 2 - 1, 1.3, -PD / 2 + 1); const lz = malha(g, new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030 }), PW / 2 - 1, 2.55, -PD / 2 + 1); ledsPredio.push(lz); }
   // cidade em volta
   const jan = textura(128, 256); { const g = jan.g; g.fillStyle = '#0d0f16'; g.fillRect(0, 0, 128, 256); for (let y = 8; y < 256; y += 14) for (let x = 8; x < 128; x += 14) if (Math.random() < 0.35) { g.fillStyle = Math.random() < 0.7 ? '#f5d58a' : '#9fc4ff'; g.fillRect(x, y, 7, 8); } }
   const jm = new THREE.MeshStandardMaterial({ map: jan.t, emissive: 0xffffff, emissiveMap: jan.t, emissiveIntensity: 0.6 });
@@ -275,7 +364,9 @@ export function criarCena(palco, api) {
       b.ombro.rotation.z = lerp(b.ombro.rotation.z, b.s * q.abre, k);
     });
     // olha para o monitor de vez em quando
-    if (!quieto && Math.random() < 0.004) p.olhar = p.olhar ? 0 : -0.55;
+    const ana = rb(p.id)?.atividade === 'analisando';
+    if (!quieto && Math.random() < (ana ? 0.012 : 0.004)) p.olhar = p.olhar ? 0 : -0.55;
+    if (!quieto && ana && p.pose === 'digitar' && agora > p.ate && Math.random() < 0.0015) { p.pose = 'pensar'; p.ate = agora + 2500; }
     p.p.cabeca.rotation.y = lerp(p.p.cabeca.rotation.y, p.pose === 'digitar' ? p.olhar + Math.sin(t * 0.7 + p.fase) * 0.08 : 0, 0.06);
     p.p.cabeca.rotation.x = lerp(p.p.cabeca.rotation.x, ps.cabeca, k);
     p.p.tronco.rotation.x = lerp(p.p.tronco.rotation.x, ps.tronco + (p.pose === 'comemorar' && !quieto ? Math.abs(Math.sin(t * 8)) * -0.05 : 0), k);
@@ -287,7 +378,7 @@ export function criarCena(palco, api) {
     const t = ms / 1000, agora = Date.now();
     az = lerp(az, alvoAz, 0.12); elv = lerp(elv, alvoElv, 0.12); zoom = lerp(zoom, alvoZoom, 0.12); alvo.lerp(alvoT, 0.12); aplicarCam();
     if (api.vista() === 'escritorio') gente.forEach(p => animarPessoa(p, t, agora));
-    if (!quieto) leds.forEach((l, i) => { l.visible = Math.sin(t * 3 + i * 1.7) > -0.3; });
+    if (!quieto) { leds.forEach((l, i) => { l.visible = Math.sin(t * 3 + i * 1.7) > -0.3; }); girando.forEach(o => { o.rotation.y = t * 0.6; o.position.y = 1.7 + Math.sin(t * 1.4) * 0.08; }); }
     R.render(sc, cam);
     const W2 = palco.clientWidth, H2 = palco.clientHeight;
     if (api.vista() === 'escritorio') gente.forEach(p => {
@@ -313,7 +404,8 @@ export function criarCena(palco, api) {
     gente.forEach(p => { p.chave = ''; p.balao.classList.toggle('oculto', v !== 'escritorio'); });
     alvoT.set(0, v === 'predio' ? 6.6 : 0.9, v === 'predio' ? 0 : 0.2); alvoAz = v === 'predio' ? 0.5 : 0.72; alvoElv = v === 'predio' ? 0.22 : 0.58; alvoZoom = 1;
     sol.shadow.camera.left = sol.shadow.camera.bottom = v === 'predio' ? -16 : -11; sol.shadow.camera.right = sol.shadow.camera.top = v === 'predio' ? 16 : 11; sol.shadow.camera.updateProjectionMatrix();
-    sol.position.set(-6, v === 'predio' ? 30 : 14, 9); atualizar();
+    sol.position.set(-6, v === 'predio' ? 30 : 14, 9);
+    R.toneMappingExposure = v === 'predio' ? 1.25 : (TEMAS[ambAtual] || TEMAS[1]).exp; atualizar();
   }
   function marcar() { gente.forEach(p => { p.chave = ''; pintarBalao(p); }); }
   function andar() { montado = ''; atualizar(); }
