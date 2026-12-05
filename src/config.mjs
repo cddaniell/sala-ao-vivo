@@ -14,9 +14,26 @@ if (existsSync(arqEnv)) {
   }
 }
 
+// Modos de operação, separados por completo (estado, livro e saldos em arquivos diferentes):
+//  simulacao = preços simulados e capital virtual (SIMULAR=1)
+//  paper     = preços reais da Coinbase/Binance, ordens simuladas com taxa e slippage (padrão)
+//  real      = NÃO EXISTE: não há integração com corretora. O servidor se recusa a subir nesse modo.
+const MODO = process.env.SIMULAR === '1' ? 'simulacao' : (process.env.MODO || 'paper').toLowerCase();
+if (!['simulacao', 'paper'].includes(MODO)) {
+  console.error(`MODO=${MODO} não está disponível. Operação real exige integração validada com corretora, que este projeto não tem. Use MODO=paper ou SIMULAR=1.`);
+  process.exit(1);
+}
+const DADOS = process.env.DADOS_DIR || path.join(DIR, 'dados'); // no Docker: DADOS_DIR=/app/dados (volume)
+
 export const CFG = {
   porta: +process.env.PORTA || 3000,
-  arquivo: path.join(process.env.DADOS_DIR || path.join(DIR, 'dados'), 'estado.json'), // no Docker: DADOS_DIR=/app/dados (volume)
+  modo: MODO,
+  dados: DADOS,
+  // paper continua em estado.json (compatível com os dados que já existem); a simulação fica em arquivo separado
+  arquivo: path.join(DADOS, MODO === 'paper' ? 'estado.json' : 'estado-simulacao.json'),
+  banco: path.join(DADOS, MODO === 'paper' ? 'livro.db' : 'livro-simulacao.db'),
+  adminToken: process.env.ADMIN_TOKEN || '',   // sem token no config.env, o servidor cria um e guarda em dados/admin-token.txt
+  slippage: process.env.SLIPPAGE !== undefined ? +process.env.SLIPPAGE : 0.0005, // 0,05% de deslizamento em cada execução
   inicial: 1000,            // US$ fictícios por robô
   taxa: 0.001,              // 0,1% por operação
   decisaoSeg: 2,            // robôs avaliam o mercado a cada 2 s

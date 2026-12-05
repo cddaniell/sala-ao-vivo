@@ -27,6 +27,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ouro);outline-offse
 .abas{display:flex;gap:4px;padding:3px;background:var(--bg2);border:1px solid var(--linha);border-radius:12px}
 .abas button{min-height:34px;border:0;background:none;font-size:14px;border-radius:9px;color:var(--fraco)}
 .abas button[aria-selected=true]{background:linear-gradient(180deg,var(--ouro2),var(--ouro));color:#16120a;font-weight:600}
+.central{font-size:13px;font-weight:600;color:#16120a;background:linear-gradient(180deg,var(--ouro2),var(--ouro));padding:7px 13px;border-radius:10px;text-decoration:none}
 .aovivo{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--fraco);padding:4px 10px;border:1px solid var(--linha);border-radius:20px}
 .aovivo::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--up);box-shadow:0 0 10px var(--up);animation:pisca 1.4s infinite}
 .aovivo.off::before{background:var(--dn);box-shadow:none;animation:none}

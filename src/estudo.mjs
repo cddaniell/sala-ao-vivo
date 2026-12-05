@@ -8,13 +8,15 @@ import { sinal, mutar, cruzar, aleatorio, normalizar, descreve, diferencas, chav
 import { treinar, prever, acuracia, aprendizados } from './cerebro.mjs';
 import { pesoEvidencia } from './biblioteca.mjs';
 import { pct, num, gauss, sorteio, log } from './util.mjs';
+import { limitesAutorizados } from './risco.mjs';
+import { registrarEvento } from './livro.mjs';
 
 const pausa = () => new Promise(r => setImmediate(r));
 const feat = (I, i) => (I.fx ||= [])[i] ||= caracteristicas(I, i);
 
 // Simula a regra entre as velas ini e fim. Com "modelo", o cérebro filtra as entradas.
 export function simular(g, I, ini, fim, modelo = null, coletar = false) {
-  const v = I.v, tx = CFG.taxa, usaCerebro = modelo && g.confianca > 0.01;
+  const v = I.v, tx = CFG.taxa + CFG.slippage, usaCerebro = modelo && g.confianca > 0.01;
   let caixa = CFG.inicial, qtd = 0, custo = 0, topo = 0, pico = CFG.inicial, queda = 0, trades = 0, ganhos = 0, xEnt = null;
   const amostras = [];
   for (let i = Math.max(1, ini); i < fim; i++) {
@@ -41,7 +43,8 @@ export function simular(g, I, ini, fim, modelo = null, coletar = false) {
   // nota: resultado menos a queda máxima, com um bônus pela taxa de acerto (a meta do escritório é 90%)
   const acerto = trades ? ganhos / trades : 0;
   const nota = ret - queda * 0.5 - (trades === 0 ? 0.002 : trades < 3 ? 0.0005 * (3 - trades) : 0) + (trades ? CFG.pesoAcerto * (acerto - 0.5) * Math.min(1, trades / 8) : 0);
-  return { ret, queda, trades, ganhos, nota, amostras };
+  const bh = v[fim - 1] && v[Math.max(1, ini)] ? v[fim - 1].c / v[Math.max(1, ini)].c - 1 : 0; // referência: comprar e segurar
+  return { ret, queda, trades, ganhos, nota, amostras, bh };
 }
 
 // Walk-forward em 3 trechos: A (50%) treina o cérebro; B (25%) e C (25%) validam o que nunca foi visto.
@@ -52,7 +55,8 @@ export function avaliar(g, I, memoria = []) {
   if (g.confianca > 0.01 && A.amostras.length + memoria.length >= 12) modelo = treinar([...A.amostras, ...memoria], null, { epocas: 4 });
   const B = simular(g, I, cA, cB, modelo), C = simular(g, I, cB, n, modelo);
   const trades = A.trades + B.trades + C.trades;
-  return { a: A.nota, b: B.nota, c: C.nota, nota: (A.nota + B.nota + C.nota) / 3, trades, acerto: trades ? (A.ganhos + B.ganhos + C.ganhos) / trades : 0 };
+  return { a: A.nota, b: B.nota, c: C.nota, nota: (A.nota + B.nota + C.nota) / 3, trades, acerto: trades ? (A.ganhos + B.ganhos + C.ganhos) / trades : 0,
+    retB: B.ret, retC: C.ret, bhB: B.bh, bhC: C.bh, quedaMax: Math.max(A.queda, B.queda, C.queda), tradesFora: B.trades + C.trades };
 }
 const melhorQue = (n, o) => n.nota > o.nota + 0.0005 && n.b + 1e-4 >= o.b && n.c + 1e-4 >= o.c;
 
@@ -82,7 +86,7 @@ export async function estudar() {
   const I = Object.fromEntries(prontas.map(m => [m, new Indicadores(S.velas[m].slice(-CFG.velasEstudo))]));
   const horas = num(Math.min(...prontas.map(m => I[m].n)) / 60, 0);
   const robosProntos = S.robos.filter(r => I[r.genoma.moeda]);
-  const limDe = id => { const l = limitesDe(id); return { ...l, moedas: l.moedas.filter(m => I[m]) }; };
+  const limDe = id => { const l = limitesAutorizados(id, limitesDe(id)); return { ...l, moedas: l.moedas.filter(m => I[m]) }; }; // respeita ativos e estratégias autorizados pela administração
   // esquece aos poucos o placar antigo das famílias: o mercado muda (Lo 2017)
   for (const m of Object.keys(S.familias)) for (const f of Object.keys(S.familias[m])) { S.familias[m][f].g *= 0.85; S.familias[m][f].p *= 0.85; }
   // reavalia o hall da fama nos dados novos
@@ -127,8 +131,10 @@ export async function estudar() {
 
     if (melhor !== r.genoma) {
       const dif = diferencas(r.genoma, melhor), antes = at[r.id].nota;
-      r.genoma = melhor; r.regras = descreve(melhor); r.versao++;
+      r.genomaAnterior = r.genoma; r.genoma = melhor; r.regras = descreve(melhor); r.versao++;
       r.ultimoEstudo = `Estudo ${S.estudos}: testei ${CFG.tentativas} variações em ${horas} h de preço, notícias e calendário${origem ? ', com ideias ' + origem : ''}. Mudei ${dif}. Nota (média dos 3 trechos): ${pct(antes)} → ${pct(av.nota)}.`;
+      registrarEvento('versao-estrategia', { ator: 'estudo', robo: r.id, resumo: `${r.nome}: versão ${r.versao - 1} → ${r.versao} (${dif})`, dados: { versaoAntes: r.versao - 1, versaoDepois: r.versao, mudancas: dif, origem: origem || 'mutação própria', ideia: ideiaUsada?.titulo || null,
+        antes: { genoma: at[r.id] && r.genomaAnterior, avaliacao: at[r.id] }, depois: { genoma: melhor, avaliacao: av }, criterio: 'nota média maior e sem piorar nos dois trechos fora da amostra (walk-forward)', horas: +horas } });
       licao(r, r.ultimoEstudo); diario(r.id, `Virei a versão ${r.versao}: ${dif}.${ideiaUsada ? ` Usei a ideia "${ideiaUsada.titulo}" ${artigo(ideiaUsada.autor)} ${ideiaUsada.autorNome}.` : ''}`); mudaram.push(r.nome);
       if (ideiaUsada && !ideiaUsada.adotadas.includes(r.nome)) ideiaUsada.adotadas.push(r.nome);
     } else r.ultimoEstudo = `Estudo ${S.estudos}: nenhuma das ${CFG.tentativas} variações foi melhor nos trechos de validação. Mantive a regra (nota ${pct(av.nota)}).`;

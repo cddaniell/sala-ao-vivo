@@ -1,0 +1,127 @@
+/* Central Ultra Max — mesma identidade da sala (grafite, dourado, verde/vermelho), com cara de terminal quantitativo. */
+:root{
+  color-scheme:dark;
+  --bg:#0a0b10;--bg2:#0e1017;--painel:#141721;--painel2:#1a1e2a;--linha:#262a38;--linha2:#323749;
+  --tinta:#eef0f6;--fraco:#9aa0b4;--fraco2:#6c7288;--ouro:#f5c542;--ouro2:#ffdf80;--up:#34d399;--dn:#fb7185;--aviso:#fbbf24;--info:#60a5fa;
+  --f-titulo:Sora,system-ui,sans-serif;--f-texto:"Inter Tight",system-ui,sans-serif;--raio:14px;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--tinta);font:14px/1.5 var(--f-texto);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--f-titulo);margin:0;line-height:1.2;letter-spacing:-.01em}
+h1{font-size:22px}h2{font-size:16px}h3{font-size:14px}
+a{color:inherit}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--linha2);background:var(--painel2);border-radius:9px;min-height:36px;padding:0 12px;transition:border-color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--fraco2)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.ouro{background:linear-gradient(180deg,var(--ouro2),var(--ouro));color:#16120a;border:0;font-weight:600}
+button.perigo{background:#3b1220;border-color:#7f1d2d;color:#fecdd3}
+button.perigo.forte{background:#9f1239;border-color:#be123c;color:#fff;font-weight:600}
+select,input{background:var(--bg2);border:1px solid var(--linha2);border-radius:9px;min-height:36px;padding:0 10px}
+input[type=checkbox]{min-height:auto;accent-color:var(--ouro)}
+:focus-visible{outline:2px solid var(--ouro);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--up)}.dn{color:var(--dn)}.fraco{color:var(--fraco)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* topo e menu */
+.cTopo{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:10px 18px;background:rgba(10,11,16,.9);backdrop-filter:blur(12px);border-bottom:1px solid var(--linha)}
+.cMarca{display:flex;gap:10px;align-items:center;text-decoration:none}
+.cMarca b{display:block;font:700 15px var(--f-titulo)}.cMarca small{display:block;font-size:11px;color:var(--fraco)}
+.modo{font-size:11.5px;font-weight:600;letter-spacing:.04em;padding:4px 10px;border-radius:20px;border:1px solid var(--linha2);text-transform:uppercase}
+.modo.simulacao{color:#c4b5fd;border-color:#5b21b6;background:rgba(91,33,182,.18)}
+.modo.paper{color:#93c5fd;border-color:#1d4ed8;background:rgba(29,78,216,.16)}
+.emerg{font-size:12px;font-weight:700;color:#fff;background:#be123c;padding:5px 12px;border-radius:20px;animation:piscaE 1.6s infinite}
+@keyframes piscaE{50%{opacity:.65}}
+.voltar{margin-left:auto;font-size:13px;color:var(--ouro2);text-decoration:none;border:1px solid var(--linha2);padding:6px 12px;border-radius:9px}
+.cCorpo{display:grid;grid-template-columns:210px 1fr;min-height:calc(100vh - 56px)}
+.menu{position:sticky;top:56px;align-self:start;display:flex;flex-direction:column;gap:2px;padding:14px 10px;height:calc(100vh - 56px);border-right:1px solid var(--linha);overflow:auto}
+.menu a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;text-decoration:none;color:var(--fraco);font-size:13.5px;font-weight:500;letter-spacing:.02em}
+.menu a i{font-style:normal;width:18px;text-align:center;color:var(--fraco2)}
+.menu a:hover{background:var(--painel);color:var(--tinta)}
+.menu a[aria-current=page]{background:var(--painel2);color:var(--tinta);box-shadow:inset 3px 0 0 var(--ouro)}
+.menu a[aria-current=page] i{color:var(--ouro)}
+@media(max-width:860px){
+  .cCorpo{grid-template-columns:1fr}
+  .menu{position:sticky;top:0;z-index:15;flex-direction:row;height:auto;overflow-x:auto;border-right:0;border-bottom:1px solid var(--linha);padding:6px 8px;background:var(--bg);scrollbar-width:none}
+  .menu a{white-space:nowrap;padding:8px 10px;flex:none}
+  .cTopo{position:static}.voltar{margin-left:0}
+}
+
+/* página */
+.pagina{padding:20px clamp(12px,2.4vw,30px) 60px;display:flex;flex-direction:column;gap:18px;outline:none}
+.cab{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.cab p{margin:4px 0 0;color:var(--fraco);font-size:13px;max-width:780px}
+.migalha{font-size:12.5px;color:var(--fraco)}.migalha a{color:var(--ouro2);text-decoration:none}
+.carregando,.vazio{color:var(--fraco)}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;padding:3px;border:1px solid var(--linha);border-radius:10px;background:var(--bg2);gap:2px}
+.seg button{border:0;background:none;min-height:30px;font-size:12.5px;color:var(--fraco);border-radius:7px}
+.seg button[aria-pressed=true]{background:var(--painel2);color:var(--tinta);box-shadow:inset 0 0 0 1px var(--linha2)}
+.cartao{background:var(--painel);border:1px solid var(--linha);border-radius:var(--raio);padding:16px}
+.cartao h2,.cartao h3{margin-bottom:10px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.cartao h2 small,.cartao h3 small{font:500 12px var(--f-texto);color:var(--fraco)}
+.sub{font-size:12.5px;color:var(--fraco);margin:-4px 0 12px}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.grade3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.kpi{background:var(--painel);border:1px solid var(--linha);border-radius:12px;padding:12px 14px}
+.kpi small{display:block;font-size:11.5px;color:var(--fraco);letter-spacing:.02em}
+.kpi b{display:block;font:700 19px var(--f-titulo);margin:3px 0 1px}
+.kpi span{display:block;font-size:11.5px;color:var(--fraco2)}
+.grafico{position:relative;min-height:120px}
+.gDica{position:absolute;display:none;pointer-events:none;background:#0b0d13;border:1px solid var(--linha2);border-radius:8px;padding:6px 9px;font-size:12px;z-index:5;box-shadow:0 8px 20px -8px #000;white-space:nowrap}
+.gDica b{display:block;font-weight:600}.gDica span{display:block;color:var(--fraco)}
+.gVazio{margin:0;padding:34px 10px;text-align:center;color:var(--fraco);border:1px dashed var(--linha2);border-radius:10px;font-size:13px}
+
+/* tabelas */
+.tabela{overflow-x:auto;border:1px solid var(--linha);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{position:sticky;top:0;background:var(--painel2);text-align:left;font-weight:600;font-size:12px;color:var(--fraco);padding:9px 10px;border-bottom:1px solid var(--linha);white-space:nowrap}
+th button{all:unset;cursor:pointer}th button:focus-visible{outline:2px solid var(--ouro)}
+td{padding:8px 10px;border-bottom:1px solid var(--linha);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+tbody tr.link{cursor:pointer}tbody tr.link:hover{background:var(--painel2)}
+td.dir,th.dir{text-align:right}
+.pag{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:12.5px;color:var(--fraco)}
+.selo{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;border:1px solid var(--linha2);white-space:nowrap}
+.selo.ativo{color:var(--up);border-color:#065f46;background:rgba(6,95,70,.25)}
+.selo.pausado{color:var(--aviso);border-color:#92400e;background:rgba(146,64,14,.22)}
+.selo.desativado{color:var(--fraco);border-color:var(--linha2)}
+.selo.observacao{color:var(--info);border-color:#1e40af;background:rgba(30,64,175,.2)}
+.selo.pos{color:var(--up);border-color:#065f46}.selo.neg{color:var(--dn);border-color:#9f1239}
+.selo.imp{color:var(--fraco2)}
+.bola{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.amostra{font-size:11px;color:var(--aviso)}
+
+/* listas de definição (fichas) */
+.ficha{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:1px;background:var(--linha);border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+.ficha div{background:var(--painel);padding:10px 12px}
+.ficha dt{font-size:11.5px;color:var(--fraco)}.ficha dd{margin:2px 0 0;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+dl{margin:0}
+.bloco{border-left:3px solid var(--linha2);padding:6px 0 6px 12px;margin:8px 0}
+.bloco.neg{border-color:var(--dn)}.bloco.pos{border-color:var(--up)}.bloco.info{border-color:var(--info)}
+.bloco b{display:block;font-size:12px;color:var(--fraco);font-weight:600;margin-bottom:2px}
+.lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lista li{padding:8px 10px;background:var(--bg2);border:1px solid var(--linha);border-radius:9px;font-size:13px}
+.lista li small{display:block;color:var(--fraco);font-size:11.5px}
+.aviso{background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);color:#fde68a;border-radius:10px;padding:10px 12px;font-size:13px}
+.info{background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.3);color:#bfdbfe;border-radius:10px;padding:10px 12px;font-size:13px}
+
+/* formulários de controle */
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--fraco)}
+.form label span{font-size:11px;color:var(--fraco2)}
+.marcas{display:flex;flex-wrap:wrap;gap:6px}
+.marcas label{flex-direction:row;align-items:center;gap:6px;background:var(--bg2);border:1px solid var(--linha);padding:6px 10px;border-radius:8px;color:var(--tinta)}
+.acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.trava{font-size:12px;color:var(--aviso)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,30px);opacity:0;background:var(--painel2);border:1px solid var(--linha2);padding:10px 16px;border-radius:12px;font-size:13.5px;transition:.25s;z-index:50;max-width:92vw}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.cal{display:grid;gap:6px}
+.calL{display:grid;grid-template-columns:90px 1fr 120px;gap:10px;align-items:center;font-size:12.5px}
+.calB{height:10px;background:var(--bg2);border-radius:5px;position:relative;overflow:hidden}
+.calB i{position:absolute;inset:0 auto 0 0;background:var(--info);border-radius:5px}
+.calB em{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ouro)}
+pre.json{background:var(--bg2);border:1px solid var(--linha);border-radius:10px;padding:10px;font-size:11.5px;overflow:auto;max-height:260px;margin:0}
+details summary{cursor:pointer;color:var(--fraco);font-size:12.5px}

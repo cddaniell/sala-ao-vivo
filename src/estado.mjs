@@ -6,6 +6,8 @@ import { agoraISO, log, usd } from './util.mjs';
 import { descreve, normalizar, migrarGenoma } from './estrategias.mjs';
 import { novoCerebro } from './cerebro.mjs';
 import { prepararPesquisa } from './pesquisa.mjs';
+import { prepararRisco } from './risco.mjs';
+import { registrarOperacao, registrarEvento, existeOperacao } from './livro.mjs';
 
 export let S = null;
 
@@ -66,9 +68,30 @@ export async function carregar() {
   }
   S.reporteres = S.reporteres.filter(r => REPORTERES.some(b => b.id === r.id));
   prepararPesquisa();
+  prepararRisco();
+  importarHistoricoAntigo();
 }
 
-let salvando = false;
+// Migração segura: as últimas operações que já estavam no estado (até 60 por robô) entram no livro uma única vez,
+// marcadas como "importadas" (sem prontuário completo, porque esses detalhes não eram guardados antes).
+function importarHistoricoAntigo() {
+  if (S.livroImportado) return;
+  let n = 0;
+  for (const r of S.robos) for (const o of r.historico || []) {
+    const id = `${CFG.modo}-${r.id}-imp-${o.abriu || o.fechou}`;
+    if (existeOperacao(id)) continue;
+    if (registrarOperacao({ id, modo: CFG.modo, robo: r.id, robo_nome: r.nome, sala: r.andar, ativo: o.m, par: o.m + '/USD', direcao: 'COMPRA', estrategia: o.est, versao: null,
+      entrada_t: o.abriu, entrada_preco: o.entrada, saida_t: o.fechou, saida_preco: o.saida, qtd: null, capital: null, resultado: o.res, resultado_pct: o.pct, taxas: null,
+      duracao_s: o.abriu && o.fechou ? Math.round((o.fechou - o.abriu) / 1000) : null, motivo: o.motivo, categoria: null, regime: null, importada: true,
+      dados: { importada: 'Operação anterior ao livro de registros: só resultado, preços e motivo foram preservados.' } })) n++;
+  }
+  S.livroImportado = true;
+  if (n) registrarEvento('migracao', { resumo: `${n} operações antigas importadas para o livro (sem prontuário completo)`, dados: { n } });
+}
+
+let salvando = false, logo = null;
+// salva poucos segundos depois de cada operação (o estado não fica atrás do livro se o servidor cair)
+export function salvarLogo() { if (!logo) logo = setTimeout(() => { logo = null; salvar(); }, 3000); }
 export async function salvar() {
   if (salvando || !S) return; salvando = true;
   try {

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0b10">
+<title>Central Ultra Max · Sala de Operações</title>
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/central.css">
+</head>
+<body>
+<header class="cTopo">
+  <a class="cMarca" href="#/dashboard"><img src="img/icone.svg" alt="" width="30" height="30"><span><b>Central Ultra Max</b><small>inteligência quantitativa · dinheiro fictício</small></span></a>
+  <span class="modo" id="modo" title="Modo de operação">—</span>
+  <span class="emerg" id="emerg" hidden>EMERGÊNCIA: novas ordens suspensas</span>
+  <a class="voltar" href="./">Escritório 3D ↗</a>
+</header>
+<div class="cCorpo">
+  <nav class="menu" id="menu" aria-label="Seções da central">
+    <a href="#/dashboard" data-r="dashboard"><i>◧</i>Dashboard</a>
+    <a href="#/robos" data-r="robos"><i>◉</i>Robôs</a>
+    <a href="#/salas" data-r="salas"><i>▦</i>Salas</a>
+    <a href="#/laboratorios" data-r="laboratorios"><i>⚗</i>Laboratórios</a>
+    <a href="#/historico" data-r="historico"><i>☰</i>Histórico</a>
+    <a href="#/estrategias" data-r="estrategias"><i>◇</i>Estratégias</a>
+    <a href="#/inteligencia" data-r="inteligencia"><i>✦</i>Inteligência</a>
+    <a href="#/risco" data-r="risco"><i>⛨</i>Gestão de risco</a>
+    <a href="#/ultramax" data-r="ultramax"><i>★</i>Ultra Max</a>
+    <a href="#/config" data-r="config"><i>⚙</i>Configurações</a>
+  </nav>
+  <main id="pagina" class="pagina" tabindex="-1"><p class="carregando">Carregando…</p></main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/central.js"></script>
+</body>
+</html>

@@ -12,6 +12,7 @@ import { pesosNomeados, aprendizados } from './cerebro.mjs';
 import { REFERENCIAS, AREAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { r2, agoraISO, hojeBR } from './util.mjs';
 import { resumoPesquisa } from './pesquisa.mjs';
+import { rotear } from './central.mjs';
 
 const situacao = r => Date.now() - tickMoeda[r.moedaPos || r.genoma.moeda] > 120000 ? 'sem sinal' : r.qtd > 0 ? 'operando' : r.atividade === 'analisando' ? 'analisando' : r.atividade === 'noticias' ? 'noticias' : 'aguardando';
 // Cargos pelo desempenho: quem fechou menos de 5 operações ainda é estagiário; os demais sobem pelo resultado acumulado.
@@ -68,7 +69,7 @@ export function resumo() {
   const elite = Object.fromEntries(MOEDAS.map(m => [m, (S.elite[m] || []).slice(0, 6).map(e => ({ robo: e.robo, estrategia: nomeFam(e.g.estrategia), nota: e.nota, acerto: e.acerto, regra: descreve(e.g) }))]));
   const familias = Object.fromEntries(MOEDAS.map(m => [m, Object.entries(S.familias[m] || {}).map(([f, v]) => ({ f, nome: nomeFam(f), g: r2(v.g), p: r2(v.p) })).sort((a, b) => (b.g / (b.g + b.p + 1)) - (a.g / (a.g + a.p + 1)))]));
   return {
-    atualizado: agoraISO(), fonte: fonte.nome, precos: { ...P }, humor: S.humor, estudos: S.estudos, hoje,
+    atualizado: agoraISO(), modo: CFG.modo, emergencia: S.emergencia?.ativa || false, fonte: fonte.nome, precos: { ...P }, humor: S.humor, estudos: S.estudos, hoje,
     proximoEstudoMin: Math.max(0, Math.round((S.ultimoEstudo + CFG.estudoMin * 60000 - agora) / 60000)),
     velas: Object.fromEntries(MOEDAS.map(m => [m, S.velas[m].slice(-240).map(v => r2(v.c))])),
     robos, reporteres, andares, moedas: MOEDAS, pesquisa, meta,
@@ -101,6 +102,7 @@ export function criarServidor() {
         clientes.add(res); req.on('close', () => clientes.delete(res)); return;
       }
       const json = (d) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(d)); };
+      if (url.pathname.startsWith('/api/central/') || url.pathname.startsWith('/api/admin/')) { if (await rotear(req, res, url)) return; }
       if (url.pathname === '/api/estado') return json(resumo());
       if (url.pathname === '/api/biblioteca') return json(biblioteca());
       if (url.pathname === '/api/saude') return json({ ok: true, fonte: fonte.nome, ultimoTick: fonte.ultimoTick, clientes: clientes.size, robos: ROBOS.length });
@@ -110,6 +112,6 @@ export function criarServidor() {
       const ext = path.extname(arq), cache = rel.startsWith('/vendor/') ? 'public, max-age=604800' : 'no-cache';
       res.writeHead(200, { 'Content-Type': TIPOS[ext] || 'application/octet-stream', 'Cache-Control': cache });
       res.end(await fs.readFile(arq));
-    } catch (e) { if (!res.headersSent) res.writeHead(500); res.end('Erro'); }
+    } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); res.end('Erro'); }
   });
 }

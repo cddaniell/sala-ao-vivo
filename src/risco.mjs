@@ -1,0 +1,177 @@
+// Motor central de risco: independente dos robôs e com autoridade para BLOQUEAR ou REDUZIR qualquer ordem.
+// Os robôs não conseguem mudar estes limites (só a administração, pela API com token, e tudo vai para a auditoria).
+// Também guarda os controles de cada robô (ativo, pausado, observação, ativos e estratégias autorizados...).
+import { CFG, MOEDAS, ROBOS, ESTILOS } from './config.mjs';
+import { S } from './estado.mjs';
+import { P } from './mercado.mjs';
+import { registrarEvento } from './livro.mjs';
+import { hojeBR, r2 } from './util.mjs';
+import { chavePeriodo } from './metricas.mjs';
+
+// Limites globais (padrão). Em % do capital de referência.
+export const RISCO_PADRAO = {
+  perdaPorOpPct: 1.5,        // perda máxima no stop, em % do patrimônio do robô (reduz o tamanho da ordem)
+  perdaDiariaRoboPct: 3,     // robô para de abrir posição no dia ao perder 3% do capital inicial
+  perdaSemanalRoboPct: 6,    // idem na semana
+  drawdownRoboPct: 15,       // queda do pico do robô que o coloca em pausa por risco
+  perdaDiariaTotalPct: 2,    // a sala inteira para de abrir posição no dia ao perder 2% do capital total
+  perdaSemanalTotalPct: 5,
+  exposicaoAtivoPct: 35,     // valor em aberto num mesmo ativo, em % do patrimônio total
+  exposicaoTotalPct: 60,     // valor em aberto somado, em % do patrimônio total
+  posicoesMax: 20,           // posições abertas ao mesmo tempo na plataforma
+  stopMaxPct: 8,             // nenhuma ordem sem stop, e nenhum stop maior que isso
+  alvoMinPct: 0.1,           // take profit mínimo configurado
+  bloquearAnormal: true,     // não abre posição em condições anormais de mercado
+  bloquearLiquidezBaixa: true,
+};
+const LIMITES_CAMPO = { perdaPorOpPct: [0.1, 10], perdaDiariaRoboPct: [0.5, 50], perdaSemanalRoboPct: [0.5, 80], drawdownRoboPct: [1, 90], perdaDiariaTotalPct: [0.2, 50], perdaSemanalTotalPct: [0.5, 80], exposicaoAtivoPct: [1, 100], exposicaoTotalPct: [1, 100], posicoesMax: [1, 100], stopMaxPct: [0.1, 20], alvoMinPct: [0.01, 5] };
+
+export const ESTADOS = ['ativo', 'pausado', 'desativado', 'observacao'];
+export const controlePadrao = () => ({ estado: 'ativo', pausaAte: 0, moedas: null, familias: null, capitalMax: null, maxOpsDia: null, intervaloSeg: null, perdaDiariaMax: null, metaLucroDia: null, motivoPausa: '' });
+
+export function prepararRisco() {
+  S.risco = { ...RISCO_PADRAO, ...(S.risco || {}) };
+  S.controle ||= {};
+  for (const b of ROBOS) S.controle[b.id] = { ...controlePadrao(), ...(S.controle[b.id] || {}) };
+  S.contas ||= {};
+  for (const r of S.robos) S.contas[r.id] ||= { pico: Math.max(r.caixa + (r.qtd || 0) * (r.custo || 0), 1) }; // começa no patrimônio atual: não pausa ninguém por perdas antigas
+  S.emergencia ||= { ativa: false, desde: 0, por: '', motivo: '' };
+  S.recentes ||= {}; // proteção contra ordem duplicada
+}
+
+/* ---------- contas de cada robô (perda do dia, da semana, pico) ---------- */
+export function contaDe(id) {
+  const c = S.contas[id] ||= { pico: CFG.inicial }, d = hojeBR(), sem = chavePeriodo(Date.now(), 'semana');
+  if (c.dia !== d) { c.dia = d; c.plDia = 0; c.opsDia = 0; }
+  if (c.semana !== sem) { c.semana = sem; c.plSemana = 0; }
+  return c;
+}
+export function registrarFechamento(r, resultado) {
+  const c = contaDe(r.id); c.plDia = r2(c.plDia + resultado); c.plSemana = r2(c.plSemana + resultado);
+  const g = S.totais ||= {}, d = hojeBR(), sem = chavePeriodo(Date.now(), 'semana');
+  if (g.dia !== d) { g.dia = d; g.plDia = 0; } if (g.semana !== sem) { g.semana = sem; g.plSemana = 0; }
+  g.plDia = r2(g.plDia + resultado); g.plSemana = r2(g.plSemana + resultado);
+}
+export function registrarAbertura(r) { contaDe(r.id).opsDia++; }
+
+const patrimonio = r => r.caixa + (r.qtd > 0 && P[r.moedaPos] ? r.qtd * P[r.moedaPos] : 0);
+export function atualizarPicos() {
+  for (const r of S.robos) {
+    const c = contaDe(r.id), pat = patrimonio(r);
+    if (pat > c.pico) c.pico = pat;
+    const dd = c.pico > 0 ? 1 - pat / c.pico : 0, ctl = S.controle[r.id];
+    if (dd * 100 >= S.risco.drawdownRoboPct && ctl.estado === 'ativo') {
+      ctl.estado = 'pausado'; ctl.pausaAte = 0; ctl.motivoPausa = `drawdown de ${(dd * 100).toFixed(1)}% (limite ${S.risco.drawdownRoboPct}%)`;
+      registrarEvento('risco-pausa', { ator: 'motor de risco', robo: r.id, resumo: `${r.nome} pausado: ${ctl.motivoPausa}`, dados: { dd, pico: c.pico, patrimonio: pat } });
+    }
+  }
+}
+
+/* ---------- estado operacional do robô ---------- */
+// 'ativo' | 'pausado' | 'desativado' | 'observacao'. Pausa temporária expira sozinha.
+export function estadoDe(id) {
+  const c = S.controle[id]; if (!c) return 'ativo';
+  if (c.estado === 'pausado' && c.pausaAte && Date.now() > c.pausaAte) { c.estado = 'ativo'; c.pausaAte = 0; c.motivoPausa = ''; registrarEvento('controle', { ator: 'sistema', robo: id, resumo: 'Pausa temporária terminou: robô ativo de novo' }); }
+  return c.estado;
+}
+// Limites que o estudo e a pesquisa respeitam ao criar regras para este robô (ativos e estratégias autorizados).
+export function limitesAutorizados(id, lim) {
+  const c = S.controle?.[id]; if (!c) return lim;
+  const moedas = c.moedas?.length ? lim.moedas.filter(m => c.moedas.includes(m)) : lim.moedas;
+  const familias = c.familias?.length ? lim.familias.filter(f => c.familias.includes(f)) : lim.familias;
+  return { ...lim, moedas: moedas.length ? moedas : lim.moedas, familias: familias.length ? familias : lim.familias };
+}
+export const intervaloDe = id => Math.max(CFG.esperaEntreOps, S.controle?.[id]?.intervaloSeg || 0);
+
+/* ---------- autorização de ordem de compra ---------- */
+// ordem: { robo, moeda, valor, preco, stopPct, alvoPct, familia, regime, chave }
+// Retorna { ok, valor (talvez reduzido), motivos[], ajustes[] }. Ordens de SAÍDA nunca são bloqueadas.
+export function autorizar(r, ordem) {
+  const L = S.risco, c = S.controle[r.id], conta = contaDe(r.id), motivos = [], ajustes = [];
+  let valor = ordem.valor;
+  const bloq = m => motivos.push(m);
+  if (S.emergencia.ativa) bloq('botão de emergência ativo: novas ordens suspensas');
+  const est = estadoDe(r.id);
+  if (est !== 'ativo') bloq(`robô ${est === 'observacao' ? 'em modo de observação' : est}${c.motivoPausa ? ' (' + c.motivoPausa + ')' : ''}`);
+  if (c.moedas?.length && !c.moedas.includes(ordem.moeda)) bloq(`ativo ${ordem.moeda} não autorizado para este robô`);
+  if (c.familias?.length && !c.familias.includes(ordem.familia)) bloq(`estratégia ${ordem.familia} não autorizada para este robô`);
+  if (!(ordem.stopPct > 0)) bloq('ordem sem stop loss');
+  else if (ordem.stopPct > L.stopMaxPct) bloq(`stop de ${ordem.stopPct}% acima do máximo de ${L.stopMaxPct}%`);
+  if (!(ordem.alvoPct >= L.alvoMinPct)) bloq(`take profit abaixo do mínimo de ${L.alvoMinPct}%`);
+  if (c.maxOpsDia && conta.opsDia >= c.maxOpsDia) bloq(`limite de ${c.maxOpsDia} operações no dia atingido`);
+  const ini = CFG.inicial;
+  if (-conta.plDia >= ini * L.perdaDiariaRoboPct / 100) bloq(`perda do dia do robô (${r2(-conta.plDia)}) no limite de ${L.perdaDiariaRoboPct}%`);
+  if (c.perdaDiariaMax && -conta.plDia >= c.perdaDiariaMax) bloq(`perda do dia (${r2(-conta.plDia)}) no limite configurado de US$ ${c.perdaDiariaMax}`);
+  if (-conta.plSemana >= ini * L.perdaSemanalRoboPct / 100) bloq(`perda da semana do robô no limite de ${L.perdaSemanalRoboPct}%`);
+  if (c.metaLucroDia && conta.plDia >= c.metaLucroDia) bloq(`meta de lucro do dia (US$ ${c.metaLucroDia}) já alcançada`);
+  const capTotal = ini * S.robos.length, g = S.totais || {};
+  if (g.dia === hojeBR() && -g.plDia >= capTotal * L.perdaDiariaTotalPct / 100) bloq(`perda do dia da plataforma no limite de ${L.perdaDiariaTotalPct}%`);
+  if (g.semana === chavePeriodo(Date.now(), 'semana') && -g.plSemana >= capTotal * L.perdaSemanalTotalPct / 100) bloq(`perda da semana da plataforma no limite de ${L.perdaSemanalTotalPct}%`);
+  if (r.qtd > 0) bloq('robô já tem posição aberta');
+  // proteção contra ordem duplicada: mesma chave (robô + ativo + minuto) só passa uma vez
+  const chave = `${r.id}:${ordem.moeda}:${Math.floor(Date.now() / 60000)}`;
+  if (S.recentes[chave]) bloq('ordem duplicada no mesmo minuto');
+  const reg = ordem.regime || {};
+  if (L.bloquearAnormal && reg.anormal) bloq('condições anormais de mercado: não é hora de abrir posição');
+  if (L.bloquearLiquidezBaixa && reg.liquidez === 'reduzida') bloq('liquidez reduzida no ativo');
+  if (motivos.length) return { ok: false, valor: 0, motivos, ajustes };
+
+  // reduções de tamanho (não bloqueiam se ainda sobrar uma ordem útil)
+  const pat = patrimonio(r);
+  const maxRisco = pat * L.perdaPorOpPct / 100 / (ordem.stopPct / 100);
+  if (valor > maxRisco) { ajustes.push(`tamanho reduzido de US$ ${r2(valor)} para US$ ${r2(maxRisco)}: perda no stop limitada a ${L.perdaPorOpPct}% do patrimônio`); valor = maxRisco; }
+  if (c.capitalMax && valor > c.capitalMax) { ajustes.push(`capital máximo do robô: US$ ${c.capitalMax}`); valor = c.capitalMax; }
+  const pats = S.robos.reduce((s, x) => s + patrimonio(x), 0), abertos = S.robos.filter(x => x.qtd > 0);
+  const expAtivo = abertos.filter(x => x.moedaPos === ordem.moeda).reduce((s, x) => s + x.qtd * (P[x.moedaPos] || 0), 0);
+  const expTotal = abertos.reduce((s, x) => s + x.qtd * (P[x.moedaPos] || 0), 0);
+  if (abertos.length >= L.posicoesMax) return { ok: false, valor: 0, motivos: [`${abertos.length} posições abertas: limite de ${L.posicoesMax}`], ajustes };
+  const folgaAtivo = pats * L.exposicaoAtivoPct / 100 - expAtivo, folgaTotal = pats * L.exposicaoTotalPct / 100 - expTotal;
+  if (valor > folgaAtivo) { ajustes.push(`exposição em ${ordem.moeda} limitada a ${L.exposicaoAtivoPct}% do patrimônio total`); valor = folgaAtivo; }
+  if (valor > folgaTotal) { ajustes.push(`exposição total limitada a ${L.exposicaoTotalPct}% do patrimônio`); valor = folgaTotal; }
+  valor = Math.min(valor, r.caixa); // sem alavancagem: só o caixa disponível (mercado à vista)
+  if (valor < 5) return { ok: false, valor: 0, motivos: [`depois dos limites de risco a ordem ficaria em US$ ${r2(Math.max(0, valor))}, pequena demais`], ajustes };
+  S.recentes[chave] = Date.now();
+  for (const [k, t] of Object.entries(S.recentes)) if (Date.now() - t > 300000) delete S.recentes[k];
+  return { ok: true, valor: r2(valor), motivos, ajustes };
+}
+
+/* ---------- alterações pela administração (sempre auditadas) ---------- */
+const num = (v, [a, b]) => { const x = +v; if (!Number.isFinite(x)) throw new Error('valor inválido'); return Math.min(b, Math.max(a, x)); };
+export function alterarRisco(mud, ator) {
+  const antes = { ...S.risco }, novo = { ...S.risco };
+  for (const [k, v] of Object.entries(mud || {})) {
+    if (!(k in RISCO_PADRAO)) throw new Error(`campo desconhecido: ${k}`);
+    novo[k] = typeof RISCO_PADRAO[k] === 'boolean' ? !!v : num(v, LIMITES_CAMPO[k]);
+  }
+  S.risco = novo;
+  registrarEvento('risco-limites', { ator, resumo: 'Limites de risco alterados', dados: { antes, depois: novo } });
+  return novo;
+}
+export function alterarControle(id, mud, ator) {
+  const r = S.robos.find(x => x.id === id); if (!r) throw new Error('robô não encontrado');
+  const c = S.controle[id], antes = { ...c }, base = ROBOS.find(b => b.id === id), lim = base.lim;
+  for (const [k, v] of Object.entries(mud || {})) {
+    if (k === 'estado') { if (!ESTADOS.includes(v)) throw new Error('estado inválido'); c.estado = v; c.motivoPausa = v === 'pausado' ? (mud.motivo || 'pausa manual') : ''; if (v !== 'pausado') c.pausaAte = 0; }
+    else if (k === 'pausarMin') { const m = num(v, [1, 7 * 1440]); c.estado = 'pausado'; c.pausaAte = Date.now() + m * 60000; c.motivoPausa = `pausa temporária de ${m} min`; }
+    else if (k === 'moedas') c.moedas = v == null || !v.length ? null : v.filter(m => lim.moedas.includes(m));
+    else if (k === 'familias') c.familias = v == null || !v.length ? null : v.filter(f => ESTILOS[base.estilo].familias.includes(f));
+    else if (['capitalMax', 'maxOpsDia', 'intervaloSeg', 'perdaDiariaMax', 'metaLucroDia'].includes(k)) c[k] = v === null || v === '' ? null : num(v, { capitalMax: [5, 1e6], maxOpsDia: [1, 1000], intervaloSeg: [CFG.esperaEntreOps, 86400], perdaDiariaMax: [1, 1e6], metaLucroDia: [1, 1e6] }[k]);
+    else if (k === 'motivo') continue;
+    else throw new Error(`campo desconhecido: ${k}`);
+  }
+  if (c.moedas && !c.moedas.length) c.moedas = null;
+  registrarEvento('controle', { ator, robo: id, resumo: `Controles de ${r.nome} alterados`, dados: { antes, depois: { ...c } } });
+  return c;
+}
+export function reiniciarCiclo(id, ator) {
+  const r = S.robos.find(x => x.id === id); if (!r) throw new Error('robô não encontrado');
+  const conta = contaDe(id), antes = { ultimaOp: r.ultimaOp, opsDia: conta.opsDia, pico: conta.pico };
+  r.ultimaOp = 0; r.noticiaAte = 0; conta.opsDia = 0; conta.pico = patrimonio(r);
+  const c = S.controle[id]; if (c.estado === 'pausado') { c.estado = 'ativo'; c.pausaAte = 0; c.motivoPausa = ''; }
+  registrarEvento('controle', { ator, robo: id, resumo: `Ciclo de ${r.nome} reiniciado (espera, contagem do dia e pico do drawdown zerados; histórico e saldo preservados)`, dados: { antes } });
+}
+export function emergencia(ativa, ator, motivo = '') {
+  S.emergencia = { ativa: !!ativa, desde: ativa ? Date.now() : 0, por: ativa ? ator : '', motivo: ativa ? motivo || 'acionada pela administração' : '' };
+  registrarEvento(ativa ? 'emergencia-ativada' : 'emergencia-desativada', { ator, resumo: ativa ? 'Botão de emergência: novas ordens suspensas (posições abertas continuam sendo geridas)' : 'Emergência desativada: novas ordens liberadas', dados: { motivo } });
+}
+export const MOEDAS_OK = MOEDAS;

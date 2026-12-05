@@ -20,6 +20,20 @@ No térreo ficam também a **Biblioteca** (onde os pesquisadores vão ler), o **
 
 Nenhuma ordem vai para corretora. É treino e estudo.
 
+## Central Ultra Max (`/central.html`)
+
+Painel administrativo e analítico, ligado ao **livro de registros imutável** (SQLite em `dados/livro.db`). O escritório 3D continua igual; o botão **Central ▸** no topo leva para cá.
+
+- **Dashboard**: resultado líquido, lucro, prejuízo, rentabilidade, capital alocado e disponível, acerto com intervalo de confiança, profit factor, payoff, drawdown e custos; gráficos de resultado acumulado, drawdown, resultado por dia/semana/mês, distribuição e resultado por sala, estratégia, ativo e robô. Sem dados, a tela diz que ainda não há dados.
+- **Robôs**: página de cada robô com todos os números e os **controles** (ativo, pausado, pausa de 60 min, desativado, observação; ativos e estratégias autorizados; capital máximo; operações por dia; intervalo; perda diária; meta de lucro; reiniciar ciclo). Os controles mudam o comportamento de verdade e ficam na auditoria.
+- **Histórico**: todas as operações com filtros (robô, sala, ativo, estratégia, resultado, direção, período), busca, ordenação, paginação no servidor, **CSV** e relatório. Cada linha abre o **prontuário**: entrada, hipótese, justificativa, indicadores, regime, stop e alvo, melhor e pior momento, saída, custos, análise do erro (ou do acerto), aprendizado, sugestão e o que o preço fez 15 e 60 min depois.
+- **Salas** e **Laboratórios**: resultado consolidado, comparação dos robôs por consistência, operações abertas, mudanças de estratégia, experimentos com resultados fora da amostra e comparação com "comprar e segurar".
+- **Inteligência**: calibração da pontuação do cérebro, erros recorrentes (só com amostra suficiente), estratégia × regime de mercado, decisões de não operar.
+- **Gestão de risco**: limites globais, exposição, **botão de emergência** (suspende novas ordens) e, separado, **encerrar posições**.
+- **Ultra Max**: ranking por consistência (não por lucro pontual), com o tamanho da amostra sempre visível.
+
+Ações administrativas exigem o token (Configurações). Ele fica em `ADMIN_TOKEN` no config.env ou, se vazio, em `dados/admin-token.txt`. A auditoria completa e o diagnóstico técnico estão em [`docs/AUDITORIA.md`](docs/AUDITORIA.md). Testes: `node --test testes/*.test.mjs`.
+
 ## O site
 
 - **Escritório**: os 2 andares em 3D isométrico (arraste para mover, Shift + arrastar para girar, roda ou pinça para zoom, toque numa sala para entrar nela; os botões **2º** e **T** mostram só o andar de cima ou o térreo). Cada sala tem o tapete com o símbolo da moeda e o painel na parede com o lucro e a perda do dia. Em cima de cada pessoa fica um balão pequeno com o nome, o cargo e o resultado da operação aberta. Os balões somem quando você afasta o zoom. Toque numa pessoa para selecionar; toque fora (ou nela de novo, ou aperte Esc) para tirar a seleção.
@@ -31,7 +45,7 @@ Nenhuma ordem vai para corretora. É treino e estudo.
 
 1. **8 famílias de estratégia**, cada uma tirada da literatura: tendência (média móvel), reversão à média, cruzamento de médias (MACD), RSI de Wilder, Bandas de Bollinger, rompimento de Donchian (Tartarugas), momentum de série temporal e canal de Keltner. Cada operador tem um estilo que limita quais famílias e quanto risco ele pode usar.
 2. **Estudo de hora em hora** (algoritmo genético, Holland 1975): cada operador testa 48 variações da própria regra em até ~3 dias de velas de 1 minuto. Mistura ideias do líder do andar e do **hall da fama**, que guarda as melhores regras já encontradas em cada mercado e é reavaliado a cada estudo.
-3. **Validação fora da amostra** (walk-forward, Pardo 2008): o histórico é dividido em 3 trechos, e uma regra nova só é aceita se melhorar nos trechos que ela não viu. Taxa de 0,1% em todos os testes, e penalidade para queda do patrimônio e para regras com poucas operações.
+3. **Validação fora da amostra** (walk-forward, Pardo 2008): o histórico é dividido em 3 trechos, e uma regra nova só é aceita se melhorar nos trechos que ela não viu. Taxa de 0,1% e slippage de 0,05% em cada lado em todos os testes, e penalidade para queda do patrimônio e para regras com poucas operações.
 4. **Cérebro** (meta-labeling, López de Prado 2018): uma regressão logística por operador estima a chance de cada sinal dar lucro, olhando RSI, distância da média, tendência, volatilidade, humor das notícias, horário, alta recente e calendário. Ele é treinado com as operações simuladas, com as reais do próprio operador (pesam 3x) e com as dos colegas do mesmo mercado. Abaixo da confiança mínima, ele **veta a entrada**.
 5. **Aprende na hora com cada operação real**: ao fechar uma operação, o cérebro corrige os pesos com o resultado. A operação vai para a memória (até 600 por operador e 3.000 por mercado) e vira lição.
 6. **Sorteio de Thompson** (1933): as famílias que vêm acertando mais são testadas com mais frequência. O placar antigo vai sendo esquecido aos poucos, porque o mercado muda (Lo 2017).
@@ -60,7 +74,14 @@ src/operar.mjs        decisões ao vivo, compra, venda, memória e lições
 src/biblioteca.mjs    obras de referência e leitura do arXiv
 src/pesquisa.mjs      Centro de Pesquisa: hipóteses, testes, caderno e ideias aprovadas
 src/internet.mjs      dicas das manchetes e do Instagram (opcional) para a pesquisa testar
+src/livro.mjs         livro imutável (SQLite): operações com prontuário e eventos de auditoria
+src/risco.mjs         motor central de risco, controles dos robôs e emergência
+src/regime.mjs        regime de mercado e fotografia dos indicadores
+src/analise.mjs       análise de cada operação, padrões de erro e filtro de regime aprendido
+src/metricas.mjs      acerto (Wilson), profit factor, drawdown, Sharpe, ranking por consistência
+src/central.mjs       API da Central e ações administrativas com token
 src/web.mjs           site, estado em JSON e eventos ao vivo
+testes/               testes automáticos (node --test testes/*.test.mjs)
 site/                 página (index.html, css/, js/ com a cena 3D) e three.js local
 ```
 
@@ -148,5 +169,5 @@ Em `src/config.mjs` ficam o dinheiro inicial, a taxa, os tempos de decisão, not
 
 ## Avisos
 
-- O site fica aberto para quem tiver o endereço. Ele só mostra informações: ninguém consegue mexer nos operadores por ele.
+- O site fica aberto para quem tiver o endereço. Qualquer um pode ver os números; só quem tem o token de administração consegue mexer nos robôs pela Central. O site usa http (sem cadeado), então o token viaja sem criptografia: para proteger de verdade, coloque um domínio com HTTPS na frente.
 - Resultado em simulação não garante resultado real, e regras que funcionaram no passado podem parar de funcionar. Não ligue isso a dinheiro de verdade sem entender os riscos.

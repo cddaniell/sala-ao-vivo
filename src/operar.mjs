@@ -1,14 +1,20 @@
-// Decisões ao vivo a cada 2 s: a regra de cada operador dá o sinal, o cérebro estima a chance de acerto
-// e libera (ou veta) a entrada. Ao sair, o resultado vira lição e atualiza o cérebro na hora.
-import { CFG, MOEDAS, NOME_MOEDA } from './config.mjs';
-import { S, diario, licao, emitir } from './estado.mjs';
+// Decisões ao vivo a cada 2 s: a regra de cada operador dá o sinal, o cérebro dá uma pontuação (não é probabilidade
+// calibrada; a calibração real aparece no painel Inteligência), o motor de risco autoriza, reduz ou bloqueia a ordem.
+// Toda operação fechada vira um PRONTUÁRIO no livro imutável: entrada, hipótese, indicadores, regime, stop e alvo,
+// evolução (melhor e pior momento), saída, custos, análise do erro ou do acerto e o que o preço fez depois.
+import { CFG, MOEDAS, NOME_MOEDA, BINANCE } from './config.mjs';
+import { S, diario, licao, emitir, salvarLogo } from './estado.mjs';
 import { P } from './mercado.mjs';
 import { humorPara } from './noticias.mjs';
 import { eventoForte } from './calendario.mjs';
-import { Indicadores, caracteristicas } from './indicadores.mjs';
+import { Indicadores, caracteristicas, CARACTERISTICAS } from './indicadores.mjs';
 import { sinal, leitura, FAMILIAS } from './estrategias.mjs';
 import { prever, aprenderOnline, aprendizados, diagnostico } from './cerebro.mjs';
 import { registrarErro } from './pesquisa.mjs';
+import { regimeEm, hipotese } from './regime.mjs';
+import { analisar, regimesRuins } from './analise.mjs';
+import { autorizar, estadoDe, intervaloDe, registrarFechamento, registrarAbertura, atualizarPicos } from './risco.mjs';
+import { registrarOperacao, registrarEvento, operacoesLeves } from './livro.mjs';
 import { r2, r6, usd, pct, num, hojeBR } from './util.mjs';
 
 function registrarDia(r, res) {
@@ -18,57 +24,126 @@ function registrarDia(r, res) {
   const ks = Object.keys(S.dias).sort(); for (const k of ks.slice(0, -90)) delete S.dias[k];
 }
 const lembrar = (lista, item, max) => { lista.push(item); if (lista.length > max) lista.splice(0, lista.length - max); };
+const nomeFam = f => FAMILIAS[f]?.nome.split(' (')[0] || f;
+let I = {}; // indicadores da rodada atual
 
-function vender(r, p, motivo) {
-  const bruto = r.qtd * p * (1 - CFG.taxa), investido = r.qtd * r.custo / (1 - CFG.taxa), res = bruto - investido, m = r.moedaPos, x = bruto / investido - 1;
-  r.caixa = r2(r.caixa + bruto); registrarDia(r, res);
+// Contribuição de cada característica para a pontuação do cérebro nesta entrada.
+const contribuicoes = (c, x) => !x || c.n < 20 ? [] : c.w.map((w, i) => ({ id: CARACTERISTICAS[i].id, nome: CARACTERISTICAS[i].nome, v: Math.round(w * x[i] * 1e4) / 1e4 }))
+  .filter(o => o.id !== 'vies' && Math.abs(o.v) > 0.02).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5);
+
+export function vender(r, p, motivo) {
+  const m = r.moedaPos, e = r.entrada || {}, agora = Date.now();
+  const fill = p * (1 - CFG.slippage);                                  // execução simulada: vende um pouco abaixo
+  const bruto = r.qtd * fill * (1 - CFG.taxa), investido = e.valor ?? r.qtd * r.custo / (1 - CFG.taxa), res = bruto - investido, x = bruto / investido - 1;
+  r.caixa = r2(r.caixa + bruto); registrarDia(r, res); registrarFechamento(r, res);
   if (res >= 0) { r.ganhos = r2(r.ganhos + res); r.acertos++; } else { r.perdas = r2(r.perdas - res); r.erros++; }
-  r.operacoes++; r.ultimaOp = Date.now();
-  const e = r.entrada || {};
-  const op = { m, est: r.genoma.estrategia, entrada: r.custo, saida: p, res: r2(res), pct: Math.round(x * 1e5) / 1e5, motivo, abriu: e.t || r.ultimaOp, fechou: Date.now(), chance: e.chance ?? null };
+  r.operacoes++; r.ultimaOp = agora;
+  const id = e.id || `${CFG.modo}-${r.id}-${e.t || agora}`;
+  const op = { id, m, est: r.genoma.estrategia, entrada: r.custo, saida: fill, res: r2(res), pct: Math.round(x * 1e5) / 1e5, motivo, abriu: e.t || agora, fechou: agora, chance: e.chance ?? null };
   lembrar(r.historico, op, 60);
-  r.ultimoResultado = { res: op.res, pct: op.pct, m, t: Date.now() };
+  r.ultimoResultado = { res: op.res, pct: op.pct, m, t: agora };
+
+  // prontuário completo no livro imutável
+  const ind = I[m], i = ind ? ind.n - 1 : -1, regS = i >= 0 ? regimeEm(ind, i, m) : null;
+  const evo = e.evo || { mfe: 0, mae: 0 }, pMerc = e.precoMercado || r.custo;
+  const movimento = p / pMerc - 1, taxaEnt = (e.valor || investido) * CFG.taxa, taxaSai = r.qtd * fill * CFG.taxa, slip = r.qtd * (pMerc * CFG.slippage + p * CFG.slippage);
+  const g = e.genoma || r.genoma, fam = e.familia || g.estrategia;
+  const base = { familia: fam, estrategiaNome: nomeFam(fam), motivo, genoma: g, resultadoPct: x, movimentoPct: movimento, custoPct: movimento - x, mfe: evo.mfe, mae: evo.mae,
+    duracaoS: Math.round((agora - (e.t || agora)) / 1000), regimeEntrada: e.regime, regimeSaida: regS, indEntrada: e.regime?.indicadores, indSaida: regS?.indicadores, hipotese: e.hipotese, contribuicoes: e.contribuicoes };
+  const an = analisar(base);
+  registrarOperacao({
+    id, modo: CFG.modo, robo: r.id, robo_nome: r.nome, sala: r.andar, ativo: m, par: BINANCE[m]?.replace('USDT', '/USDT') || m + '/USD', direcao: 'COMPRA',
+    estrategia: fam, versao: e.versao ?? r.versao, entrada_t: e.t || agora, entrada_preco: r.custo, saida_t: agora, saida_preco: fill, qtd: r.qtd, capital: r2(e.valor ?? investido),
+    resultado: r2(res), resultado_pct: Math.round(x * 1e6) / 1e6, taxas: r2(taxaEnt + taxaSai + slip), duracao_s: base.duracaoS, motivo, categoria: an.tipo === 'negativa' ? an.categoria : null, regime: e.regime?.chave || null,
+    dados: {
+      entrada: { t: e.t, precoMercado: pMerc, precoExecutado: r.custo, slippagePct: CFG.slippage, qtd: r.qtd, capital: e.valor, valorPedido: e.valorPedido, estrategia: { familia: fam, nome: FAMILIAS[fam]?.nome, params: g.p }, versao: e.versao ?? r.versao,
+        gestao: { alvoPct: g.alvo, stopPct: g.stop, trailPct: g.trail, tamanhoPct: g.tamanho, confiancaMin: g.confianca }, stopPreco: e.stopPreco, alvoPreco: e.alvoPreco,
+        justificativa: e.justificativa || [], hipotese: e.hipotese, regime: e.regime, cerebro: { pontuacao: e.chance ?? null, treinado: e.chance != null, contribuicoes: e.contribuicoes || [], aviso: 'pontuação do cérebro, não é probabilidade calibrada' },
+        risco: e.risco || null, humor: e.humor },
+      saida: { t: agora, precoMercado: p, precoExecutado: fill, motivo, regime: regS },
+      evolucao: evo,
+      custos: { taxaEntrada: r2(taxaEnt), taxaSaida: r2(taxaSai), slippage: r2(slip), taxaPct: CFG.taxa },
+      resultado: { usd: r2(res), pct: x, movimentoPrecoPct: movimento },
+      analise: an,
+    },
+  });
+  registrarEvento('ordem-executada', { ator: r.id, robo: r.id, op: id, resumo: `VENDA ${NOME_MOEDA[m]} a ${fill.toFixed(6)} (${motivo}) · ${res >= 0 ? '+' : ''}${r2(res)}`, dados: { lado: 'venda', precoMercado: p, precoExecutado: fill, qtd: r.qtd, motivo, resultado: r2(res) } });
+  // acompanhamento pós-saída: o que o preço fez 15 e 60 min depois (entra como evento novo, sem alterar o registro)
+  (S.posSaida ||= []).push({ op: id, robo: r.id, m, saida: p, entrada: pMerc, alvo: g.alvo, stop: g.stop, motivoStop: motivo === 'stop', t: agora, feitos: [] });
+
   // memória + aprendizado online: o cérebro corrige os pesos com o resultado real
   if (e.x) {
-    const y = res > 0 ? 1 : 0, amostra = { x: e.x, y, r: x, t: Date.now(), m, est: op.est, robo: r.id, real: 1 };
+    const y = res > 0 ? 1 : 0, amostra = { x: e.x, y, r: x, t: agora, m, est: op.est, robo: r.id, real: 1 };
     aprenderOnline(r.cerebro, e.x, y);
     lembrar(S.memoria.robos[r.id], amostra, CFG.memoriaRobo);
     lembrar(S.memoria.mercados[m], amostra, CFG.memoriaMercado);
     const st = ((S.familias[m] ||= {})[op.est] ||= { g: 0, p: 0 }); if (y) st.g++; else st.p++;
   }
   r.status = `vendeu ${NOME_MOEDA[m]} (${pct(x)})`;
-  r.fala = `Vendi ${NOME_MOEDA[m]} a ${usd(p)} por ${motivo}. ${res >= 0 ? 'Lucro' : 'Prejuízo'} de ${usd(Math.abs(res))} (${pct(x)}).`;
+  r.fala = `Vendi ${NOME_MOEDA[m]} a ${usd(fill)} por ${motivo}. ${res >= 0 ? 'Lucro' : 'Prejuízo'} de ${usd(Math.abs(res))} (${pct(x)}).`;
   diario(r.id, r.fala);
-  emitir('acao', { robo: r.id, tipo: 'venda', moeda: m, preco: p, res: op.res, pct: op.pct, motivo, texto: `${res >= 0 ? '+' : '−'}${usd(Math.abs(res))}` });
-  const ch = e.chance != null ? ` O cérebro dava ${num(e.chance * 100, 0)}% de chance.` : '';
-  if (motivo === 'stop') licao(r, `Stop de ${num(r.genoma.stop, 2)}% em ${NOME_MOEDA[m]} (${pct(x)}).${ch} ${(e.humor ?? 0) > 0.2 ? 'Notícia boa não bastou desta vez.' : 'Essa situação vai pesar menos no próximo sinal.'}`);
-  else if (motivo === 'alvo') licao(r, `Alvo de ${num(r.genoma.alvo, 2)}% em ${NOME_MOEDA[m]} atingido (${pct(x)}).${ch} A regra funcionou.`);
-  else if (motivo === 'stop móvel') licao(r, `Stop móvel protegeu o lucro em ${NOME_MOEDA[m]} (${pct(x)}): deixei correr e saí quando virou.`);
-  else if (motivo === 'evento do calendário') licao(r, `Saí de ${NOME_MOEDA[m]} antes de evento forte do calendário (${pct(x)}). ${res >= 0 ? 'Guardei o lucro.' : 'Aceitei perda pequena para não arriscar.'}`);
-  else if (motivo === 'notícia ruim') licao(r, `Saí de ${NOME_MOEDA[m]} porque o humor das notícias caiu para ${num(humorPara(m), 2)} (${pct(x)}).`);
-  else if (res < 0) licao(r, `Saí de ${NOME_MOEDA[m]} pelo sinal da regra com ${pct(x)}.${ch}`);
-  if (res < 0) { // aprende com o erro: o que pesou contra e manda para o Centro de Pesquisa estudar o conserto
+  emitir('acao', { robo: r.id, tipo: 'venda', moeda: m, preco: fill, res: op.res, pct: op.pct, motivo, op: id, texto: `${res >= 0 ? '+' : '−'}${usd(Math.abs(res))}` });
+  if (an.tipo === 'negativa') {
     const diag = diagnostico(r.cerebro, e.x);
-    licao(r, `Errei em ${NOME_MOEDA[m]} (${pct(x)}).${diag ? ` O que mais pesou contra: ${diag}.` : ''} Pedi para a pesquisa estudar o conserto.`);
-    registrarErro(r, op, diag);
-  }
+    licao(r, `Perdi em ${NOME_MOEDA[m]} (${pct(x)}): ${an.categoria}. ${an.identificouErrado}${diag ? ` O cérebro aponta: ${diag}.` : ''} ${an.sugestao}`);
+    registrarErro(r, op, `${an.categoria}${diag ? '; ' + diag : ''}`);
+  } else licao(r, `Ganhei em ${NOME_MOEDA[m]} (${pct(x)}) por ${motivo}. ${an.consistente}`);
   const ap = aprendizados(r.cerebro); if (ap.length && Math.random() < 0.3) licao(r, 'Cérebro: ' + ap[0]);
   r.qtd = 0; r.custo = 0; r.moedaPos = null; r.topo = 0; r.entrada = null;
+  salvarLogo();
 }
 
-const avisoVeto = {};
-// atividade = o que o balão mostra: operando, analisando (está avaliando o mercado agora) ou aguardando (impedido de entrar)
+// Encerramento de posições pela administração (separado do botão de emergência, que só suspende novas ordens).
+export function encerrarTodas(ator) {
+  const abertos = S.robos.filter(r => r.qtd > 0 && P[r.moedaPos]);
+  registrarEvento('encerramento-posicoes', { ator, resumo: `Encerramento de ${abertos.length} posições abertas a mercado (simulado)`, dados: { robos: abertos.map(r => r.id) } });
+  for (const r of abertos) vender(r, P[r.moedaPos], 'encerramento de emergência');
+  return abertos.length;
+}
+
+// O que o preço fez depois da saída (15 e 60 min): saiu cedo demais? o stop era curto?
+function acompanharSaidas() {
+  const agora = Date.now(), fila = S.posSaida || [];
+  for (const s of fila) for (const min of [15, 60]) {
+    if (s.feitos.includes(min) || agora - s.t < min * 60000 || !P[s.m]) continue;
+    s.feitos.push(min);
+    const depois = P[s.m] / s.saida - 1, vsEntrada = P[s.m] / s.entrada - 1;
+    let leitura = depois > s.alvo / 100 * 0.5 ? 'o preço subiu bastante depois da saída: saiu cedo' : depois < -s.stop / 100 * 0.5 ? 'o preço caiu depois: a saída protegeu o capital' : 'o preço ficou perto do preço de saída';
+    if (vsEntrada > 0 && s.motivoStop) leitura += '; voltou acima da entrada (stop pode ter sido curto)';
+    registrarEvento('pos-saida', { ator: 'acompanhamento', robo: s.robo, op: s.op, resumo: `${min} min depois: ${pct(depois)} desde a saída (${pct(vsEntrada)} desde a entrada) — ${leitura}`, dados: { minutos: min, preco: P[s.m], desdeSaida: depois, desdeEntrada: vsEntrada } });
+  }
+  S.posSaida = fila.filter(s => s.feitos.length < 2 && agora - s.t < 3 * 3600e3);
+}
+
+// Filtro de regime aprendido (recalculado a cada 10 min a partir do livro).
+let ruins = { t: 0, porRobo: {} };
+function regimesEvitados(id) {
+  if (Date.now() - ruins.t > 600000) {
+    const porRobo = {}; let ops = [];
+    try { ops = operacoesLeves({ de: Date.now() - 30 * 864e5 }); } catch {}
+    const g = {}; for (const o of ops) (g[o.robo] ||= []).push(o);
+    for (const [rid, l] of Object.entries(g)) porRobo[rid] = regimesRuins(l);
+    ruins = { t: Date.now(), porRobo };
+  }
+  return ruins.porRobo[id] || [];
+}
+
+const avisos = {};
+const avisar = (chave, ms, f) => { const a = Date.now(); if (a - (avisos[chave] || 0) > ms) { avisos[chave] = a; f(); } };
+// atividade = o que o balão mostra
 const ativ = (r, a, det) => { r.atividade = a; r.atividadeDet = det; };
+
 export function decidir() {
   const agora = Date.now(), ev = eventoForte();
-  // indicadores das últimas velas, calculados uma vez por rodada para todos
-  const I = {};
+  I = {};
   for (const m of MOEDAS) if (S.velas[m].length > 3) I[m] = new Indicadores(S.velas[m].slice(-1600));
+  atualizarPicos(); acompanharSaidas();
   for (const r of S.robos) {
     const g = r.genoma;
-    if (r.qtd > 0) {
+    if (r.qtd > 0) { // gestão da posição: nunca bloqueada pelo risco (sair sempre é permitido)
       const m = r.moedaPos, p = P[m]; if (!p || !I[m]) continue;
       if (p > r.topo) r.topo = p;
+      if (r.entrada) { const ev2 = r.entrada.evo ||= { mfe: 0, mae: 0 }, dx = p / (r.entrada.precoMercado || r.custo) - 1; if (dx > ev2.mfe) { ev2.mfe = Math.round(dx * 1e6) / 1e6; ev2.tMfe = agora; } if (-dx > ev2.mae) { ev2.mae = Math.round(-dx * 1e6) / 1e6; ev2.tMae = agora; } }
       ativ(r, 'operando', '');
       if (agora - r.ultimaOp < CFG.esperaEntreOps * 1000) { r.status = `segurando ${NOME_MOEDA[m]} (${pct(p / r.custo - 1)})`; continue; }
       const x = p / r.custo - 1, s = sinal(g, I[m], I[m].n - 1);
@@ -77,35 +152,67 @@ export function decidir() {
       else if (g.trail > 0.01 && r.topo > r.custo && p <= r.topo * (1 - g.trail / 100)) vender(r, p, 'stop móvel');
       else if (humorPara(m) < g.veto) vender(r, p, 'notícia ruim');
       else if (g.pausa >= 0.5 && ev) vender(r, p, 'evento do calendário');
-      else if (s === -1 || m !== g.moeda) vender(r, p, 'sinal de saída');
+      else if (m !== g.moeda) vender(r, p, 'troca de mercado pelo estudo');
+      else if (s === -1) vender(r, p, 'sinal de saída');
       else r.status = `segurando ${NOME_MOEDA[m]} (${pct(x)})`;
       continue;
     }
+    const estado = estadoDe(r.id);
+    if (estado === 'desativado' || estado === 'pausado') { ativ(r, 'aguardando', estado === 'desativado' ? 'desativado pela administração' : `pausado: ${S.controle[r.id].motivoPausa || 'pela administração'}`); r.status = estado; continue; }
     const m = g.moeda, p = P[m];
     if (!p || !I[m]) { ativ(r, 'aguardando', 'sem preço do mercado'); continue; }
-    if (r.qtd <= 0 && agora - r.ultimaOp < CFG.esperaEntreOps * 1000) { ativ(r, 'aguardando', `pausa de ${Math.ceil((CFG.esperaEntreOps * 1000 - (agora - r.ultimaOp)) / 1000)} s entre operações`); continue; }
+    const espera = intervaloDe(r.id) * 1000;
+    if (agora - r.ultimaOp < espera) { ativ(r, 'aguardando', `pausa de ${Math.ceil((espera - (agora - r.ultimaOp)) / 1000)} s entre operações`); continue; }
     const i = I[m].n - 1, s = sinal(g, I[m], i);
-    // vendo notícias: a redação trouxe manchete forte, o humor vetou entradas ou há evento forte no calendário
     if (r.noticiaAte > agora) ativ(r, 'noticias', r.noticiaDet || 'vendo as notícias');
     else if (g.pausa >= 0.5 && ev) ativ(r, 'noticias', `acompanhando: ${ev.titulo || 'evento forte no calendário'}`);
     else if (humorPara(m) < g.veto) ativ(r, 'noticias', `notícias ruins de ${NOME_MOEDA[m]} (humor ${num(humorPara(m), 2)})`);
-    else ativ(r, 'analisando', leitura(g, I[m], i) || `lendo ${NOME_MOEDA[m]}`);
-    if (s === 1 && r.caixa > 5) {
-      const x = caracteristicas(I[m], i), treinado = r.cerebro.n >= 20, chance = treinado ? prever(r.cerebro.w, x) : null;
-      r.cerebro.ultimaChance = chance;
-      if (treinado && g.confianca > 0.01 && chance < g.confianca) {
-        r.status = `cérebro vetou (${num(chance * 100, 0)}% de chance)`; ativ(r, 'analisando', `cérebro vetou: ${num(chance * 100, 0)}% de chance`);
-        if (agora - (avisoVeto[r.id] || 0) > 15 * 60000) { avisoVeto[r.id] = agora; diario(r.id, `A regra mandou comprar ${NOME_MOEDA[m]}, mas meu cérebro deu só ${num(chance * 100, 0)}% de chance (preciso de ${num(g.confianca * 100, 0)}%). Fiquei de fora.`); }
-        continue;
-      }
-      const val = r2(r.caixa * g.tamanho / 100), h = humorPara(m);
-      r.caixa = r2(r.caixa - val); r.qtd = r6(val * (1 - CFG.taxa) / p); r.custo = p; r.topo = p; r.moedaPos = m; r.operacoes++; r.ultimaOp = agora;
-      r.entrada = { t: agora, x, chance, humor: h, valor: val }; r.noticiaAte = 0;
-      r.status = `comprou ${usd(val)} de ${NOME_MOEDA[m]}`; ativ(r, 'operando', '');
-      r.fala = `Comprei ${usd(val)} de ${NOME_MOEDA[m]} a ${usd(p)} (${FAMILIAS[g.estrategia].nome.split(' (')[0].toLowerCase()}). Humor das notícias: ${num(h, 2)}${chance != null ? `. Chance estimada pelo cérebro: ${num(chance * 100, 0)}%` : ''}.`;
-      diario(r.id, r.fala);
-      emitir('acao', { robo: r.id, tipo: 'compra', moeda: m, preco: p, valor: val, chance, texto: `Comprei ${NOME_MOEDA[m]}` });
-    } else if (!r.status.startsWith('lendo') || Math.random() < 0.02)
-      r.status = g.pausa >= 0.5 && ev ? 'pausa: evento forte' : humorPara(m) < g.veto ? 'notícias ruins, fora' : 'observando ' + NOME_MOEDA[m];
+    else ativ(r, 'analisando', (estado === 'observacao' ? 'observando: ' : '') + (leitura(g, I[m], i) || `lendo ${NOME_MOEDA[m]}`));
+    if (s !== 1 || r.caixa <= 5) {
+      if (!r.status.startsWith('lendo') || Math.random() < 0.02) r.status = g.pausa >= 0.5 && ev ? 'pausa: evento forte' : humorPara(m) < g.veto ? 'notícias ruins, fora' : 'observando ' + NOME_MOEDA[m];
+      continue;
+    }
+    const x = caracteristicas(I[m], i), treinado = r.cerebro.n >= 20, chance = treinado ? prever(r.cerebro.w, x) : null;
+    r.cerebro.ultimaChance = chance;
+    if (treinado && g.confianca > 0.01 && chance < g.confianca) {
+      r.status = `cérebro vetou (${num(chance * 100, 0)} pts)`; ativ(r, 'analisando', `cérebro vetou: pontuação ${num(chance * 100, 0)}`);
+      avisar('veto' + r.id, 15 * 60000, () => diario(r.id, `A regra mandou comprar ${NOME_MOEDA[m]}, mas a pontuação do meu cérebro foi ${num(chance * 100, 0)} (preciso de ${num(g.confianca * 100, 0)}). Fiquei de fora.`));
+      continue;
+    }
+    const reg = regimeEm(I[m], i, m);
+    // aprendizado controlado: evita o regime em que este robô perde de forma estatisticamente clara (com exploração de 20%)
+    const ruim = regimesEvitados(r.id).find(x => x.regime === reg.chave);
+    if (ruim && Math.random() < 0.8) {
+      ativ(r, 'analisando', `evitando ${reg.rotulo}: perdi em ${ruim.n} operações nesse regime`);
+      avisar('reg' + r.id + reg.chave, 3600e3, () => registrarEvento('decisao-nao-operar', { ator: r.id, robo: r.id, resumo: `${r.nome} não entrou em ${NOME_MOEDA[m]}: no regime "${reg.rotulo}" a expectativa dele é ${pct(ruim.media)} por operação em ${ruim.n} operações (t = ${num(ruim.t, 2)})`, dados: { regime: reg, evidencia: ruim } }));
+      continue;
+    }
+    const valorPedido = r2(r.caixa * g.tamanho / 100), h = humorPara(m);
+    const justificativa = [`${nomeFam(g.estrategia)}: ${leitura(g, I[m], i) || 'sinal de compra da regra'}`, `Regime: ${reg.rotulo}`, `Humor das notícias: ${num(h, 2)}`];
+    if (chance != null) justificativa.push(`Pontuação do cérebro: ${num(chance * 100, 0)} (mínimo exigido ${num(g.confianca * 100, 0)})`);
+    if (estado === 'observacao') {
+      avisar('obs' + r.id, 5 * 60000, () => registrarEvento('sinal-observado', { ator: r.id, robo: r.id, resumo: `${r.nome} (observação) compraria ${usd(valorPedido)} de ${NOME_MOEDA[m]} a ${p}`, dados: { preco: p, valor: valorPedido, justificativa, regime: reg } }));
+      ativ(r, 'analisando', `observação: compraria ${NOME_MOEDA[m]} agora`); continue;
+    }
+    const ok = autorizar(r, { moeda: m, valor: valorPedido, preco: p, stopPct: g.stop, alvoPct: g.alvo, familia: g.estrategia, regime: reg });
+    if (!ok.ok) {
+      ativ(r, 'aguardando', `risco bloqueou: ${ok.motivos[0]}`);
+      avisar('blq' + r.id + ok.motivos[0], 10 * 60000, () => registrarEvento('ordem-bloqueada', { ator: 'motor de risco', robo: r.id, resumo: `Compra de ${NOME_MOEDA[m]} por ${r.nome} bloqueada: ${ok.motivos.join('; ')}`, dados: { moeda: m, valorPedido, motivos: ok.motivos, regime: reg.rotulo } }));
+      continue;
+    }
+    const val = ok.valor, fill = p * (1 + CFG.slippage);        // execução simulada: compra um pouco acima
+    r.caixa = r2(r.caixa - val); r.qtd = r6(val * (1 - CFG.taxa) / fill); r.custo = fill; r.topo = p; r.moedaPos = m; r.operacoes++; r.ultimaOp = agora;
+    registrarAbertura(r);
+    const id = `${CFG.modo}-${r.id}-${agora}`;
+    r.entrada = { id, t: agora, x, chance, humor: h, valor: val, valorPedido, precoMercado: p, versao: r.versao, familia: g.estrategia, genoma: { ...g, p: { ...g.p } },
+      stopPreco: fill * (1 - g.stop / 100), alvoPreco: fill * (1 + g.alvo / 100), justificativa, hipotese: hipotese(g.estrategia, g), regime: reg,
+      contribuicoes: contribuicoes(r.cerebro, x), risco: { ajustes: ok.ajustes, limites: { ...S.risco } }, evo: { mfe: 0, mae: 0 } };
+    r.noticiaAte = 0;
+    r.status = `comprou ${usd(val)} de ${NOME_MOEDA[m]}`; ativ(r, 'operando', '');
+    r.fala = `Comprei ${usd(val)} de ${NOME_MOEDA[m]} a ${usd(fill)} (${nomeFam(g.estrategia).toLowerCase()}). ${reg.rotulo}. Humor das notícias: ${num(h, 2)}${chance != null ? `. Pontuação do cérebro: ${num(chance * 100, 0)}` : ''}${ok.ajustes.length ? '. Risco: ' + ok.ajustes[0] : ''}.`;
+    diario(r.id, r.fala);
+    registrarEvento('ordem-executada', { ator: r.id, robo: r.id, op: id, resumo: `COMPRA ${NOME_MOEDA[m]} US$ ${val} a ${fill.toFixed(6)}${ok.ajustes.length ? ' (tamanho ajustado pelo risco)' : ''}`, dados: { lado: 'compra', precoMercado: p, precoExecutado: fill, valor: val, valorPedido, ajustes: ok.ajustes, versao: r.versao, estrategia: g.estrategia } });
+    emitir('acao', { robo: r.id, tipo: 'compra', moeda: m, preco: fill, valor: val, chance, texto: `Comprei ${NOME_MOEDA[m]}` });
+    salvarLogo();
   }
 }

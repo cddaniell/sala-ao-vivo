@@ -1,5 +1,5 @@
 // Sala dos Operadores — AO VIVO
-// 27 operadores virtuais negociam BTC, ETH, SOL, DOGE, BNB e ouro com dinheiro FICTÍCIO (paper trading),
+// 27 operadores virtuais negociam BTC, ETH, SOL, DOGE, BNB e ouro com dinheiro FICTÍCIO (modo paper ou simulação; não existe modo real),
 // numa sala por mercado, com uma Redação de Notícias e a sala do fundador, Dan.
 // Recebem o preço da Coinbase (ou da Binance) a cada segundo, leem notícias e o calendário econômico, decidem na hora,
 // estudam de hora em hora (algoritmo genético + validação fora da amostra) e aprendem com cada operação
@@ -19,10 +19,15 @@ import { criarServidor, resumo } from './src/web.mjs';
 import { pesquisar } from './src/pesquisa.mjs';
 import { buscarDicas } from './src/internet.mjs';
 import { log } from './src/util.mjs';
+import { abrirLivro, registrarEvento } from './src/livro.mjs';
+import { prepararToken } from './src/central.mjs';
 
 const seguro = (nome, f) => async () => { try { await f(); } catch (e) { log(`Erro em ${nome}:`, e.stack || e.message); } };
 
+await abrirLivro();
 await carregar();
+prepararToken();
+registrarEvento('servidor-iniciado', { resumo: `Servidor iniciado no modo ${CFG.modo}`, dados: { modo: CFG.modo, node: process.version } });
 await aquecer();
 conectar();
 seguro('notícias', buscarNoticias)(); seguro('calendário', buscarCalendario)();
@@ -43,6 +48,6 @@ setInterval(seguro('estudo', async () => {
 setInterval(() => emitir('precos', { ...P, t: Date.now() }), 1000);
 setInterval(seguro('estado', () => emitir('estado', resumo())), 5000);
 setInterval(salvar, 30000);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { log('Salvando e desligando...'); await salvar(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { log('Salvando e desligando...'); registrarEvento('servidor-parado', { resumo: 'Servidor desligado (' + sig + ')' }); await salvar(); process.exit(0); });
 
 criarServidor().listen(CFG.porta, () => log(`Sala no ar: http://localhost:${CFG.porta}  (IA nas notícias: ${CFG.gemini ? 'ligada' : 'desligada, usando palavras-chave'}${CFG.simular ? ' · PREÇOS SIMULADOS' : ''})`));

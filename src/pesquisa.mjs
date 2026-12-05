@@ -10,6 +10,7 @@ import { mutar, cruzar, aleatorio, normalizar, descreve, diferencas, chaveGenoma
 import { avaliar } from './estudo.mjs';
 import { REFERENCIAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { pct, num, sorteio, agoraISO, log } from './util.mjs';
+import { registrarEvento } from './livro.mjs';
 
 const LIVRE = { ...ESTILOS.livre, moedas: MOEDAS };
 const POR_VEZ = 2; // ideias ao mesmo tempo por pesquisador
@@ -130,13 +131,17 @@ function veredito(p, h) {
   const ok = !motivos.length;
   const resumo = `acerto ${num(a.acerto * 100, 0)}%, nota ${pct(a.nota)}, ${a.trades} operações, ${h.rodada} testes (${h.melhorias} melhoraram)`;
   if (dica) { dica.status = ok ? 'aprovada' : 'reprovada'; dica.resultado = ok ? resumo : motivos.join('; '); }
+  // experimento registrado no livro: hipótese, versão de partida × versão final, resultados fora da amostra e benchmark
+  registrarEvento('experimento', { ator: p.id, robo: h.para || null, resumo: `${ok ? 'APROVADA' : 'REPROVADA'}: ${h.titulo} (${p.nome})`, dados: { aprovada: ok, motivos, titulo: h.titulo, origem: h.origem, foco: h.foco, pesquisador: p.nome,
+    moeda: h.g.moeda, estrategia: h.g.estrategia, rodadas: h.rodada, melhorias: h.melhorias, inicio: h.ref, final: a, regra: descreve(h.g), genoma: h.g,
+    criterios: 'mínimo de 6 operações, lucro nos 2 trechos fora da amostra e, se for para um robô, superar a regra atual' } });
   if (!ok) {
     p.reprovadas++; P().reprovadas++;
     anotar(p, h, `Reprovada: ${motivos.join('; ')}. Guardei o que aprendi e vou para a próxima.`);
     return;
   }
   p.aprovadas++; P().aprovadas++;
-  const ideia = { id: h.id, titulo: h.titulo, origem: h.origem, autor: p.id, autorNome: p.nome, g: h.g, regra: descreve(h.g), estrategia: nomeFam(h.g.estrategia), moeda: h.g.moeda,
+  const ideia = { bhB: a.bhB, bhC: a.bhC, retB: a.retB, retC: a.retC, quedaMax: a.quedaMax, id: h.id, titulo: h.titulo, origem: h.origem, autor: p.id, autorNome: p.nome, g: h.g, regra: descreve(h.g), estrategia: nomeFam(h.g.estrategia), moeda: h.g.moeda,
     nota: a.nota, acerto: a.acerto, trades: a.trades, b: a.b, c: a.c, testes: h.rodada, para: h.para, adotadas: [], precisao: a.acerto >= CFG.metaAcerto, t: Date.now() };
   const k = chaveGenoma(h.g);
   P().ideias = [ideia, ...P().ideias.filter(x => chaveGenoma(x.g) !== k)].sort((x, y) => pontos(y, 'precisao') - pontos(x, 'precisao')).slice(0, 40);
