@@ -1,6 +1,6 @@
-// Cena 3D isométrica: o escritório inteiro num piso só. Corredor no meio; de um lado as salas de
-// Bitcoin, Ethereum, Solana, Dogecoin e BNB; do outro Ouro, Laboratório, Redação, o lounge (sinuca, TV,
-// sofá, bebedouro) e a sala do fundador com o painel de resultados de todas as salas.
+// Cena 3D isométrica: escritório de 2 andares ligados por escada rolante.
+// Andar de cima: as salas dos operadores (BTC, ETH, SOL, DOGE, BNB, Ouro, Laboratório) e a sala do fundador.
+// Térreo: Centro de Pesquisa, Redação, Biblioteca, o lounge de descanso (TV, sofás, sinuca, café) e a Sala de Reunião.
 // Móveis do lounge e decoração: Kenney Furniture Kit (CC0, domínio público), em site/modelos.
 // Pessoas e mesas são feitas no código (pessoas.js). Balões em HTML acompanham a cabeça de cada pessoa.
 import * as THREE from 'three';
@@ -25,10 +25,10 @@ export async function criarCena(palco, api) {
   const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, -300, 500);
   sc.add(new THREE.HemisphereLight(0xdfe6ff, 0x3a3026, 2.2));
   const sol = new THREE.DirectionalLight(0xfff1dc, 2.0); sol.position.set(-14, 30, 18); sol.castShadow = true;
-  sol.shadow.mapSize.set(4096, 2048); Object.assign(sol.shadow.camera, { left: -27, right: 27, top: 15, bottom: -15, near: 1, far: 90 }); sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.03;
+  sol.shadow.mapSize.set(4096, 2048); Object.assign(sol.shadow.camera, { left: -34, right: 34, top: 26, bottom: -26, near: 1, far: 110 }); sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.03;
   sc.add(sol, sol.target);
-  const estatico = new THREE.Group(), vivo = new THREE.Group(), mundo = new THREE.Group(), alvos = new THREE.Group();
-  sc.add(estatico, vivo, mundo, alvos);
+  const estaticoRaiz = new THREE.Group(), vivoRaiz = new THREE.Group(), mundo = new THREE.Group(), alvos = new THREE.Group();
+  sc.add(estaticoRaiz, vivoRaiz, mundo, alvos);
   const neon = (pai, x1, z1, x2, z2, y, cor = OURO, esp = 0.05) => { const Lg = Math.hypot(x2 - x1, z2 - z1); const o = malha(pai, caixa(Lg, esp, esp), new THREE.MeshBasicMaterial({ color: cor }), (x1 + x2) / 2, y, (z1 + z2) / 2); o.rotation.y = -Math.atan2(z2 - z1, x2 - x1); o.castShadow = false; return o; };
   const plano = (pai, w, h, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; pai.add(m); return m; };
   const chao = (pai, w, d, mat, x, z, y = 0.002) => { const m = plano(pai, w, d, mat, x, y, z); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return m; };
@@ -104,9 +104,16 @@ export async function criarCena(palco, api) {
       x += w + (camada ? 3 : 12);
     } return t; };
 
-  /* =================== planta do piso =================== */
-  // 12 salas de 9 x 8 em duas fileiras, com um corredor de 3 no meio (z de -1,5 a 1,5).
-  const RW = 9, RD = 8, CZ = 1.5, X0 = -27, PISO_W = RW * 6, PISO_D = RD * 2 + CZ * 2;
+  /* =================== planta: 2 andares =================== */
+  // Cada andar: 4 colunas de 9 m em duas fileiras de 8 m, com corredor de 3 m no meio. O andar de cima fica
+  // atrás e mais alto (não tampa o térreo na vista isométrica). A escada rolante sobe pelo átrio da direita.
+  const RW = 9, RD = 8, CZ = 1.5, X0 = -18, PISO_W = RW * 4, PISO_D = RD * 2 + CZ * 2, UP = 5.2, XA = -X0 + 5;
+  const ANDAR = [{ y: 0, zc: 7.2 }, { y: UP, zc: -7.2 }]; // 0 = térreo, 1 = andar de cima
+  const ZMIN = ANDAR[1].zc - PISO_D / 2, ZMAX = ANDAR[0].zc + PISO_D / 2;
+  const EST = ANDAR.map(F => { const g = new THREE.Group(); g.position.y = F.y; estaticoRaiz.add(g); return g; });
+  const VIV = ANDAR.map(F => { const g = new THREE.Group(); g.position.y = F.y; vivoRaiz.add(g); return g; });
+  let estatico = EST[0], vivo = VIV[0];
+  const naAndar = f => { estatico = EST[f]; vivo = VIV[f]; };
   const A = () => api.estado()?.andares || [];
   const TEMAS = {
     1: { piso: () => PISOS.concreto(), parede: () => PAREDES.tijolo(), ceu: 'entardecer', extra: 'industrial' },
@@ -119,19 +126,26 @@ export async function criarCena(palco, api) {
     8: { piso: () => PISOS.carpete('#2d3646'), parede: () => PAREDES.claro('#aeb6c4'), ceu: 'dia', extra: 'redacao' },
     9: { piso: () => PISOS.hexagono('#c084fc'), parede: () => PAREDES.faixas('#c084fc', '#15101f', '#1e1630'), ceu: 'noite', extra: 'pesquisa' },
     bib: { piso: () => PISOS.madeira(30, 1.1), parede: () => PAREDES.lambri('#2a1c12'), ceu: 'entardecer', extra: 'biblioteca' },
+    reuniao: { piso: () => PISOS.carpete('#232634'), parede: () => PAREDES.lambri('#1b2433'), ceu: 'dia', extra: 'reuniao' },
     lounge: { piso: () => PISOS.madeira(24), parede: () => PAREDES.faixas('#f5c542', '#1d1a16', '#25211b'), ceu: 'entardecer', extra: 'lounge' },
     dan: { piso: () => PISOS.marmore(false), parede: () => PAREDES.lambri('#1a1420'), ceu: 'noite', extra: 'dan' },
   };
-  const INFO = { bib: { nome: 'Biblioteca', simbolo: '❦', cor: '#d8a26a' }, lounge: { nome: 'Lounge', simbolo: '☕', cor: '#f5c542' }, dan: { nome: 'Sala do Fundador', simbolo: '♛', cor: '#f5c542' } };
+  const INFO = { bib: { nome: 'Biblioteca', simbolo: '❦', cor: '#d8a26a' }, reuniao: { nome: 'Sala de Reunião', simbolo: '▣', cor: '#93c5fd' }, lounge: { nome: 'Lounge · Descanso', simbolo: '☕', cor: '#f5c542' }, dan: { nome: 'Sala do Fundador', simbolo: '♛', cor: '#f5c542' } };
   const SALAS = {};
-  const NORTE = [1, 2, 5, 6, 7, 'bib'], SUL = [3, 4, 8, 9, 'lounge', 'dan'];
-  function def(k, i, lado) {
-    const cx = X0 + i * RW + RW / 2, cz = lado * (CZ + RD / 2), zc = lado * CZ; // zc: parede do lado do corredor
-    const dx = k === 'lounge' ? -3.3 : 3.5, s = { k, cx, cz, lado, x0: cx - RW / 2, x1: cx + RW / 2, zc, zf: lado * (CZ + RD) };
+  // [sala, largura em módulos de 9 m]
+  const PLANTA = [
+    { andar: 1, lado: -1, salas: [[1, 1], [2, 1], [5, 1], [6, 1]] },
+    { andar: 1, lado: 1, salas: [[7, 1], [3, 1], [4, 1], ['dan', 1]] },
+    { andar: 0, lado: -1, salas: [['bib', 1], [9, 2], [8, 1]] },
+    { andar: 0, lado: 1, salas: [['lounge', 3], ['reuniao', 1]] },
+  ];
+  function def(k, col, w, lado, andar) {
+    const F = ANDAR[andar], W = w * RW, cx = X0 + col * RW + W / 2, cz = F.zc + lado * (CZ + RD / 2), zc = F.zc + lado * CZ; // zc: parede do lado do corredor
+    const dx = k === 'lounge' ? -3.3 : W / 2 - 1, s = { k, w, W, andar, y: F.y, cx, cz, lado, x0: cx - W / 2, x1: cx + W / 2, zc, zf: F.zc + lado * (CZ + RD) };
     s.porta = { x: cx + dx, zIn: zc + lado * 0.8, zOut: zc - lado * 0.75 };
     SALAS[k] = s;
   }
-  NORTE.forEach((k, i) => def(k, i, -1)); SUL.forEach((k, i) => def(k, i, 1));
+  for (const f of PLANTA) { let col = 0; for (const [k, w] of f.salas) { def(k, col, w, f.lado, f.andar); col += w; } }
   const L = (s, x, z) => new THREE.Vector3(s.cx + x, 0, s.cz + z); // posição local da sala → mundo
 
   /* =================== construção do escritório =================== */
@@ -175,23 +189,35 @@ export async function criarCena(palco, api) {
   }
 
   function montarEscritorio() {
-    malha(estatico, caixa(PISO_W + 0.6, 0.4, PISO_D + 0.6), M(0x15161b), 0, -0.2, 0).castShadow = false;
-    chao(estatico, PISO_W, CZ * 2, new THREE.MeshStandardMaterial({ map: PISOS.corredor().t, roughness: 0.25, metalness: 0.15 }), 0, 0);
-    neon(estatico, X0, -CZ + 0.05, -X0, -CZ + 0.05, 0.02, 0x3b4256, 0.03); neon(estatico, X0, CZ - 0.05, -X0, CZ - 0.05, 0.02, 0x3b4256, 0.03);
-    // paredes externas: fundo e esquerda inteiras; frente e direita baixinhas (não tampam a vista)
-    malha(estatico, caixa(PISO_W + 0.4, 0.3, 0.2), M(0x1a1c22), 0, 0.15, PISO_D / 2 + 0.1);
-    malha(estatico, caixa(0.2, 0.3, PISO_D + 0.4), M(0x1a1c22), -X0 + 0.1, 0.15, 0);
-    malha(estatico, caixa(0.2, 3.2, PISO_D), M(0x1d1f27), X0 - 0.1, 1.6, 0);
+    const piso = PISOS.corredor;
+    for (let f = 0; f < 2; f++) {
+      naAndar(f); const zc = ANDAR[f].zc;
+      malha(estatico, caixa(PISO_W + 0.6, f ? 0.55 : 0.4, PISO_D + 0.6), M(f ? 0x1b1d24 : 0x15161b), 0, f ? -0.275 : -0.2, zc).castShadow = !!f;
+      chao(estatico, PISO_W + 5, CZ * 2, new THREE.MeshStandardMaterial({ map: piso().t, roughness: 0.25, metalness: 0.15 }), 2.5, zc);
+      neon(estatico, X0, zc - CZ + 0.05, -X0, zc - CZ + 0.05, 0.02, 0x3b4256, 0.03); neon(estatico, X0, zc + CZ - 0.05, -X0, zc + CZ - 0.05, 0.02, 0x3b4256, 0.03);
+      // paredes externas: esquerda inteira; frente e direita baixinhas (não tampam a vista); a direita abre para a escada
+      malha(estatico, caixa(PISO_W + 0.4, f ? 1.0 : 0.3, 0.2), M(0x1a1c22), 0, f ? 0.5 : 0.15, zc + PISO_D / 2 + 0.1);
+      for (const sg of [-1, 1]) malha(estatico, caixa(0.2, f ? 1.0 : 0.3, RD), M(0x1a1c22), -X0 + 0.1, f ? 0.5 : 0.15, zc + sg * (CZ + RD / 2));
+      malha(estatico, caixa(0.2, 3.2, PISO_D), M(0x1d1f27), X0 - 0.1, 1.6, zc);
+      if (f) malha(estatico, caixa(PISO_W, 0.08, 0.08), new THREE.MeshBasicMaterial({ color: 0xc084fc }), 0, -0.3, zc + PISO_D / 2 + 0.33).castShadow = false;
+    }
+    naAndar(0);
+    // chão de baixo do andar de cima (praça) e pilares que o seguram
+    const pr = textura(256, 256); { const g = pr.g; g.fillStyle = '#121318'; g.fillRect(0, 0, 256, 256); g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 2; for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } }
+    repetir(pr, 10, 4); chao(estatico, PISO_W + 5, ANDAR[0].zc - PISO_D / 2 - ZMIN, new THREE.MeshStandardMaterial({ map: pr.t, roughness: 0.9 }), 2.5, (ZMIN + ANDAR[0].zc - PISO_D / 2) / 2, -0.01);
+    for (const x of [X0 + 0.4, -9, 0, 9, -X0 - 0.4]) for (const z of [ZMIN + 0.4, ANDAR[0].zc - PISO_D / 2 - 0.6]) malha(estatico, caixa(0.5, UP - 0.55, 0.5), M(0x24262e, { roughness: 0.6 }), x, (UP - 0.55) / 2, z);
+    montarEscada();
 
     for (const s of Object.values(SALAS)) {
+      naAndar(s.andar);
       const n = s.k, tema = TEMAS[n], info = A().find(a => a.n === n) || INFO[n], cor = corNum(info?.cor || '#f5c542');
-      const pt = tema.piso(); chao(estatico, RW, RD, new THREE.MeshStandardMaterial({ map: pt.t, roughness: n === 2 || n === 5 || n === 7 ? 0.3 : n === 3 || n === 'dan' ? 0.25 : 0.65, metalness: n === 2 || n === 5 ? 0.25 : 0.05 }), s.cx, s.cz);
+      const pt = tema.piso(); if (s.w > 1) pt.t.repeat.x *= s.w; chao(estatico, s.W, RD, new THREE.MeshStandardMaterial({ map: pt.t, roughness: n === 2 || n === 5 || n === 7 ? 0.3 : n === 3 || n === 'dan' ? 0.25 : 0.65, metalness: n === 2 || n === 5 ? 0.25 : 0.05 }), s.cx, s.cz);
       neon(estatico, s.x0 + 0.08, s.zf - s.lado * 0.08, s.x1 - 0.08, s.zf - s.lado * 0.08, 0.02, cor, 0.035);
       if (s.lado === -1) {
         // fundo: parede inteira com a textura do tema, janelas com a cidade e o painel da sala
-        const pw = tema.parede(); pw.t.repeat.x = RW / 3;
-        malha(estatico, caixa(RW, 3.2, 0.2), new THREE.MeshStandardMaterial({ map: pw.t, roughness: 0.9 }), s.cx, 1.6, s.zf - 0.1);
-        for (const jx of [-3.05, 3.05]) { const j = L(s, jx, -RD / 2 + 0.11); plano(estatico, 2.1, 1.7, new THREE.MeshBasicMaterial({ map: cidade(tema.ceu).t }), j.x, 1.75, j.z);
+        const pw = tema.parede(); pw.t.repeat.x = s.W / 3;
+        malha(estatico, caixa(s.W, 3.2, 0.2), new THREE.MeshStandardMaterial({ map: pw.t, roughness: 0.9 }), s.cx, 1.6, s.zf - 0.1);
+        for (const jx of s.w === 1 ? [-3.05, 3.05] : [-6.8, -3.0, 3.0, 6.8]) { const j = L(s, jx, -RD / 2 + 0.11); plano(estatico, 2.1, 1.7, new THREE.MeshBasicMaterial({ map: cidade(tema.ceu).t }), j.x, 1.75, j.z);
           for (const y of [0.86, 2.64]) malha(estatico, caixa(2.3, 0.08, 0.1), metal, j.x, y, j.z + 0.02);
           for (const d of [-1.1, 0, 1.1]) malha(estatico, caixa(0.06, 1.8, 0.08), metal, j.x + d, 1.75, j.z + 0.02); }
         neon(estatico, s.x0, s.zf + 0.02, s.x1, s.zf + 0.02, 3.2, cor, 0.04);
@@ -199,7 +225,7 @@ export async function criarCena(palco, api) {
       } else {
         // fileira de baixo: o fundo é a parede do corredor. Trecho sólido com o painel; vidro no resto; porta.
         const pw = tema.parede(); pw.t.repeat.x = 2.4;
-        if (n === 'dan') malha(estatico, caixa(RW, 3.3, 0.2), new THREE.MeshStandardMaterial({ map: pw.t, roughness: 0.85 }), s.cx, 1.65, s.zc + 0.1);
+        if (n === 'dan') malha(estatico, caixa(s.W, 3.3, 0.2), new THREE.MeshStandardMaterial({ map: pw.t, roughness: 0.85 }), s.cx, 1.65, s.zc + 0.1);
         else {
           const a = n === 'lounge' ? s.porta.x + 0.75 : s.x0, b = n === 'lounge' ? s.x1 : s.porta.x - 0.75;
           malha(estatico, caixa(b - a, 2.8, 0.2), new THREE.MeshStandardMaterial({ map: pw.t, roughness: 0.85 }), (a + b) / 2, 1.4, s.zc + 0.1);
@@ -210,21 +236,58 @@ export async function criarCena(palco, api) {
       }
       // divisória com a sala da esquerda (a primeira de cada fileira encosta na parede externa)
       if (s.x0 > X0 + 0.1) divisoria(estatico, s.x0, s.zc, s.x0, s.zf, 2.6, null, n === 'dan' ? [[4.6, 6.1]] : []);
-      if (info && n !== 'lounge' && n !== 'bib') tapete(s, info.simbolo, cor, n === 'dan' ? 5.4 : 6.8, n === 'dan' ? 4.4 : 5.2, n === 'dan' ? 0.9 : -0.45);
+      if (info && n !== 'lounge' && n !== 'bib' && n !== 'reuniao') tapete(s, info.simbolo, cor, n === 'dan' ? 5.4 : 6.8 + (s.w - 1) * 3, n === 'dan' ? 4.4 : 5.2, n === 'dan' ? 0.9 : -0.45);
       if (n !== 'dan') placaChao(s, info?.nome || '', hex(cor));
-      if (n !== 'dan' && n !== 'lounge' && n !== 'bib') paineis[n] = painelParede(s);
+      if (n !== 'dan' && n !== 'lounge' && n !== 'bib' && n !== 'reuniao') paineis[n] = painelParede(s);
       decorar(s, tema.extra);
     }
+    naAndar(0);
+    // lugares do lounge e da biblioteca: altura do andar
+    for (const sp of SPOTS) { const y = SALAS[sp.sala].y; sp.p.y = y; (sp.via || []).forEach(v => { v.y = y; }); }
+  }
+
+  /* ---------- escada rolante: duas pistas (sobe e desce) no átrio da direita ---------- */
+  const ESC = { sobe: 19.7, desce: 21.5, z0: ANDAR[0].zc - CZ, z1: ANDAR[1].zc + CZ };
+  let degraus = [];
+  function montarEscada() {
+    naAndar(0);
+    const L0 = ESC.z0 - ESC.z1, comp = Math.hypot(L0, UP), ang = Math.atan2(UP, L0), zm = (ESC.z0 + ESC.z1) / 2;
+    // átrio: piso do térreo e plataforma no andar de cima
+    chao(estatico, 5.6, PISO_D * 0.5, new THREE.MeshStandardMaterial({ map: PISOS.marmore(false).t, roughness: 0.3 }), (-X0 + XA) / 2 + 0.2, ANDAR[0].zc + 0.6, 0.004);
+    malha(EST[1], caixa(5.6, 0.55, 4.6), M(0x1b1d24), (-X0 + XA) / 2 + 0.2, -0.275, ANDAR[1].zc - 0.4);
+    chao(EST[1], 5.6, 4.6, new THREE.MeshStandardMaterial({ map: PISOS.marmore(false).t, roughness: 0.3 }), (-X0 + XA) / 2 + 0.2, ANDAR[1].zc - 0.4, 0.004);
+    malha(EST[1], caixa(0.08, 1.0, 4.6), vidro, XA + 0.5, 0.5, ANDAR[1].zc - 0.4).userData.vidro = true;
+    const tex = textura(64, 256); { const g = tex.g; g.fillStyle = '#3a3d46'; g.fillRect(0, 0, 64, 256); g.fillStyle = '#9aa0ad'; for (let y = 0; y < 256; y += 16) g.fillRect(0, y, 64, 3); g.fillStyle = '#f5c542'; g.fillRect(0, 0, 4, 256); g.fillRect(60, 0, 4, 256); }
+    tex.t.wrapS = tex.t.wrapT = THREE.RepeatWrapping; tex.t.repeat.set(1, comp / 1.2);
+    for (const [x, dir] of [[ESC.sobe, 1], [ESC.desce, -1]]) {
+      const g = new THREE.Group(); g.position.set(x, UP / 2, zm); g.rotation.x = ang; estatico.add(g); // inclinada: sobe indo para o fundo
+      const t = tex.t.clone(); t.needsUpdate = true; degraus.push({ t, dir });
+      const m = malha(g, caixa(1.2, 0.06, comp), new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.4 }), 0, 0.0, 0); m.userData.vivo = true;
+      malha(g, caixa(1.5, 0.5, comp), M(0x1c1e24, { metalness: 0.5, roughness: 0.4 }), 0, -0.3, 0);
+      for (const sx of [-0.68, 0.68]) {
+        const v = malha(g, caixa(0.04, 0.95, comp), vidro, sx, 0.5, 0); v.userData.vidro = true;
+        malha(g, caixa(0.1, 0.08, comp + 0.4), M(0x111111, { roughness: 0.3 }), sx, 1.0, 0);
+        malha(g, caixa(0.03, 0.03, comp), new THREE.MeshBasicMaterial({ color: dir > 0 ? 0x34d399 : 0x60a5fa }), sx, 0.06, 0).castShadow = false;
+      }
+    }
+    // placas: SOBE / DESCE no térreo
+    for (const [x, txt, c] of [[ESC.sobe, 'SOBE ▲', '#34d399'], [ESC.desce, 'DESCE ▼', '#60a5fa']]) {
+      const t = textura(256, 64), g = t.g; g.fillStyle = '#0b0c10'; g.fillRect(0, 0, 256, 64); g.fillStyle = c; g.font = '800 34px Sora'; g.textAlign = 'center'; g.fillText(txt, 128, 44);
+      const pl = plano(estatico, 1.2, 0.3, new THREE.MeshBasicMaterial({ map: t.t }), x, 1.5, ESC.z0 + 0.6); pl.rotation.y = 0;
+    }
+    const t = textura(512, 96), g = t.g; g.font = '800 46px Sora'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#c084fc'; g.fillText('↑ OPERADORES · 2º ANDAR', 256, 50);
+    chao(estatico, 4.6, 0.86, new THREE.MeshBasicMaterial({ map: t.t, transparent: true, depthWrite: false }), (-X0 + XA) / 2 + 0.2, ESC.z0 + 2.1, 0.012).rotation.z = 0;
   }
 
   // decoração própria de cada sala
   function decorar(s, extra) {
     const P = (x, z) => L(s, x, z);
     const vaso = (x, z, esc = 2.6) => { const p = P(x, z); return kenney(estatico, 'pottedPlant', p.x, p.z, Math.random() * 6, esc) || planta(estatico, p.x, p.z, 0.9); };
-    if (extra !== 'lounge' && extra !== 'dan') { vaso(-3.95, s.lado === -1 ? -3.5 : 3.4); vaso(3.95, s.lado === -1 ? -3.5 : 3.4, 2.2); }
+    const hw = s.W / 2 - 0.55;
+    if (extra !== 'lounge' && extra !== 'dan') { vaso(-hw, s.lado === -1 ? -3.5 : 3.4); vaso(hw, s.lado === -1 ? -3.5 : 3.4, 2.2); }
     if (extra === 'industrial') { // tubulação no alto e luminárias pendentes
       const m = M(0x2b2d33, { metalness: 0.7, roughness: 0.4 });
-      for (const y of [2.75, 2.95]) { const p = P(0, -RD / 2 + 0.3); malha(estatico, new THREE.CylinderGeometry(0.06, 0.06, RW, 10), m, p.x, y, p.z).rotation.z = Math.PI / 2; }
+      for (const y of [2.75, 2.95]) { const p = P(0, -RD / 2 + 0.3); malha(estatico, new THREE.CylinderGeometry(0.06, 0.06, s.W, 10), m, p.x, y, p.z).rotation.z = Math.PI / 2; }
       for (const [x, z] of [[-2.3, -1.4], [2.3, -1.4], [-2.3, 1.8], [2.3, 1.8]]) { const p = P(x, z); malha(estatico, new THREE.CylinderGeometry(0.01, 0.01, 0.8, 4), m, p.x, 2.95, p.z); malha(estatico, new THREE.ConeGeometry(0.25, 0.22, 16, 1, true), M(0x1b1c20, { side: THREE.DoubleSide, metalness: 0.6 }), p.x, 2.45, p.z); malha(estatico, new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc070 }), p.x, 2.36, p.z).castShadow = false; }
       const e = P(-3.9, 0.6); kenney(estatico, 'bookcaseOpen', e.x, e.z, Math.PI / 2, 2.3);
     }
@@ -264,6 +327,7 @@ export async function criarCena(palco, api) {
     if (extra === 'lounge') montarLounge(s, P);
     if (extra === 'biblioteca') montarBiblioteca(s, P);
     if (extra === 'pesquisa') montarPesquisa(s, P);
+    if (extra === 'reuniao') montarReuniao(s, P);
     if (extra === 'dan') montarSalaDan(s, P);
   }
 
@@ -285,12 +349,26 @@ export async function criarCena(palco, api) {
     for (let i = 0; i < 3; i++) malha(estatico, new THREE.CylinderGeometry(0.035, 0.03, 0.09, 10), M([0xf3f1ea, 0xd94f30, 0x2f5d8a][i]), mc.x - 0.3 + i * 0.3, 0.55, mc.z + 0.05);
     const lp = P(-3.9, -3.4); kenney(estatico, 'lampRoundFloor', lp.x, lp.z, 0, 2.4);
     vasoL(P(-4.0, 3.6)); vasoL(P(4.0, 3.6));
-    // bebedouro, café e geladeira
-    const bb = P(3.95, -3.35), bg = new THREE.Group(); bg.position.copy(bb); estatico.add(bg);
+    // área de descanso (lado esquerdo): sofás frente a frente, poltronas, tapete grande e luminárias
+    const tap2 = textura(256, 256); { const g = tap2.g; g.fillStyle = '#20313a'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#7dd3c0'; g.globalAlpha = 0.5; g.lineWidth = 5; g.strokeRect(12, 12, 232, 232); g.strokeRect(30, 30, 196, 196); g.globalAlpha = 1; }
+    const t2 = P(-9, 0.4); chao(estatico, 6.4, 5.2, new THREE.MeshStandardMaterial({ map: tap2.t, roughness: 1 }), t2.x, t2.z, 0.007);
+    const s1 = P(-9, -1.6); kenney(estatico, 'loungeSofa', s1.x, s1.z, 0, 2.7, { carpet: 0x4a6b5a });
+    const s2 = P(-9, 2.3); kenney(estatico, 'loungeSofa', s2.x, s2.z, Math.PI, 2.7, { carpet: 0x4a6b5a });
+    const m2 = P(-9, 0.35); kenney(estatico, 'tableCoffee', m2.x, m2.z, 0, 2.2);
+    for (const [x, z, r] of [[-11.9, 0.4, Math.PI / 2], [-6.1, 0.4, -Math.PI / 2]]) { const q = P(x, z); kenney(estatico, 'loungeChairRelax', q.x, q.z, r, 2.3, { carpet: 0x6b4a2b }); }
+    for (const [x, z] of [[-12.9, -3.3], [-5.4, 3.5]]) { const q = P(x, z); kenney(estatico, 'lampRoundFloor', q.x, q.z, 0, 2.4); }
+    vasoL(P(-12.9, 3.5)); vasoL(P(-5.6, -3.3)); vasoL(P(-12.9, -1.4));
+    const qb = P(-13.42, 0.4); kenney(estatico, 'bookcaseOpen', qb.x, qb.z, Math.PI / 2, 2.2);
+    // café (lado direito): balcão com máquina de café, bebedouro, geladeira e mesinhas
+    const bb = P(12.9, -3.35), bg = new THREE.Group(); bg.position.copy(bb); estatico.add(bg);
     malha(bg, caixa(0.5, 1.05, 0.5), M(0xe8e9ee), 0, 0.53, 0); malha(bg, caixa(0.3, 0.06, 0.1), M(0x9aa3ad), 0, 0.85, 0.25);
     const ag = malha(bg, new THREE.CylinderGeometry(0.2, 0.2, 0.5, 16), M(0x7cc4ff, { transparent: true, opacity: 0.55, roughness: 0.1 }), 0, 1.31, 0); ag.userData.vivo = true;
-    const cf = P(3.95, -1.7); kenney(estatico, 'table', cf.x, cf.z, -Math.PI / 2, 1.5); const cm = kenney(estatico, 'kitchenCoffeeMachine', cf.x, cf.z, -Math.PI / 2, 1.6); if (cm) cm.position.y = 0.5;
-    const gl = P(4.0, -0.2); kenney(estatico, 'kitchenFridgeBuiltIn', gl.x, gl.z, -Math.PI / 2, 1.9);
+    const cf = P(12.95, -1.4); kenney(estatico, 'table', cf.x, cf.z, -Math.PI / 2, 1.5); const cm = kenney(estatico, 'kitchenCoffeeMachine', cf.x, cf.z, -Math.PI / 2, 1.6); if (cm) cm.position.y = 0.5;
+    const gl = P(13.0, 0.4); kenney(estatico, 'kitchenFridgeBuiltIn', gl.x, gl.z, -Math.PI / 2, 1.9);
+    const mesinha = (x, z) => { const q = P(x, z); malha(estatico, new THREE.CylinderGeometry(0.45, 0.45, 0.05, 20), M(0xe8e1d4, { roughness: 0.4 }), q.x, 0.75, q.z); malha(estatico, new THREE.CylinderGeometry(0.05, 0.25, 0.73, 10), M(0x2a2b30, { metalness: 0.5 }), q.x, 0.37, q.z);
+      for (const sx of [-0.75, 0.75]) { const c = cadeira(estatico); c.position.set(q.x + sx, 0, q.z); c.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2; c.scale.setScalar(1.1); } };
+    for (const [x, z] of [[7.4, -1.4], [10.2, -1.4], [7.4, 1.6], [10.2, 1.6]]) mesinha(x, z);
+    vasoL(P(13, 3.5)); vasoL(P(5.4, 3.5));
     // mesa de sinuca (feita aqui: o kit não tem)
     const st = P(0.4, 2.55), sn = new THREE.Group(); sn.position.copy(st); estatico.add(sn);
     const madeira = M(0x4a2a17, { roughness: 0.5 }), feltro = M(0x1f6b45, { roughness: 0.95 });
@@ -310,15 +388,43 @@ export async function criarCena(palco, api) {
     const add = (x, z, rot, pose, o = {}) => SPOTS.push({ sala: 'lounge', p: P(x, z), rot, pose, ...o });
     add(-0.15, 0.25, Math.PI, 'sofa', { sentado: true, y: -0.1 }); add(1.35, 0.25, Math.PI, 'sofa', { sentado: true, y: -0.1 });
     add(-1.45, 2.55, Math.PI / 2, 'sinuca', { via, objeto: 'taco' });
-    add(3.6, -2.85, 2.3, 'beber', { objeto: 'copo', alterna: 'tv' });
     add(0.6, 0.25, Math.PI, 'sofa', { sentado: true, y: -0.1 });
     add(-2.35, -0.8, Math.PI - 0.9, 'sofa', { sentado: true, y: -0.2 });
     add(2.3, 2.95, -Math.PI / 2, 'tv', { via: viaFrente, objeto: 'taco' });
-    add(3.35, -1.7, Math.PI / 2, 'beber', { objeto: 'copo', alterna: 'tv' });
     add(-1.6, -2.5, Math.PI - 0.15, 'tv'); add(2.8, -2.4, Math.PI + 0.3, 'tv');
     add(0.4, 3.6, Math.PI, 'tv', { via: [P(-3.6, 1.5), P(-1.3, 3.7)] });
     add(-3.2, 0.6, Math.PI - 0.4, 'tv'); add(-3.0, -2.1, Math.PI - 0.2, 'beber', { objeto: 'copo', alterna: 'tv' });
     add(-3.4, 2.8, Math.PI / 2 + 0.3, 'tv', { via });
+    // descanso
+    const viaE = [P(-5.2, -2.6)];
+    add(-9.6, -1.7, 0, 'sofa', { sentado: true, y: -0.1, via: viaE }); add(-8.4, -1.7, 0, 'sofa', { sentado: true, y: -0.1, via: viaE });
+    add(-9.6, 2.4, Math.PI, 'sofa', { sentado: true, y: -0.1, via: viaE }); add(-8.4, 2.4, Math.PI, 'sofa', { sentado: true, y: -0.1, via: viaE });
+    add(-11.8, 0.4, Math.PI / 2, 'sofa', { sentado: true, y: -0.2, via: viaE }); add(-6.2, 0.4, -Math.PI / 2, 'sofa', { sentado: true, y: -0.2, via: viaE });
+    // café
+    const viaD = [P(-1.5, -2.4), P(5.6, -2.4)];
+    for (const [x, z] of [[7.4, -1.4], [10.2, -1.4], [7.4, 1.6], [10.2, 1.6]]) { add(x - 0.75, z, Math.PI / 2, 'beber', { sentado: true, objeto: 'copo', alterna: 'sofa', via: viaD }); add(x + 0.75, z, -Math.PI / 2, 'beber', { sentado: true, objeto: 'copo', alterna: 'sofa', via: viaD }); }
+    add(12.3, -2.8, Math.PI / 2 + 0.6, 'beber', { objeto: 'copo', alterna: 'tv', via: viaD }); add(12.3, -1.4, Math.PI / 2, 'beber', { objeto: 'copo', alterna: 'tv', via: viaD });
+  }
+
+  /* ---------- sala de reunião: mesa comprida e telão com as ideias aprovadas e a meta ---------- */
+  let telaReuniao = null;
+  function montarReuniao(s, P) {
+    telaReuniao = painelParede(s, 3.4, 1.9);
+    const c = P(0.2, 0.6), g = new THREE.Group(); g.position.copy(c); estatico.add(g);
+    malha(g, caixa(1.7, 0.07, 5.0), M(0x3b2a1e, { roughness: 0.35 }), 0, 0.76, 0);
+    for (const z of [-2, 2]) malha(g, caixa(0.9, 0.72, 0.12), M(0x1c1d22, { metalness: 0.5 }), 0, 0.36, z);
+    for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) { const ch = cadeira(estatico); ch.position.set(c.x + sx * 1.15, 0, c.z - 1.8 + i * 1.2); ch.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2; ch.scale.setScalar(1.15); }
+    for (let i = 0; i < 4; i++) malha(estatico, caixa(0.3, 0.02, 0.22), M(0xf4f1e8), c.x + (i % 2 ? 0.45 : -0.45), 0.81, c.z - 1.8 + i * 1.2);
+  }
+  function pintarReuniao() {
+    const t = telaReuniao, S = api.estado(); if (!t || !S) return; const g = t.g, pq = S.pesquisa, m = S.meta || {};
+    g.fillStyle = '#070a12'; g.fillRect(0, 0, 768, 432); g.fillStyle = '#93c5fd'; g.fillRect(0, 0, 768, 8);
+    g.fillStyle = '#eef0f6'; g.font = '800 34px Sora'; g.fillText('REUNIÃO · META 90% DE ACERTO', 24, 56);
+    const v = m.geral; g.fillStyle = v != null && v >= 0.9 ? verde : '#fbbf24'; g.font = '800 70px Sora'; g.fillText(v == null ? '—' : Math.round(v * 100) + '%', 24, 140);
+    g.fillStyle = cinza; g.font = '500 22px "Inter Tight"'; g.fillText(`acerto real · ${m.operacoes || 0} operações · ${pq?.aprovadas || 0} ideias aprovadas`, 200, 128);
+    g.fillStyle = '#1c2130'; g.fillRect(24, 160, 720, 14); g.fillStyle = verde; g.fillRect(24, 160, 720 * Math.min(1, v || 0), 14); g.fillStyle = '#f5c542'; g.fillRect(24 + 720 * 0.9, 154, 4, 26);
+    (pq?.ideias || []).slice(0, 5).forEach((x, i) => { const y = 222 + i * 42; g.fillStyle = x.acerto >= 0.9 ? verde : '#93c5fd'; g.font = '700 22px Sora'; g.fillText(Math.round(x.acerto * 100) + '%', 24, y); g.fillStyle = '#d6dae6'; g.font = '500 21px "Inter Tight"'; g.fillText(T(x.titulo).slice(0, 56), 100, y); });
+    t.t.needsUpdate = true;
   }
 
   /* ---------- biblioteca: estantes, mesas de leitura e poltronas (os pesquisadores vêm ler) ---------- */
@@ -355,11 +461,11 @@ export async function criarCena(palco, api) {
   let quadroPesq = null;
   function montarPesquisa(s, P) {
     quadroPesq = textura(1024, 400);
-    const p = P(-4.42, 0); malha(estatico, caixa(0.06, 1.25, 3.1), M(0x9aa3ad), p.x, 2.05, p.z);
+    const p = P(-s.W / 2 + 0.08, 0); malha(estatico, caixa(0.06, 1.25, 3.1), M(0x9aa3ad), p.x, 2.05, p.z);
     plano(vivo, 3, 1.17, new THREE.MeshBasicMaterial({ map: quadroPesq.t, toneMapped: false }), p.x + 0.04, 2.05, p.z, Math.PI / 2);
-    for (const z of [3.55]) for (const x of [-3.2, -2.3]) { // racks de servidor com luzes piscando
+    for (const z of [-3.5]) for (const x of [-7.9, -7.0, 7.4]) { // racks de servidor com luzes piscando
       const r = P(x, z); malha(estatico, caixa(0.8, 2.0, 0.7), M(0x14161c, { roughness: 0.4, metalness: 0.4 }), r.x, 1.0, r.z);
-      for (let i = 0; i < 6; i++) { const l = malha(vivo, caixa(0.05, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: i % 3 ? 0x34d399 : 0xc084fc }), r.x - 0.25 + (i % 3) * 0.12, 0.5 + Math.floor(i / 3) * 0.6 + i * 0.07, r.z - 0.36); piscar.push(l); }
+      for (let i = 0; i < 6; i++) { const l = malha(vivo, caixa(0.05, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: i % 3 ? 0x34d399 : 0xc084fc }), r.x - 0.25 + (i % 3) * 0.12, 0.5 + Math.floor(i / 3) * 0.6 + i * 0.07, r.z + 0.36); piscar.push(l); }
     }
     vasoL(P(4.0, 3.6));
   }
@@ -397,7 +503,7 @@ export async function criarCena(palco, api) {
   /* =================== mesas e pessoas =================== */
   const VAGAS = [[-2.3, -2.3], [2.3, -2.3], [-2.3, 0.95], [2.3, 0.95]];
   const VAGAS6 = [[-2.3, -2.6], [2.3, -2.6], [-2.3, -0.2], [2.3, -0.2], [-2.3, 2.2], [2.3, 2.2]]; // salas com 5 ou 6 pessoas
-  const VAGAS8 = [[-3.4, -2.3], [-1.25, -2.3], [1.25, -2.3], [3.4, -2.3], [-3.4, 1.0], [-1.25, 1.0], [1.25, 1.0], [3.4, 1.0]]; // centro de pesquisa
+  const VAGAS8 = [[-6.3, -2.3], [-2.5, -2.3], [2.5, -2.3], [6.3, -2.3], [-6.3, 0.95], [-2.5, 0.95], [2.5, 0.95], [6.3, 0.95]]; // centro de pesquisa (sala dupla)
   const gente = new Map(); // id → pessoa na cena
   const robos = () => api.estado()?.robos || [];
   const reps = () => api.estado()?.reporteres || [];
@@ -405,15 +511,16 @@ export async function criarCena(palco, api) {
   const rb = id => robos().find(r => r.id === id) || reps().find(r => r.id === id) || pesqs().find(r => r.id === id) || (id === 'dan' ? api.estado()?.fundador : null);
   function criarPosto(id, cor, genero, s, vaga, o = {}) {
     const esc = o.esc || 1.2, base = L(s, vaga[0], vaga[1]);
-    const dg = new THREE.Group(); dg.position.copy(base); dg.scale.setScalar(esc); estatico.add(dg);
+    const dg = new THREE.Group(); dg.position.copy(base); dg.scale.setScalar(esc); EST[s.andar].add(dg);
     cadeira(dg); const m = mesa(dg, corNum(cor));
     m.g.traverse(x => { if (x.isMesh && x.material.map) x.userData.vivo = true; });
     if (o.jornal) for (let i = 0; i < 4; i++) malha(dg, caixa(0.3, 0.02, 0.22), M(0xece7da), -0.25, 0.77 + i * 0.022, 0.5).rotation.y = i * 0.2;
-    const alvo = new THREE.Mesh(caixa(1.7, 1.6, 1.6), new THREE.MeshBasicMaterial({ visible: false })); alvo.position.set(base.x, 0.8, base.z + 0.5); alvo.userData.id = id; alvos.add(alvo);
+    const alvo = new THREE.Mesh(caixa(0.9, 1.7, 0.9), new THREE.MeshBasicMaterial({ visible: false })); alvo.position.set(base.x, s.y + 0.8, base.z + 0.5); alvo.userData.id = id; alvos.add(alvo);
     const corpo = pessoa(id, corNum(cor), { genero, fundador: o.fundador, terno: o.terno });
+    base.y = s.y; // daqui em diante, posição no mundo (com a altura do andar)
     const h = new THREE.Group(); h.add(corpo.g); h.scale.setScalar(esc); h.position.copy(base); mundo.add(h);
     corpo.g.traverse(x => { x.userData.id = id; });
-    const balao = el('button', 'balao esp'); balao.style.setProperty('--c', cor); balao.onclick = () => api.escolher(id); palco.append(balao);
+    const balao = el('button', 'balao esp'); balao.style.setProperty('--c', cor); balao.onclick = () => api.selecionado() === id ? api.limpar?.() : api.escolher(id); palco.append(balao);
     const p = { id, s, h, corpo, m, balao, assento: base.clone(), esc, estado: 'mesa', andando: false, caminho: [], i: 0, fase: Math.random() * 6, pose: 'digitar', ate: 0, olhar: 0, flash: null, chave: '', rot: 0, spot: -1, objeto: null, tipo: o.tipo || 'robo' };
     gente.set(id, p); return p;
   }
@@ -424,7 +531,7 @@ export async function criarCena(palco, api) {
       da.forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[n], muitos ? VAGAS6[i % 6] : VAGAS[i % 4], muitos ? { esc: 1.05 } : {}));
     }
     reps().forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[8], VAGAS[i % 4], { jornal: true, tipo: 'rep' }));
-    pesqs().forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[9], VAGAS8[i % 8], { esc: 0.95, tipo: 'pesq' }));
+    pesqs().forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[9], VAGAS8[i % 8], { esc: 1.1, tipo: 'pesq' }));
     const d = api.estado()?.fundador; if (d) criarPosto('dan', d.cor || '#f5c542', 'm', SALAS.dan, [0, 0.2], { esc: 1.4, fundador: true, terno: 0x101014, tipo: 'dan' });
   }
 
@@ -453,17 +560,26 @@ export async function criarCena(palco, api) {
   // De um lugar dentro da sala até o corredor: anda pelo corredor do meio, entre as mesas, e sai pela porta.
   function saida(s, P, tipo, spot) {
     const pts = [P.clone()];
-    if (tipo === 'mesa') { const ax = s.cx + (P.x < s.cx ? -0.4 : 0.4); pts.push(new THREE.Vector3(ax, 0, P.z - 0.4), new THREE.Vector3(ax, 0, s.porta.zIn)); }
-    else if (tipo === 'centro') pts.push(new THREE.Vector3(s.cx + 0.4, 0, s.porta.zIn));
+    const y = s.y;
+    if (tipo === 'mesa') { const ax = s.cx + (P.x < s.cx ? -0.4 : 0.4); pts.push(new THREE.Vector3(ax, y, P.z - 0.4), new THREE.Vector3(ax, y, s.porta.zIn)); }
+    else if (tipo === 'centro') pts.push(new THREE.Vector3(s.cx + 0.4, y, s.porta.zIn));
     else if (spot?.via) pts.push(...[...spot.via].reverse());
-    pts.push(new THREE.Vector3(s.porta.x, 0, s.porta.zIn), new THREE.Vector3(s.porta.x, 0, s.porta.zOut));
+    pts.push(new THREE.Vector3(s.porta.x, y, s.porta.zIn), new THREE.Vector3(s.porta.x, y, s.porta.zOut));
     return pts;
+  }
+  // de um andar para o outro: corredor → átrio → escada rolante (pista que sobe ou que desce) → corredor do outro andar
+  function escada(de, para) {
+    const sobe = para > de, x = sobe ? ESC.sobe : ESC.desce, zc0 = ANDAR[0].zc, zc1 = ANDAR[1].zc;
+    const baixo = [new THREE.Vector3(-X0 - 0.6, 0, zc0), new THREE.Vector3(x, 0, zc0 + 0.2), new THREE.Vector3(x, 0, ESC.z0)];
+    const cima = [new THREE.Vector3(x, UP, ESC.z1), new THREE.Vector3(x, UP, zc1 - 0.2), new THREE.Vector3(-X0 - 0.6, UP, zc1)];
+    return sobe ? [...baixo, ...cima] : [...cima.reverse(), ...baixo.reverse()];
   }
   function rota(a, b) {
     if (a.s === b.s) return [a.P.clone(), b.P.clone()];
-    return [...saida(a.s, a.P, a.tipo, a.spot), ...saida(b.s, b.P, b.tipo, b.spot).reverse()];
+    const meio = a.s.andar === b.s.andar ? [] : escada(a.s.andar, b.s.andar);
+    return [...saida(a.s, a.P, a.tipo, a.spot), ...meio, ...saida(b.s, b.P, b.tipo, b.spot).reverse()];
   }
-  const centroSala = s => new THREE.Vector3(s.cx + 0.4, 0, s.cz - s.lado * 0.4);
+  const centroSala = s => new THREE.Vector3(s.cx + 0.4, s.y, s.cz - s.lado * 0.4);
   function ondeEsta(p) {
     if (p.estado === 'lounge' || p.estado === 'bib') return { s: SALAS[p.estado], P: SPOTS[p.spot].p, tipo: 'spot', spot: SPOTS[p.spot] };
     if (p.estado.startsWith('entrega')) { const s = SALAS[+p.estado.split(':')[1]]; return { s, P: centroSala(s), tipo: 'centro' }; }
@@ -634,25 +750,27 @@ export async function criarCena(palco, api) {
   let az = 0.55, alvoAz = az, elv = 0.66, alvoElv = elv, zoom = 1, alvoZoom = 1, escala = 14, alvoEscala = 14, focoAtual = 0;
   const alvo = new THREE.Vector3(0, 0, 0.5), alvoT = alvo.clone(), v3 = new THREE.Vector3();
   // metade da altura da câmera para caber uma caixa (o piso todo ou uma sala)
-  function ajuste(x0, x1, z0, z1, a = alvoAz, e = alvoElv) {
+  function ajuste(x0, x1, z0, z1, a = alvoAz, e = alvoElv, y0 = 0, y1 = 2.6) {
     const asp = cam.userData.asp || 1.6, c = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), o = new THREE.Object3D();
     o.position.set(c.x + Math.cos(e) * Math.sin(a) * 60, Math.sin(e) * 60, c.z + Math.cos(e) * Math.cos(a) * 60); o.lookAt(c); o.updateMatrixWorld();
     const inv = o.matrixWorld.clone().invert(); let hx = 0, hy = 0;
-    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, 2.6]) { v3.set(x, y, z).applyMatrix4(inv); hx = Math.max(hx, Math.abs(v3.x)); hy = Math.max(hy, Math.abs(v3.y)); }
+    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [y0, y1]) { v3.set(x, y, z).applyMatrix4(inv); hx = Math.max(hx, Math.abs(v3.x)); hy = Math.max(hy, Math.abs(v3.y)); }
     return { c, s: Math.max(hy, hx / asp) * 1.03 };
   }
   function enquadrar(foco, ja) {
-    focoAtual = foco; const s = foco ? SALAS[foco] : null;
-    const f = s ? ajuste(s.x0, s.x1, Math.min(s.zc, s.zf), Math.max(s.zc, s.zf)) : ajuste(X0, -X0, -PISO_D / 2, PISO_D / 2);
-    alvoT.copy(f.c); alvoT.y = s ? 0.6 : 0.4; alvoEscala = f.s; alvoZoom = 1;
-    if (!s) { // visão geral: um pouco mais de folga e o piso mais para baixo, para o painel do canto não tampar as salas
+    focoAtual = foco; const s = foco ? SALAS[foco] : null, fa = foco === 'a0' ? 0 : foco === 'a1' ? 1 : null;
+    const f = s ? ajuste(s.x0, s.x1, Math.min(s.zc, s.zf), Math.max(s.zc, s.zf), alvoAz, alvoElv, s.y, s.y + 2.6)
+      : fa != null ? ajuste(X0, XA, ANDAR[fa].zc - PISO_D / 2, ANDAR[fa].zc + PISO_D / 2, alvoAz, alvoElv, ANDAR[fa].y, ANDAR[fa].y + 2.6)
+      : ajuste(X0, XA, ZMIN, ZMAX, alvoAz, alvoElv, 0, UP + 2.6);
+    alvoT.copy(f.c); alvoT.y = s ? s.y + 0.6 : fa != null ? ANDAR[fa].y + 0.4 : UP / 2; alvoEscala = f.s; alvoZoom = 1;
+    if (!s && fa == null) { // visão geral: um pouco mais de folga e o piso mais para baixo, para o painel do canto não tampar as salas
       const asp = cam.userData.asp || 1.6, folga = asp > 1 ? 1.1 : 1.0; alvoEscala = f.s * folga;
       const d = f.s * (asp > 1 ? 0.13 : 0.04) / Math.sin(alvoElv); alvoT.x -= Math.sin(alvoAz) * d; alvoT.z -= Math.cos(alvoAz) * d; }
     if (ja) { alvo.copy(alvoT); escala = alvoEscala; zoom = 1; }
   }
   let girouMao = false;
   function tamanho() { const w = palco.clientWidth, h = palco.clientHeight; R.setSize(w, h, false); cam.userData.asp = w / h;
-    if (!girouMao) { alvoAz = az = w / h < 1 ? 1.25 : 0.55; } // em pé no celular: o comprimento do escritório fica na vertical
+    if (!girouMao) { alvoAz = az = 0.55; }
     enquadrar(focoAtual, true); }
   function aplicarCam() {
     const asp = cam.userData.asp || 1.6, s = escala / zoom;
@@ -660,7 +778,7 @@ export async function criarCena(palco, api) {
     const d = 80; cam.position.set(alvo.x + Math.cos(elv) * Math.sin(az) * d, alvo.y + Math.sin(elv) * d, alvo.z + Math.cos(elv) * Math.cos(az) * d); cam.lookAt(alvo);
     const pxu = palco.clientHeight / (2 * s); // pixels por metro na tela
     palco.style.setProperty('--zb', Math.max(0.72, Math.min(1.05, pxu / 45)).toFixed(3));
-    palco.classList.toggle('longe', pxu < 40); palco.classList.toggle('muitolonge', pxu < 16);
+    palco.classList.toggle('longe', pxu < 40); palco.classList.toggle('muitolonge', pxu < 20);
   }
   new ResizeObserver(tamanho).observe(palco);
   // arrastar = mover a vista; Shift (ou botão direito) + arrastar = girar; roda ou pinça = zoom
@@ -680,7 +798,7 @@ export async function criarCena(palco, api) {
     if (arraste.girar) { girouMao = true; alvoAz = Math.max(-0.3, Math.min(1.6, arraste.a - dx * 0.006)); return; }
     const k = 2 * (escala / zoom) / palco.clientHeight, fr = new THREE.Vector3(Math.sin(az), 0, Math.cos(az)), dir = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
     alvoT.copy(arraste.t).addScaledVector(dir, -dx * k).addScaledVector(fr, -dy * k / Math.sin(elv));
-    alvoT.x = Math.max(X0, Math.min(-X0, alvoT.x)); alvoT.z = Math.max(-PISO_D / 2, Math.min(PISO_D / 2, alvoT.z));
+    alvoT.x = Math.max(X0, Math.min(XA, alvoT.x)); alvoT.z = Math.max(ZMIN, Math.min(ZMAX, alvoT.z));
   });
   const soltar = e => { if (arraste && arraste.m < 6 && toques.size === 1) clique(e); toques.delete(e.pointerId); if (toques.size < 2) pinca = 0; if (!toques.size) arraste = null; };
   addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar);
@@ -692,9 +810,12 @@ export async function criarCena(palco, api) {
   function clique(e) {
     const r = palco.getBoundingClientRect(); pt.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(pt, cam);
     const h = ray.intersectObjects([...mundo.children, ...alvos.children], true)[0];
-    if (h?.object.userData.id) return api.escolher(h.object.userData.id);
-    const q = new THREE.Vector3(); if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), q)) return;
-    const s = Object.values(SALAS).find(s => q.x >= s.x0 && q.x <= s.x1 && q.z >= Math.min(s.zc, s.zf) && q.z <= Math.max(s.zc, s.zf));
+    if (h?.object.userData.id) { const id = h.object.userData.id; return api.selecionado() === id ? api.limpar?.() : api.escolher(id); }
+    if (api.selecionado()) { api.limpar?.(); return; } // tocou fora de uma pessoa: tira a seleção
+    // sala tocada: primeiro o andar de cima (está mais perto da câmera), depois o térreo
+    const q = new THREE.Vector3(), dentro = (s, q) => q.x >= s.x0 && q.x <= s.x1 && q.z >= Math.min(s.zc, s.zf) && q.z <= Math.max(s.zc, s.zf);
+    let s = null;
+    for (const f of [1, 0]) { if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -ANDAR[f].y), q)) continue; s = Object.values(SALAS).find(x => x.andar === f && dentro(x, q)); if (s) break; }
     if (s && focoAtual !== s.k) api.focar(s.k);
   }
 
@@ -715,9 +836,9 @@ export async function criarCena(palco, api) {
       const alvoP = p.caminho[p.i];
       if (!alvoP) chegar(p);
       else {
-        const dx = alvoP.x - p.h.position.x, dz = alvoP.z - p.h.position.z, dist = Math.hypot(dx, dz), passo = VEL * dt;
-        if (dist <= passo) { p.h.position.x = alvoP.x; p.h.position.z = alvoP.z; p.i++; if (p.i >= p.caminho.length) chegar(p); }
-        else { p.h.position.x += dx / dist * passo; p.h.position.z += dz / dist * passo; p.rot = Math.atan2(dx, dz); }
+        const dx = alvoP.x - p.h.position.x, dy = alvoP.y - p.h.position.y, dz = alvoP.z - p.h.position.z, dist = Math.hypot(dx, dy, dz), passo = VEL * (Math.abs(dy) > 0.5 ? 1.3 : 1) * dt;
+        if (dist <= passo) { p.h.position.copy(alvoP); p.i++; if (p.i >= p.caminho.length) chegar(p); }
+        else { p.h.position.x += dx / dist * passo; p.h.position.y += dy / dist * passo; p.h.position.z += dz / dist * passo; if (Math.hypot(dx, dz) > 0.05) p.rot = Math.atan2(dx, dz); }
         andando = p.andando;
       }
     }
@@ -766,6 +887,7 @@ export async function criarCena(palco, api) {
     if (bolaBranca && !quieto) { const jog = [...gente.values()].some(p => p.estado === 'lounge' && !p.andando && SPOTS[p.spot]?.pose === 'sinuca'); const ph = (t * 0.45) % 1;
       bolaBranca.position.x = SALAS.lounge.cx + 0.4 - 0.6 + (jog ? (ph < 0.3 ? Math.sin(ph / 0.3 * Math.PI / 2) * 0.9 : ph < 0.7 ? 0.9 : 0.9 * (1 - (ph - 0.7) / 0.3)) : 0); }
     if (tvLounge && t - tvT > 8) { tvT = t; tvIdx++; pintarTV(); }
+    if (!quieto) for (const d of degraus) d.t.offset.y = (d.t.offset.y + d.dir * dt * 0.6) % 1;
     R.render(sc, cam);
     const W2 = palco.clientWidth, H2 = palco.clientHeight;
     gente.forEach(p => {
@@ -782,13 +904,13 @@ export async function criarCena(palco, api) {
   /* =================== API para a página =================== */
   function atualizar() {
     if (!api.estado()) return;
-    if (!montado) { montarEscritorio(); montarGente(); assar(estatico); montado = true; enquadrar(focoAtual, true); }
+    if (!montado) { montarEscritorio(); montarGente(); EST.forEach(assar); montado = true; enquadrar(focoAtual, true); }
     for (const n of Object.keys(paineis)) pintarPainel(+n);
-    pintarDan(); pintarQuadroPesq(); gente.forEach(pintarMesa); atualizarBaloes();
+    pintarDan(); pintarQuadroPesq(); pintarReuniao(); gente.forEach(pintarMesa); atualizarBaloes();
     if (!tvT) pintarTV();
   }
   function marcar() { gente.forEach(p => { p.chave = ''; pintarBalao(p); }); }
   function focar(k) { enquadrar(k || 0); }
   tamanho(); requestAnimationFrame(quadro);
-  return { atualizar, atualizarBaloes, acao, marcar, focar, nomes: () => Object.fromEntries(Object.entries(SALAS).map(([k]) => [k, (A().find(a => String(a.n) === k) || INFO[k])?.nome])) };
+  return { atualizar, atualizarBaloes, acao, marcar, focar, andarDe: k => SALAS[k]?.andar, nomes: () => Object.fromEntries(Object.entries(SALAS).map(([k]) => [k, (A().find(a => String(a.n) === k) || INFO[k])?.nome])) };
 }

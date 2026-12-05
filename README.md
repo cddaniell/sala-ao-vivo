@@ -1,6 +1,6 @@
 # Sala de Operações — ao vivo
 
-27 operadores virtuais (pessoas de terno num escritório 3D) negociam **Bitcoin, Ethereum, Solana, Dogecoin, BNB e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada). Todo mundo fica num andar só, com uma sala grande para cada mercado:
+27 operadores virtuais (pessoas de terno num escritório 3D) negociam **Bitcoin, Ethereum, Solana, Dogecoin, BNB e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada). O escritório tem **2 andares ligados por escada rolante**: em cima ficam os operadores, com uma sala grande para cada mercado, e a sala do fundador; no térreo ficam a pesquisa, a redação e as áreas comuns:
 
 | Sala | Operadores |
 |---|---|
@@ -14,7 +14,7 @@
 | ✉ Redação de Notícias | Vitória, Wesley, Kauã, Marina: leem as notícias e levam as importantes para a sala certa |
 | ⚛ Centro de Pesquisa | Beatriz, Henrique, Luana, Mateus, Renata, Arthur, Clara, Vinícius: não operam, só testam ideias novas |
 
-Tem também a **Biblioteca** (onde os pesquisadores vão ler), o **lounge** (TV com o jornal, sofá, sinuca, bebedouro e café) e a **sala do Dan**, o fundador, com o telão de todas as salas.
+No térreo ficam também a **Biblioteca** (onde os pesquisadores vão ler), o **lounge de descanso**, grande e espaçoso (TV com o jornal, sofás, poltronas, sinuca e um café com mesinhas), e a **Sala de Reunião**, com o painel da meta de 90% de acerto. No andar de cima fica a **sala do Dan**, o fundador, com o telão de todas as salas. As pessoas sobem e descem pela escada rolante.
 
 **Cargos** pelo desempenho: quem fechou menos de 5 operações é estagiário. Os outros são ordenados pelo patrimônio: diretor, gerentes, analistas sêniores e analistas. Na Redação, quem mais entregou notícias é o editor-chefe; no Centro de Pesquisa, quem mais teve ideias aprovadas é o pesquisador-chefe. Todos respondem ao Dan.
 
@@ -22,7 +22,7 @@ Nenhuma ordem vai para corretora. É treino e estudo.
 
 ## O site
 
-- **Escritório**: o andar inteiro em 3D isométrico (arraste para mover, Shift + arrastar para girar, roda ou pinça para zoom, toque numa sala para entrar nela). Cada sala tem o tapete com o símbolo da moeda e o painel na parede com o lucro e a perda do dia. Em cima de cada pessoa fica um balão pequeno com o nome, o cargo e o resultado da operação aberta.
+- **Escritório**: os 2 andares em 3D isométrico (arraste para mover, Shift + arrastar para girar, roda ou pinça para zoom, toque numa sala para entrar nela; os botões **2º** e **T** mostram só o andar de cima ou o térreo). Cada sala tem o tapete com o símbolo da moeda e o painel na parede com o lucro e a perda do dia. Em cima de cada pessoa fica um balão pequeno com o nome, o cargo e o resultado da operação aberta. Os balões somem quando você afasta o zoom. Toque numa pessoa para selecionar; toque fora (ou nela de novo, ou aperte Esc) para tirar a seleção.
 - Quando chega notícia, o repórter leva o jornal até a sala, e quem está sem operação aberta vai para o lounge ver a TV, jogar sinuca ou tomar café, e depois volta para a mesa.
 - Móveis do lounge e da sala do Dan: [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit) (CC0).
 - Resumo da sala, andares, placar, ficha de cada operador (regra atual, carteira, obras em que a regra se baseia), **cérebro** (o peso que ele dá a cada situação e o que aprendeu), últimas operações, lições, hall da fama, estratégias que vêm funcionando, calendário econômico, humor das notícias, **biblioteca** e diário.

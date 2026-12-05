@@ -251,9 +251,6 @@ tr.sel{background:rgba(245,197,66,.07)!important}
 
 /* de longe: só o essencial; muito de longe: pontinho colorido (quem tem operação aberta continua mostrando o valor) */
 .palco.longe .balao:not(:hover):not(.sel) .bp,.palco.longe .balao:not(:hover):not(.sel) .bn em{display:none}
-.palco.muitolonge .balao:not(.up):not(.dn):not(.flash):not(.dan):not(.sel):not(:hover){width:11px;height:11px;padding:0;border-radius:50%;background:var(--pt,#6b7280);border:2px solid rgba(0,0,0,.55);box-shadow:0 0 0 1px rgba(255,255,255,.25)}
-.palco.muitolonge .balao:not(.up):not(.dn):not(.flash):not(.dan):not(.sel):not(:hover)>*,.palco.muitolonge .balao:not(.up):not(.dn):not(.flash):not(.dan):not(.sel):not(:hover)::after{display:none}
-.palco.muitolonge .balao.up:not(:hover):not(.sel) .bn,.palco.muitolonge .balao.dn:not(:hover):not(.sel) .bn{display:none}
 .balao.ana{--pt:#60a5fa}.balao.tv{--pt:#f472b6}.balao.ent{--pt:#facc15}.balao.esp{--pt:#9aa0b4}
 @media(max-width:760px){
   .andarTag{top:auto;bottom:84px;left:12px;right:60px;text-align:left}.andarTag b,.andarTag span{display:none}
@@ -283,3 +280,7 @@ tr.sel{background:rgba(245,197,66,.07)!important}
 .dicaNet small{color:var(--fraco);font-size:11.5px}.dicaNet.aprovada{border-left-color:var(--up)}.dicaNet.reprovada{border-left-color:var(--dn)}.dicaNet.testando{border-left-color:#c084fc}
 @media(max-width:920px){.meta{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .palco.longe .balao.pq:not(:hover):not(.sel) .bv{display:none}
+
+/* de longe os balões somem (só fica o de quem está selecionado); chegue perto para ver */
+.palco.muitolonge .balao:not(.sel){opacity:0;pointer-events:none}
+.andarSel button[data-n="a1"],.andarSel button[data-n="a0"]{color:#e9d5ff;font-size:13px;background:rgba(88,28,135,.45)}
