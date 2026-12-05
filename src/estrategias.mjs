@@ -1,0 +1,156 @@
+// As 8 famílias de estratégia que os operadores podem usar, com parâmetros, sinal e descrição.
+// Sinal: 1 = entrar (comprar), -1 = sair, 0 = nada. Só compra (sem venda a descoberto), como no mercado à vista.
+import { clamp, gauss, sorteio, num } from './util.mjs';
+import { NOME_MOEDA } from './config.mjs';
+import { BASE_FAMILIA } from './biblioteca.mjs';
+
+const fin = Number.isFinite;
+const J = 'jan'; // parâmetro de janela (em minutos/velas): limitado pelo estilo do operador
+
+export const FAMILIAS = {
+  tendencia: {
+    nome: 'Tendência (preço acima da média)',
+    params: { janela: { t: J, f: [3, 1440], d: 30 }, gatilho: { f: [0.02, 5], d: 0.3 } },
+    sinal(I, i, p, d) { const m = I.get('sma', p.janela)[i], c = I.v[i].c; if (!fin(m)) return 0; const g = Math.max(0.01, p.gatilho * (1 - d)) / 100; return c > m * (1 + g) ? 1 : c < m ? -1 : 0; },
+    texto: p => `compra quando o preço passa ${num(p.gatilho, 2)}% acima da média de ${jan(p.janela)} e sai quando volta para baixo dela`,
+  },
+  reversao: {
+    nome: 'Reversão à média (compra na queda)',
+    params: { janela: { t: J, f: [3, 1440], d: 60 }, gatilho: { f: [0.05, 5], d: 0.5 } },
+    sinal(I, i, p, d) { const m = I.get('sma', p.janela)[i], c = I.v[i].c; if (!fin(m)) return 0; const g = Math.max(0.02, p.gatilho * (1 - d)) / 100; return c < m * (1 - g) ? 1 : c > m ? -1 : 0; },
+    texto: p => `compra quando o preço cai ${num(p.gatilho, 2)}% abaixo da média de ${jan(p.janela)} e sai quando volta para cima dela`,
+  },
+  cruzamento: {
+    nome: 'Cruzamento de médias (MACD)',
+    params: { rapida: { t: J, f: [3, 240], d: 12 }, lenta: { t: J, f: [10, 1440], d: 60 }, gatilho: { f: [0, 1], d: 0.05 } },
+    sinal(I, i, p, d) { const a = I.get('ema', p.rapida)[i], b = I.get('ema', p.lenta)[i]; if (i < p.lenta) return 0; const g = Math.max(0, p.gatilho * (1 - d)) / 100; return a > b * (1 + g) ? 1 : a < b ? -1 : 0; },
+    texto: p => `compra quando a média rápida de ${jan(p.rapida)} fica ${num(p.gatilho, 2)}% acima da lenta de ${jan(p.lenta)} e sai quando ela cruza para baixo`,
+  },
+  rsi: {
+    nome: 'RSI de Wilder (sobrevendido)',
+    params: { periodo: { t: J, f: [4, 120], d: 14 }, compra: { f: [10, 45], d: 30 }, venda: { f: [50, 90], d: 65 } },
+    sinal(I, i, p, d) { const r = I.get('rsi', p.periodo)[i]; if (!fin(r)) return 0; return r < p.compra + d * 8 ? 1 : r > p.venda ? -1 : 0; },
+    texto: p => `compra quando o RSI de ${jan(p.periodo)} cai abaixo de ${num(p.compra, 0)} e sai acima de ${num(p.venda, 0)}`,
+  },
+  bollinger: {
+    nome: 'Bandas de Bollinger',
+    params: { janela: { t: J, f: [10, 1440], d: 60 }, k: { f: [0.8, 3.5], d: 2 } },
+    sinal(I, i, p, d) { const m = I.get('sma', p.janela)[i], s = I.get('std', p.janela)[i], c = I.v[i].c; if (!fin(m) || !fin(s)) return 0; return c < m - s * p.k * (1 - d * 0.5) ? 1 : c > m ? -1 : 0; },
+    texto: p => `compra quando o preço fura a banda de ${num(p.k, 1)} desvios abaixo da média de ${jan(p.janela)} e sai na média`,
+  },
+  donchian: {
+    nome: 'Rompimento de Donchian (Tartarugas)',
+    params: { entrada: { t: J, f: [5, 1440], d: 60 }, saida: { t: J, f: [3, 720], d: 30 } },
+    sinal(I, i, p) { const hi = I.get('max', p.entrada)[i], lo = I.get('min', p.saida)[i], c = I.v[i].c; if (!fin(hi) || !fin(lo)) return 0; return c > hi ? 1 : c < lo ? -1 : 0; },
+    texto: p => `compra quando o preço rompe a máxima dos últimos ${jan(p.entrada)} e sai se perder a mínima dos últimos ${jan(p.saida)}`,
+  },
+  momentum: {
+    nome: 'Momentum de série temporal',
+    params: { janela: { t: J, f: [10, 1440], d: 60 }, limiar: { f: [0, 3], d: 0.3 } },
+    sinal(I, i, p, d) { const r = I.get('ret', p.janela)[i]; if (!fin(r)) return 0; return r > Math.max(0, p.limiar * (1 - d)) / 100 ? 1 : r < 0 ? -1 : 0; },
+    texto: p => `compra quando o preço subiu mais de ${num(p.limiar, 2)}% nos últimos ${jan(p.janela)} e sai quando o saldo do período fica negativo`,
+  },
+  keltner: {
+    nome: 'Canal de Keltner (rompimento de volatilidade)',
+    params: { janela: { t: J, f: [5, 720], d: 20 }, mult: { f: [0.3, 3], d: 1 } },
+    sinal(I, i, p, d) { const m = I.get('ema', p.janela)[i], a = I.get('atr', p.janela)[i], c = I.v[i].c; if (!fin(a) || i < p.janela) return 0; return c > m + a * p.mult * (1 - d * 0.5) ? 1 : c < m ? -1 : 0; },
+    texto: p => `compra quando o preço passa ${num(p.mult, 1)} ATR acima da média de ${jan(p.janela)} e sai quando volta para baixo da média`,
+  },
+};
+for (const [k, f] of Object.entries(FAMILIAS)) f.base = BASE_FAMILIA[k] || [];
+
+function jan(m) { m = Math.round(m); return m >= 120 ? num(m / 60) + ' h' : m + ' min'; }
+
+// Sinal completo: notícias, veto de notícia ruim e pausa no calendário em volta da regra da família.
+export function sinal(g, I, i) {
+  const x = I.v[i], h = x.hu || 0;
+  if (h < g.veto) return -1;                                   // notícia ruim demais: não compra e sai
+  const d = clamp(g.noticias * h * 0.25, [-0.5, 0.5]);         // notícia boa deixa o operador mais disposto
+  const s = FAMILIAS[g.estrategia].sinal(I, i, g.p, d);
+  if (g.pausa >= 0.5 && x.e) return s === 1 ? 0 : -1;          // evento forte no calendário: fica de fora
+  return s;
+}
+
+const RISCO = ['alvo', 'stop', 'trail', 'tamanho', 'noticias', 'veto', 'pausa', 'confianca'];
+const faixa = (fam, k, lim) => { const sp = FAMILIAS[fam].params[k]; return sp.t === J ? [Math.max(sp.f[0], lim.jan[0]), Math.min(sp.f[1], lim.jan[1])] : sp.f; };
+const arred = (k, v, fam) => FAMILIAS[fam].params[k]?.t === J ? Math.round(v) : Math.round(v * 100) / 100;
+
+// Garante que o genoma respeita a família e os limites do estilo do operador.
+export function normalizar(g, lim) {
+  const n = { ...g, p: { ...(g.p || {}) } };
+  if (!lim.familias.includes(n.estrategia)) n.estrategia = lim.familias[0];
+  if (!lim.moedas.includes(n.moeda)) n.moeda = lim.moedas[0];
+  const fam = FAMILIAS[n.estrategia];
+  for (const k of Object.keys(n.p)) if (!fam.params[k]) delete n.p[k];
+  for (const [k, sp] of Object.entries(fam.params)) {
+    const fx = faixa(n.estrategia, k, lim);
+    n.p[k] = arred(k, clamp(Number.isFinite(+n.p[k]) ? +n.p[k] : sp.d, fx), n.estrategia);
+  }
+  if (n.estrategia === 'cruzamento' && n.p.lenta < n.p.rapida * 1.5) n.p.lenta = Math.round(clamp(n.p.rapida * 2, faixa('cruzamento', 'lenta', lim)));
+  if (n.estrategia === 'cruzamento' && n.p.lenta <= n.p.rapida) n.p.rapida = Math.max(3, Math.round(n.p.lenta / 2));
+  if (n.estrategia === 'donchian' && n.p.saida > n.p.entrada) n.p.saida = Math.max(3, Math.round(n.p.entrada / 2));
+  if (n.estrategia === 'rsi' && n.p.venda <= n.p.compra + 5) n.p.venda = Math.min(90, n.p.compra + 20);
+  for (const k of RISCO) n[k] = Math.round(clamp(Number.isFinite(+n[k]) ? +n[k] : lim[k][0], lim[k]) * 100) / 100;
+  n.pausa = n.pausa >= 0.5 ? 1 : 0;
+  if (n.confianca < 0.3 && lim.confianca[0] < 0.3) n.confianca = 0; // filtro fraco demais não serve para nada
+  return n;
+}
+
+// Genoma aleatório de uma família (exploração).
+export function aleatorio(lim, moeda, familia, base) {
+  const fam = FAMILIAS[familia], p = {};
+  for (const k of Object.keys(fam.params)) { const [a, b] = faixa(familia, k, lim); p[k] = FAMILIAS[familia].params[k].t === J ? Math.exp(Math.log(a) + Math.random() * (Math.log(b) - Math.log(a))) : a + Math.random() * (b - a); }
+  return normalizar({ ...base, moeda, estrategia: familia, p }, lim);
+}
+
+export function mutar(g, lim, forca, escolherFamilia) {
+  let n = { ...g, p: { ...g.p } };
+  for (const k of Object.keys(n.p)) if (Math.random() < 0.5) n.p[k] = n.p[k] * (1 + gauss() * forca);
+  for (const k of RISCO) if (Math.random() < 0.35) {
+    if (k === 'pausa') { if (Math.random() < 0.25) n.pausa = 1 - n.pausa; }
+    else if (k === 'veto') n.veto += gauss() * 0.15;
+    else if (k === 'confianca' || k === 'trail') n[k] = n[k] ? n[k] * (1 + gauss() * forca) + gauss() * 0.03 : (Math.random() < 0.4 ? lim[k][0] + Math.random() * (lim[k][1] - lim[k][0]) * 0.6 : 0);
+    else n[k] = n[k] * (1 + gauss() * forca);
+  }
+  if (lim.moedas.length > 1 && Math.random() < 0.08) n.moeda = sorteio(lim.moedas);
+  if (Math.random() < 0.12) { const f = escolherFamilia ? escolherFamilia() : sorteio(lim.familias); if (f !== n.estrategia) n = aleatorio(lim, n.moeda, f, n); }
+  return normalizar(n, lim);
+}
+
+export function cruzar(a, b, lim) {
+  let n;
+  if (a.estrategia === b.estrategia) { n = { ...a, p: { ...a.p } }; for (const k of Object.keys(n.p)) if (Math.random() < 0.5) n.p[k] = b.p[k]; }
+  else if (lim.familias.includes(b.estrategia) && Math.random() < 0.5) n = { ...a, estrategia: b.estrategia, p: { ...b.p } };
+  else n = { ...a, p: { ...a.p } };
+  for (const k of RISCO) if (Math.random() < 0.3) n[k] = b[k];
+  if (Math.random() < 0.3 && lim.moedas.includes(b.moeda)) n.moeda = b.moeda;
+  return normalizar(n, lim);
+}
+
+const nomeMercado = m => m === 'XAU' ? 'ouro (XAUUSD)' : m;
+export function descreve(g) {
+  const f = FAMILIAS[g.estrategia];
+  return `${f.nome} em ${nomeMercado(g.moeda)}: ${f.texto(g.p)}. Usa ${num(g.tamanho)}% do caixa, alvo de ${num(g.alvo, 2)}% e stop de ${num(g.stop, 2)}%` +
+    `${g.trail > 0.01 ? `, com stop móvel de ${num(g.trail, 2)}% abaixo do topo` : ''}. Notícias pesam ${num(g.noticias)}x; com humor abaixo de ${num(g.veto, 2)} não compra.` +
+    `${g.confianca > 0.01 ? ` O cérebro só libera a entrada com chance de acerto acima de ${num(g.confianca * 100, 0)}%.` : ''}` +
+    `${g.pausa >= 0.5 ? ' Fica de fora em evento forte do calendário.' : ''}`;
+}
+
+const ROTULO = { janela: 'janela', gatilho: 'gatilho %', rapida: 'média rápida', lenta: 'média lenta', periodo: 'período do RSI', compra: 'RSI de compra', venda: 'RSI de venda', k: 'desvios da banda', entrada: 'canal de entrada', saida: 'canal de saída', limiar: 'limiar %', mult: 'múltiplo do ATR' };
+export function diferencas(a, b) {
+  const out = [];
+  if (a.estrategia !== b.estrategia) out.push(`estratégia ${FAMILIAS[a.estrategia].nome.split(' (')[0]} → ${FAMILIAS[b.estrategia].nome.split(' (')[0]}`);
+  else for (const k of Object.keys(b.p)) if (a.p[k] !== b.p[k]) out.push(`${ROTULO[k] || k} ${FAMILIAS[b.estrategia].params[k]?.t === J ? jan(a.p[k]) : num(a.p[k], 2)} → ${FAMILIAS[b.estrategia].params[k]?.t === J ? jan(b.p[k]) : num(b.p[k], 2)}`);
+  if (a.moeda !== b.moeda) out.push(`mercado ${NOME_MOEDA[a.moeda]} → ${NOME_MOEDA[b.moeda]}`);
+  const nome = { alvo: 'alvo', stop: 'stop', trail: 'stop móvel', tamanho: 'tamanho', noticias: 'peso das notícias', veto: 'limite de notícia ruim', pausa: 'pausa no calendário', confianca: 'confiança mínima' };
+  for (const k of Object.keys(nome)) if (a[k] !== b[k]) out.push(`${nome[k]} ${k === 'pausa' ? (a[k] ? 'sim' : 'não') : num(a[k], 2)} → ${k === 'pausa' ? (b[k] ? 'sim' : 'não') : num(b[k], 2)}`);
+  return out.join(', ');
+}
+
+// Converte o genoma da versão antiga ({tipo, janela, gatilho...}) sem perder o que foi aprendido.
+export function migrarGenoma(g) {
+  if (g.estrategia) return g;
+  return { moeda: g.moeda, estrategia: g.tipo === 'reversao' ? 'reversao' : 'tendencia', p: { janela: g.janela, gatilho: g.gatilho },
+    alvo: g.alvo, stop: g.stop, trail: 0, tamanho: g.tamanho, noticias: g.noticias, veto: g.veto, pausa: g.pausa || 0, confianca: 0 };
+}
+export const chaveGenoma = g => g.moeda + g.estrategia + Object.values(g.p).map(v => Math.round(v * 10)).join('.') + Math.round(g.alvo * 20) + Math.round(g.stop * 20);

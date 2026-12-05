@@ -1,0 +1,157 @@
+// Pessoas de terno e móveis do escritório, feitos com formas simples (estilo low-poly).
+// Cada operador ganha aparência própria (pele, cabelo, terno) a partir do nome, e a gravata na cor dele.
+import * as THREE from 'three';
+
+const mats = new Map();
+export function M(cor, o = {}) {
+  const k = cor + JSON.stringify(o);
+  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: cor, roughness: 0.7, metalness: 0.05, ...o }));
+  return mats.get(k);
+}
+const geos = new Map();
+const G = (k, f) => geos.get(k) || geos.set(k, f()).get(k);
+export const caixa = (w, h, d) => G(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
+const capsula = (r, l) => G(`c${r},${l}`, () => new THREE.CapsuleGeometry(r, l, 4, 10));
+const esfera = (r, ...a) => G(`s${r},${a}`, () => new THREE.SphereGeometry(r, 18, 14, ...a));
+const cilindro = (a, b, h, s = 14) => G(`y${a},${b},${h},${s}`, () => new THREE.CylinderGeometry(a, b, h, s));
+
+export function malha(pai, geo, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; pai.add(m); return m;
+}
+
+/* ---------- aparência ---------- */
+const PELES = [0xf1c7a5, 0xe0ac86, 0xc68a5f, 0x9c6644, 0x6f4a32, 0xf6d5bd];
+const CABELOS = [0x1d1612, 0x3b2a20, 0x6b4a2f, 0xa77b48, 0xd8b97a, 0x8a8a8a, 0x2a1d17];
+const TERNOS = [0x1f2a44, 0x2b2f38, 0x1b1d22, 0x3a3f4b, 0x24364f, 0x403a33, 0x2d2a3e];
+const CAMISAS = [0xf4f6fb, 0xdfe9f7, 0xf7efe6, 0xe8f2ec];
+const ESTILOS_CABELO = ['curto', 'lateral', 'coque', 'longo', 'curto', 'careca', 'lateral', 'longo'];
+function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+export function aparencia(id) {
+  const h = hash(id), p = (a, k) => a[(h >>> k) % a.length];
+  return { pele: p(PELES, 1), cabelo: p(CABELOS, 5), terno: p(TERNOS, 9), camisa: p(CAMISAS, 13), estilo: p(ESTILOS_CABELO, 17), oculos: (h >>> 21) % 4 === 0, barba: (h >>> 23) % 5 === 0 };
+}
+
+/* ---------- pessoa sentada ---------- */
+// Origem: chão, no centro da cadeira. A pessoa olha para +z (para a mesa).
+export function pessoa(id, corGravata) {
+  const ap = aparencia(id), g = new THREE.Group();
+  const terno = M(ap.terno, { roughness: 0.85 }), pele = M(ap.pele, { roughness: 0.6 }), calca = M(ap.terno, { roughness: 0.9 });
+  // pernas (coxas na horizontal, canelas na vertical) e sapatos
+  for (const s of [-1, 1]) {
+    const coxa = malha(g, capsula(0.075, 0.3), calca, s * 0.1, 0.55, 0.17); coxa.rotation.x = Math.PI / 2;
+    malha(g, capsula(0.065, 0.36), calca, s * 0.1, 0.3, 0.36);
+    malha(g, caixa(0.11, 0.07, 0.24), M(0x15120f, { roughness: 0.4 }), s * 0.1, 0.04, 0.42);
+  }
+  // tronco: paletó, camisa e gravata
+  const tronco = new THREE.Group(); tronco.position.set(0, 0.6, 0); g.add(tronco);
+  const pal = malha(tronco, capsula(0.17, 0.3), terno, 0, 0.3, 0); pal.scale.set(1.25, 1, 0.78);
+  malha(tronco, caixa(0.13, 0.2, 0.02), M(ap.camisa), 0, 0.44, 0.128).rotation.x = -0.12;
+  malha(tronco, caixa(0.045, 0.2, 0.025), M(corGravata, { roughness: 0.5 }), 0, 0.4, 0.138).rotation.x = -0.12;
+  malha(tronco, caixa(0.06, 0.04, 0.03), M(corGravata, { roughness: 0.5 }), 0, 0.515, 0.13);
+  for (const s of [-1, 1]) { const l = malha(tronco, caixa(0.06, 0.22, 0.02), terno, s * 0.075, 0.43, 0.125); l.rotation.set(-0.12, 0, s * 0.35); } // lapelas
+  tronco.rotation.x = 0.1;
+  // cabeça
+  malha(tronco, cilindro(0.05, 0.055, 0.08), pele, 0, 0.58, 0);
+  const cabeca = new THREE.Group(); cabeca.position.set(0, 0.7, 0.01); tronco.add(cabeca);
+  const rosto = malha(cabeca, esfera(0.12), pele); rosto.scale.set(0.95, 1.1, 1);
+  for (const s of [-1, 1]) {
+    malha(cabeca, esfera(0.016), M(0x14100e), s * 0.042, 0.02, 0.108);
+    malha(cabeca, esfera(0.025), pele, s * 0.118, 0, 0); // orelhas
+  }
+  malha(cabeca, caixa(0.05, 0.012, 0.01), M(0x8c4a3c), 0, -0.05, 0.112); // boca
+  const cab = M(ap.cabelo, { roughness: 0.9 });
+  if (ap.estilo !== 'careca') { const c = malha(cabeca, esfera(0.128, 0, Math.PI * 2, 0, Math.PI * 0.5), cab, 0, 0.012, -0.008); c.rotation.x = -0.25; c.scale.set(1, 1.15, 1.05); }
+  if (ap.estilo === 'lateral') malha(cabeca, caixa(0.2, 0.04, 0.06), cab, 0.02, 0.1, 0.07).rotation.z = -0.2;
+  if (ap.estilo === 'coque') malha(cabeca, esfera(0.055), cab, 0, 0.12, -0.1);
+  if (ap.estilo === 'longo') malha(cabeca, caixa(0.24, 0.24, 0.08), cab, 0, -0.06, -0.08);
+  if (ap.barba) { const b = malha(cabeca, esfera(0.105, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), cab, 0, -0.01, 0.01); b.scale.set(1, 1.1, 1.05); }
+  if (ap.oculos) { const o = M(0x0d0d10, { metalness: 0.6, roughness: 0.3 }); for (const s of [-1, 1]) malha(cabeca, caixa(0.06, 0.035, 0.006), o, s * 0.045, 0.022, 0.12); malha(cabeca, caixa(0.03, 0.008, 0.006), o, 0, 0.03, 0.12); }
+  // braços: ombro → cotovelo → mão (articulados para digitar e comemorar)
+  const bracos = [-1, 1].map(s => {
+    const ombro = new THREE.Group(); ombro.position.set(s * 0.215, 0.5, 0); tronco.add(ombro);
+    malha(ombro, esfera(0.07), terno);
+    malha(ombro, capsula(0.058, 0.2), terno, 0, -0.14, 0);
+    const cot = new THREE.Group(); cot.position.set(0, -0.28, 0); ombro.add(cot);
+    malha(cot, capsula(0.05, 0.18), terno, 0, -0.12, 0);
+    malha(cot, cilindro(0.052, 0.052, 0.03), M(ap.camisa), 0, -0.235, 0);
+    const mao = malha(cot, esfera(0.045), pele, 0, -0.27, 0); mao.scale.set(1, 1.1, 0.8);
+    return { ombro, cot, s };
+  });
+  return { g, tronco, cabeca, bracos, ap };
+}
+
+// Poses: cada número é o ângulo alvo das articulações; a cena interpola suavemente.
+export const POSES = {
+  digitar: { ombro: -0.55, cot: -1.05, abre: 0.12, cabeca: 0.12, tronco: 0.1 },
+  pensar: { ombro: -0.3, cot: -1.9, abre: 0.05, cabeca: 0.05, tronco: 0.02, mao: 1 },
+  comemorar: { ombro: -2.9, cot: -0.2, abre: 0.35, cabeca: -0.25, tronco: -0.12 },
+  lamentar: { ombro: -2.5, cot: -2.3, abre: 0.25, cabeca: 0.35, tronco: 0.3 },
+};
+
+/* ---------- móveis ---------- */
+export function cadeira(pai) {
+  const g = new THREE.Group(); pai.add(g); const preto = M(0x17181d, { roughness: 0.5 }), tec = M(0x2a2d36, { roughness: 0.95 });
+  for (let i = 0; i < 5; i++) { const p = malha(g, caixa(0.04, 0.03, 0.3), preto, 0, 0.05, 0); p.rotation.y = i * Math.PI * 0.4; p.position.set(Math.sin(i * Math.PI * 0.4) * 0.13, 0.05, Math.cos(i * Math.PI * 0.4) * 0.13); }
+  malha(g, cilindro(0.025, 0.03, 0.4), M(0x888c96, { metalness: 0.8, roughness: 0.3 }), 0, 0.25, 0);
+  malha(g, caixa(0.52, 0.08, 0.5), tec, 0, 0.46, 0.04);
+  const enc = malha(g, caixa(0.5, 0.62, 0.07), tec, 0, 0.86, -0.24); enc.rotation.x = -0.12;
+  for (const s of [-1, 1]) malha(g, caixa(0.05, 0.04, 0.32), preto, s * 0.28, 0.68, 0.02);
+  return g;
+}
+
+export function textura(w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return { c, g: c.getContext('2d'), t };
+}
+
+// Mesa com notebook, monitor lateral (tela visível para a câmera), caneca e luminária.
+export function mesa(pai, cor) {
+  const g = new THREE.Group(); pai.add(g);
+  const tampo = M(0x3a2c22, { roughness: 0.55 }), metal = M(0x1c1d22, { roughness: 0.4, metalness: 0.5 });
+  malha(g, caixa(1.6, 0.05, 0.78), tampo, 0, 0.73, 0.62);
+  for (const s of [-1, 1]) malha(g, caixa(0.05, 0.72, 0.66), metal, s * 0.74, 0.36, 0.62);
+  malha(g, caixa(1.44, 0.3, 0.03), metal, 0, 0.5, 0.98);
+  // notebook virado para a pessoa (a tampa mostra o logotipo na cor do operador)
+  malha(g, caixa(0.36, 0.018, 0.25), M(0xb9bec8, { metalness: 0.7, roughness: 0.3 }), 0.05, 0.765, 0.47);
+  const tampa = new THREE.Group(); tampa.position.set(0.05, 0.775, 0.595); tampa.rotation.x = -0.25; g.add(tampa);
+  malha(tampa, caixa(0.36, 0.24, 0.012), M(0xb9bec8, { metalness: 0.7, roughness: 0.3 }), 0, 0.12, 0);
+  malha(tampa, esfera(0.025), M(cor, { emissive: cor, emissiveIntensity: 1.2 }), 0, 0.13, 0.008).scale.z = 0.2;
+  const telaNb = textura(256, 160); const tn = new THREE.Mesh(new THREE.PlaneGeometry(0.33, 0.21), new THREE.MeshBasicMaterial({ map: telaNb.t })); tn.position.set(0, 0.12, -0.0065); tn.rotation.y = Math.PI; tampa.add(tn);
+  // monitor no braço articulado, à direita da pessoa, virado para fora
+  const mon = new THREE.Group(); mon.position.set(-0.55, 0.755, 0.62); g.add(mon);
+  malha(mon, caixa(0.2, 0.015, 0.16), metal, 0, 0, 0);
+  malha(mon, cilindro(0.015, 0.015, 0.32), metal, 0, 0.16, 0);
+  const tela = textura(512, 320);
+  const quadro = new THREE.Group(); quadro.position.set(0, 0.42, 0); quadro.rotation.y = Math.PI / 2 - 0.35; mon.add(quadro);
+  malha(quadro, caixa(0.68, 0.42, 0.03), M(0x0b0c10, { roughness: 0.3 }), 0, 0, -0.016);
+  const tl = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.4), new THREE.MeshBasicMaterial({ map: tela.t })); tl.position.z = 0.001; quadro.add(tl);
+  // caneca e luminária
+  malha(g, cilindro(0.035, 0.03, 0.09), M(0xf3f1ea), 0.48, 0.8, 0.5);
+  malha(g, cilindro(0.06, 0.07, 0.02), metal, 0.62, 0.765, 0.85);
+  const haste = malha(g, cilindro(0.01, 0.01, 0.4), metal, 0.62, 0.95, 0.85); haste.rotation.x = -0.3;
+  malha(g, cilindro(0.03, 0.07, 0.08, 12), M(cor, { emissive: cor, emissiveIntensity: 0.5 }), 0.62, 1.12, 0.8);
+  return { g, tela, telaNb };
+}
+
+export function planta(pai, x, z, s = 1) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); pai.add(g);
+  malha(g, cilindro(0.24, 0.18, 0.5), M(0xe9e4d8, { roughness: 0.6 }), 0, 0.25, 0);
+  malha(g, cilindro(0.22, 0.22, 0.03), M(0x3b2a1e), 0, 0.5, 0);
+  const folha = [M(0x2f7d4a), M(0x3c9a5c), M(0x276b3f)];
+  for (let i = 0; i < 7; i++) { const f = malha(g, G('ico' + i % 3, () => new THREE.IcosahedronGeometry(0.22 + (i % 3) * 0.05, 0)), folha[i % 3], Math.sin(i * 2.4) * 0.16, 0.8 + i * 0.1, Math.cos(i * 2.4) * 0.16); f.rotation.set(i, i * 0.7, 0); }
+  return g;
+}
+
+export function estante(pai, x, z, rot = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; pai.add(g);
+  const mad = M(0x2b211b, { roughness: 0.7 });
+  malha(g, caixa(1.8, 2.2, 0.36), mad, 0, 1.1, 0);
+  const CORES = [0xb23a48, 0x2f5d8a, 0xd9a441, 0x3e7c59, 0x7a4b8f, 0xe6e1d3, 0x1f2a44, 0xc8553d, 0x5b8e7d];
+  for (let p = 0; p < 4; p++) {
+    malha(g, caixa(1.7, 0.03, 0.32), M(0x3a2c22), 0, 0.3 + p * 0.5, 0.03);
+    let x0 = -0.8;
+    while (x0 < 0.75) { const w = 0.04 + Math.random() * 0.05, h = 0.28 + Math.random() * 0.12; malha(g, caixa(w, h, 0.24), M(CORES[Math.floor(Math.random() * CORES.length)], { roughness: 0.8 }), x0 + w / 2, 0.32 + p * 0.5 + h / 2, 0.06); x0 += w + 0.006; if (Math.random() < 0.06) x0 += 0.12; }
+  }
+  return g;
+}

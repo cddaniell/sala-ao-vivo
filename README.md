@@ -1,90 +1,111 @@
-# Escritório dos Robôs — ao vivo
+# Sala de Operações — ao vivo
 
-15 robôs operam **Bitcoin, Ethereum e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada), divididos em 4 andares de um prédio:
+15 operadores virtuais (pessoas de terno num escritório 3D) negociam **Bitcoin, Ethereum e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada). Eles ficam em 4 andares de um prédio:
 
-| Andar | Mesa | Robôs |
+| Andar | Mesa | Operadores |
 |---|---|---|
 | 01 | Bitcoin | Turbo (tendência), Zen (paciente), Escudo (defesa), Pulso (scalper) |
 | 02 | Ethereum | Faísca (caça quedas), Rocha (lento), Vela (scalper), Âncora (defesa) |
 | 03 | Ouro (XAUUSD) | Midas (tendência), Garimpo (caça quedas), Cofre (defesa), Lingote (scalper) |
-| 04 | Laboratório | Nova, Atlas e Eco: podem trocar de mercado conforme o que funcionar |
-
-O que eles fazem:
-
-- **Preço em tempo real** da Coinbase, decisão a cada 2 segundos. O ouro vem do PAXG, moeda lastreada em ouro físico que acompanha o XAUUSD.
-- **Notícias** a cada 3 minutos (cripto, ouro, Fed, juros, inflação, regulação). Cada notícia ganha nota de −1 a +1 e forma o "humor" de cada mercado.
-- **Calendário econômico** (Forex Factory): robôs com "pausa no calendário" saem e ficam de fora de 10 min antes até 20 min depois de eventos fortes dos EUA (Fed, inflação, payroll). O Cofre, o Escudo e o Âncora sempre respeitam.
-- **Estudo a cada hora**: cada robô testa 40 variações da própria regra no histórico de preço, notícias e eventos que foi juntando, e pega ideias do melhor do próprio andar. O Laboratório aprende com o melhor do prédio.
-
-O site tem duas visões, como uma sala de operações:
-
-- **Escritório**: um andar em 3D isométrico com neon, os robôs digitando nas mesas, telões com o resultado do andar, placar flutuando sobre cada robô e balões quando compram ou vendem.
-- **Prédio**: os 4 andares com a cobertura, cidade ao fundo e a lista de andares com quantos robôs estão operando ou aguardando. Toque num andar para entrar.
-
-E mais: resultado do dia (fechado, aberto ou ambos), mensagem do tipo "Ontem fechou em…", gráfico de resultado por dia, placar completo, ficha e lições de cada robô, calendário, humor das notícias e diário.
+| 04 | Laboratório | Nova, Atlas e Eco: podem trocar de mercado e de estratégia |
 
 Nenhuma ordem vai para corretora. É treino e estudo.
 
+## O site
+
+- **Escritório**: o andar em 3D isométrico, com cada operador sentado à mesa (notebook e monitor com o gráfico do mercado dele). Em cima da cabeça de cada um fica um **balão com o lucro ou a perda da operação em aberto** (em US$ e %). Quando ele compra, o balão pisca em dourado. Quando fecha, mostra o resultado e a pessoa comemora ou lamenta. Também tem o telão do andar, o painel de mercado, a estante e a cidade pela janela.
+- **Prédio**: os 4 andares de vidro com a cobertura e a cidade em volta. Toque num andar para entrar.
+- Resumo da sala, andares, placar, ficha de cada operador (regra atual, carteira, obras em que a regra se baseia), **cérebro** (o peso que ele dá a cada situação e o que aprendeu), últimas operações, lições, hall da fama, estratégias que vêm funcionando, calendário econômico, humor das notícias, **biblioteca** e diário.
+
+## Como os operadores aprendem
+
+1. **8 famílias de estratégia**, cada uma tirada da literatura: tendência (média móvel), reversão à média, cruzamento de médias (MACD), RSI de Wilder, Bandas de Bollinger, rompimento de Donchian (Tartarugas), momentum de série temporal e canal de Keltner. Cada operador tem um estilo que limita quais famílias e quanto risco ele pode usar.
+2. **Estudo de hora em hora** (algoritmo genético, Holland 1975): cada operador testa 48 variações da própria regra em até ~3 dias de velas de 1 minuto. Mistura ideias do líder do andar e do **hall da fama**, que guarda as melhores regras já encontradas em cada mercado e é reavaliado a cada estudo.
+3. **Validação fora da amostra** (walk-forward, Pardo 2008): o histórico é dividido em 3 trechos, e uma regra nova só é aceita se melhorar nos trechos que ela não viu. Taxa de 0,1% em todos os testes, e penalidade para queda do patrimônio e para regras com poucas operações.
+4. **Cérebro** (meta-labeling, López de Prado 2018): uma regressão logística por operador estima a chance de cada sinal dar lucro, olhando RSI, distância da média, tendência, volatilidade, humor das notícias, horário, alta recente e calendário. Ele é treinado com as operações simuladas, com as reais do próprio operador (pesam 3x) e com as dos colegas do mesmo mercado. Abaixo da confiança mínima, ele **veta a entrada**.
+5. **Aprende na hora com cada operação real**: ao fechar uma operação, o cérebro corrige os pesos com o resultado. A operação vai para a memória (até 600 por operador e 3.000 por mercado) e vira lição.
+6. **Sorteio de Thompson** (1933): as famílias que vêm acertando mais são testadas com mais frequência. O placar antigo vai sendo esquecido aos poucos, porque o mercado muda (Lo 2017).
+7. **Biblioteca**: 64 obras clássicas e modernas (de Dow e Livermore a López de Prado), cada uma ligada a uma regra ou a um cuidado concreto no código. A cada 12 horas os operadores leem os artigos mais novos de finanças quantitativas do **arXiv** (acesso aberto). As estratégias com mais estudos recentes ganham mais chances de serem testadas.
+
+Notícias (a cada 3 min) e calendário econômico (Forex Factory) continuam como antes: humor de −1 a +1 por mercado, veto com notícia ruim e pausa em evento forte dos EUA.
+
+## Estrutura
+
+```
+servidor.mjs          liga tudo (é o arquivo que a VPS executa)
+src/config.mjs        dinheiro inicial, taxa, tempos, andares, operadores e estilos
+src/mercado.mjs       preços da Coinbase (WebSocket + reserva) e velas de 1 min
+src/noticias.mjs      RSS, nota das manchetes (palavras-chave ou Gemini) e humor
+src/calendario.mjs    calendário econômico e eventos fortes
+src/indicadores.mjs   médias, RSI, ATR, Donchian e as características do cérebro
+src/estrategias.mjs   as 8 famílias, mutação, cruzamento e descrição das regras
+src/cerebro.mjs       regressão logística, treino e aprendizado online
+src/estudo.mjs        backtest, walk-forward, evolução e hall da fama
+src/operar.mjs        decisões ao vivo, compra, venda, memória e lições
+src/biblioteca.mjs    obras de referência e leitura do arXiv
+src/web.mjs           site, estado em JSON e eventos ao vivo
+site/                 página (index.html, css/, js/ com a cena 3D) e three.js local
+```
+
+Sem dependências para instalar: só Node.js 22 ou mais novo. O three.js (licença MIT) fica em `site/vendor/`, e as pessoas e os móveis são modelados no próprio código.
+
 ## Onde deixar rodando
 
-O programa precisa ficar ligado 24 horas. Hospedagem comum de site não serve: precisa de uma **VPS** (servidor virtual).
+O programa precisa ficar ligado 24 horas, então precisa de uma **VPS** (servidor virtual). Hospedagem comum de site não serve.
 
-| Opção | Custo | Observação |
-|---|---|---|
-| Hostinger VPS KVM 1 | cerca de R$ 30/mês no plano de 24 meses | Mais fácil. Tem servidor em São Paulo e terminal no próprio navegador. Sobra muita capacidade. |
-| Oracle Cloud "Always Free" | grátis | Pede cartão no cadastro e a configuração é mais chata (liberar a porta 80 na "Security List" e no firewall do Ubuntu). Às vezes falta vaga para criar a máquina. |
-| Seu computador | grátis | Só funciona enquanto ele estiver ligado e sem hibernar. |
+Qualquer VPS com Ubuntu, **1 núcleo e 1 GB de RAM** dá conta. O processo usa uns 100–150 MB de memória, e o estudo de hora em hora ocupa a CPU por poucos segundos. Prefira um servidor em São Paulo. O instalador cria 1 GB de swap como reserva.
 
-Qualquer VPS com Ubuntu e 1 GB de memória ou mais dá conta.
+| Opção | Observação |
+|---|---|
+| ServerSpace, Hostinger ou outra VPS com Ubuntu 24.04 (1 núcleo, 1 GB, 25 GB) | Mais fácil, com terminal no navegador. |
+| Oracle Cloud "Always Free" | Grátis, mas a configuração é mais chata (liberar a porta 80 na "Security List" e no firewall). |
+| Seu computador | Só funciona enquanto ele estiver ligado. |
 
-## Instalar numa VPS (Hostinger ou outra)
+## Instalar numa VPS
 
 1. Contrate a VPS com **Ubuntu 24.04**.
-2. Este projeto fica num repositório do GitHub. É de lá que a VPS baixa as atualizações.
-3. Abra o terminal da VPS (na Hostinger: painel da VPS → **Terminal do navegador**) e cole:
+2. Abra o terminal da VPS e cole:
    ```
    git clone https://github.com/SEU-USUARIO/sala-ao-vivo.git
    cd sala-ao-vivo
    sudo bash instalar.sh
    ```
-4. No fim aparece o endereço, algo como `http://123.45.67.89`. Abra no celular. Pronto.
+3. No fim aparece o endereço, algo como `http://123.45.67.89`. Abra no celular.
 
 O serviço volta sozinho se a VPS reiniciar ou se o programa travar.
 
 ## Atualização automática
 
-A VPS confere o GitHub **a cada 2 minutos**. Quando aparece uma versão nova, ela baixa, testa se o código não tem erro e reinicia os robôs. O histórico, as carteiras e as lições ficam na pasta `dados/` e nunca são apagados por uma atualização, assim como o `config.env` (onde fica a chave do Gemini).
+A VPS confere o GitHub **a cada 2 minutos**. Quando aparece uma versão nova, ela baixa, confere se nenhum arquivo do servidor tem erro de sintaxe e reinicia. O histórico, as carteiras, a memória e os cérebros ficam em `dados/` e nunca são apagados por uma atualização, assim como o `config.env`. Estados da versão anterior são convertidos automaticamente, sem perder o que já foi aprendido.
 
 Comandos úteis no terminal da VPS:
 
-- Ver os robôs trabalhando: `journalctl -u sala-dos-robos -f`
+- Ver os operadores trabalhando: `journalctl -u sala-dos-robos -f`
 - Ver as últimas atualizações: `journalctl -u sala-dos-robos-atualizar -n 20`
 - Reiniciar na mão: `sudo systemctl restart sala-dos-robos`
-- Recomeçar os robôs do zero: `sudo rm ~/sala-ao-vivo/dados/estado.json && sudo systemctl restart sala-dos-robos`
+- Recomeçar do zero: `sudo rm ~/sala-ao-vivo/dados/estado.json && sudo systemctl restart sala-dos-robos`
 
-## Ligar a IA para ler as notícias (opcional, grátis)
+## IA para ler as notícias (opcional, grátis)
 
-Sem IA, as notícias são avaliadas por palavras-chave (ex.: "plunge", "hack" e "queda" pesam para baixo; "rally", "approval" e "alta" pesam para cima). Funciona, mas erra ironia e contexto.
+Sem IA, as manchetes são avaliadas por palavras-chave. Com uma chave do Google Gemini, a IA lê cada manchete, dá a nota e escreve um resumo em português:
 
-Com uma chave do Google Gemini, a IA lê cada manchete, dá a nota e escreve um resumo em português:
-
-1. Crie a chave em https://aistudio.google.com/apikey **sem ativar faturamento**. Assim o Google nunca cobra: se passar do limite grátis, ele só recusa e o sistema usa palavras-chave até o limite voltar. A IA lê as notícias em lote a cada 30 minutos (umas 48 leituras por dia), o que cabe no plano grátis. Entre uma leitura e outra, as notícias novas são avaliadas por palavras-chave.
-2. Na VPS: `nano ~/sala-ao-vivo/config.env`, cole a chave em `GEMINI_API_KEY=`, salve (Ctrl+O, Enter, Ctrl+X).
+1. Crie a chave em https://aistudio.google.com/apikey **sem ativar faturamento**. Assim o Google nunca cobra: se passar do limite grátis, ele só recusa, e o sistema volta para as palavras-chave.
+2. Na VPS: `nano ~/sala-ao-vivo/config.env`, cole a chave em `GEMINI_API_KEY=` e salve.
 3. `sudo systemctl restart sala-dos-robos`
-
-Se a chave falhar, o sistema volta sozinho para as palavras-chave.
 
 ## Rodar no seu computador
 
 1. Instale o Node.js 22 ou mais novo: https://nodejs.org
-2. Windows: dê dois cliques em `iniciar-windows.bat`. Mac: dê dois cliques em `iniciar-mac.command`.
-3. Abre em http://localhost:3000. Para ver no celular na mesma rede Wi-Fi, use `http://IP-DO-COMPUTADOR:3000`.
+2. Windows: dois cliques em `iniciar-windows.bat`. Mac: dois cliques em `iniciar-mac.command`.
+3. Abre em http://localhost:3000.
+
+Para testar sem internet, use preços simulados: `SIMULAR=1 node servidor.mjs`.
 
 ## Ajustes
 
-No início de `servidor.mjs`, no bloco `CFG`, dá para mudar o dinheiro inicial, a taxa, o tempo entre decisões, a frequência das notícias e do estudo. Os robôs e os limites de cada um ficam logo abaixo, em `ROBOS`.
+Em `src/config.mjs` ficam o dinheiro inicial, a taxa, os tempos de decisão, notícias e estudo, o tamanho da memória, os operadores e os limites de cada estilo.
 
 ## Avisos
 
-- O site fica aberto para quem tiver o endereço. Ele só mostra informações, ninguém consegue mexer nos robôs por ele.
+- O site fica aberto para quem tiver o endereço. Ele só mostra informações: ninguém consegue mexer nos operadores por ele.
 - Resultado em simulação não garante resultado real, e regras que funcionaram no passado podem parar de funcionar. Não ligue isso a dinheiro de verdade sem entender os riscos.

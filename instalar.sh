@@ -10,20 +10,25 @@ if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split("."
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
   apt-get install -y nodejs >/dev/null
 fi
+# VPS pequena (1 GB): cria 1 GB de swap como reserva contra picos de memória
+if [ ! -f /swapfile ] && [ "$(free -m | awk '/Swap/{print $2}')" -lt 512 ]; then
+  echo ">> Criando 1 GB de swap..."
+  (fallocate -l 1G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=1024) 2>/dev/null && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab || true
+fi
 [ -f "$DIR/config.env" ] || cp "$DIR/config.exemplo.env" "$DIR/config.env"
 git config --global --add safe.directory "$DIR"
 
 echo ">> Criando o serviço dos robôs..."
 cat > /etc/systemd/system/sala-dos-robos.service <<SVC
 [Unit]
-Description=Sala dos Robos Traders
+Description=Sala de Operacoes (operadores virtuais)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 WorkingDirectory=$DIR
 EnvironmentFile=$DIR/config.env
-ExecStart=$(command -v node) $DIR/servidor.mjs
+ExecStart=$(command -v node) --max-old-space-size=512 $DIR/servidor.mjs
 Restart=always
 RestartSec=5
 
