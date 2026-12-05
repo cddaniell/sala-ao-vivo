@@ -16,7 +16,7 @@ if (existsSync(arqEnv)) {
 
 export const CFG = {
   porta: +process.env.PORTA || 3000,
-  arquivo: path.join(DIR, 'dados', 'estado.json'),
+  arquivo: path.join(process.env.DADOS_DIR || path.join(DIR, 'dados'), 'estado.json'), // no Docker: DADOS_DIR=/app/dados (volume)
   inicial: 1000,            // US$ fictícios por robô
   taxa: 0.001,              // 0,1% por operação
   decisaoSeg: 2,            // robôs avaliam o mercado a cada 2 s

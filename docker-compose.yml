@@ -1,0 +1,40 @@
+# Sala de Operações no Docker (Hostinger, ou qualquer VPS com Docker).
+# Usa só a imagem pública node:22-alpine: ao ligar, baixa o código do GitHub e
+# confere a cada 2 minutos se há versão nova (atualiza sozinho, sem rebuild).
+# Os dados (carteiras, memória, cérebros) ficam no volume "dados" e sobrevivem às atualizações.
+services:
+  sala:
+    image: node:22-alpine
+    container_name: sala-de-operacoes
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      REPO: cddaniell/sala-ao-vivo
+      RAMO: main
+      PORTA: "80"
+      TZ: America/Sao_Paulo
+      # Opcional: chave grátis do Google Gemini para a IA ler as notícias
+      GEMINI_API_KEY: ""
+      GEMINI_MODELO: gemini-2.5-flash-lite
+    volumes:
+      - dados:/app/dados
+    working_dir: /app
+    command:
+      - node
+      - -e
+      - >-
+        fetch('https://raw.githubusercontent.com/cddaniell/sala-ao-vivo/main/docker/supervisor.mjs?t=' + Date.now())
+        .then(r => { if (!r.ok) throw new Error('supervisor ' + r.status); return r.text(); })
+        .then(t => require('fs').writeFileSync('/app/supervisor.mjs', t))
+        .catch(e => console.error('Sem internet para baixar o supervisor, usando a cópia salva:', e.message))
+        .then(() => import('/app/supervisor.mjs'))
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/api/saude"]
+      interval: 60s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+
+volumes:
+  dados:

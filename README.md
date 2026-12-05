@@ -61,7 +61,19 @@ Qualquer VPS com Ubuntu, **1 núcleo e 1 GB de RAM** dá conta. O processo usa u
 | Oracle Cloud "Always Free" | Grátis, mas a configuração é mais chata (liberar a porta 80 na "Security List" e no firewall). |
 | Seu computador | Só funciona enquanto ele estiver ligado. |
 
-## Instalar numa VPS
+## Instalar na Hostinger (Docker, com o Agente ou o Gerenciador Docker)
+
+A ferramenta de implantação da Hostinger só aceita projetos **Docker Compose com imagens públicas**. O `docker-compose.yml` deste repositório usa só a imagem pública `node:22-alpine`, sem build:
+
+1. Ao ligar, o contêiner baixa o código deste repositório do GitHub (ramo `main`), confere se não há erro e liga a sala na porta 80.
+2. A cada 2 minutos ele confere o GitHub. Se houver versão nova, baixa, testa e reinicia sozinho.
+3. Carteiras, memória e cérebros ficam no volume `dados` e sobrevivem às atualizações.
+
+No painel da Hostinger: **VPS → Gerenciador Docker → Compose → Implantar a partir de URL** com `https://github.com/cddaniell/sala-ao-vivo` (ou peça ao Agente para implantar o `docker-compose.yml` deste repositório). Depois abra `http://IP-DA-VPS`. Para ligar a IA das notícias, preencha `GEMINI_API_KEY` no `docker-compose.yml` (ou nas variáveis do projeto no painel).
+
+Ver os logs: `docker logs -f sala-de-operacoes`.
+
+## Instalar numa VPS sem Docker
 
 1. Contrate a VPS com **Ubuntu 24.04**.
 2. Abra o terminal da VPS e cole:
