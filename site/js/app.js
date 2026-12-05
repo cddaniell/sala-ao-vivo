@@ -4,6 +4,7 @@ import { $, el, T, usd, sgn, pct, cls, num, ago, hora, NM, NOME_LONGO, precoFmt,
 let S = null, modo = 'ambas', foco = 0, sel = null, ultimoSinal = 0, cena = null, bib = null, areaBib = 'todas', mercadoElite = 'BTC';
 const robos = () => Array.isArray(S?.robos) ? S.robos : [];
 const rb = id => robos().find(r => r.id === id);
+const pessoa = id => rb(id) || (S?.reporteres || []).find(r => r.id === id) || (S?.pesquisa?.pessoas || []).find(r => r.id === id);
 const COR_AREA = { classicos: '#f5c542', tecnica: '#60a5fa', quant: '#a78bfa', risco: '#fb7185', ia: '#34d399', psicologia: '#f472b6', macro: '#fbbf24', cripto: '#22d3ee' };
 
 /* ---------- resultado do dia e mensagem ---------- */
@@ -49,10 +50,10 @@ function kpis() {
   const itens = [
     ['Patrimônio da sala', usd(pat, 0), `${pct(pat / ini - 1)} desde o início`, cls(pat - ini)],
     ['Resultado de hoje', sgn(t.t), `${t.trades} operações · ${t.trades ? Math.round(t.ganhos / t.trades * 100) : 0}% com lucro`, cls(t.t)],
-    ['Taxa de acerto geral', ac + er ? Math.round(ac / (ac + er) * 100) + '%' : '—', `${ac} lucros · ${er} prejuízos`, ''],
+    ['Acerto · meta 90%', ac + er ? Math.round(ac / (ac + er) * 100) + '%' : '—', `${ac} lucros · ${er} prejuízos${S.meta?.naMeta?.length ? ` · na meta: ${S.meta.naMeta.join(', ')}` : ''}`, ac + er ? (ac / (ac + er) >= 0.9 ? 'up' : '') : ''],
     ['Líder', lider ? lider.nome : '—', lider ? `${usd(lider.patrimonio)} · ${lider.estrategia.split(' (')[0]}` : '', ''],
     ['Estudos feitos', String(S.estudos || 0), `próximo em ${S.proximoEstudoMin ?? '—'} min`, ''],
-    ['Memória', (S.memoria?.operacoes || 0).toLocaleString('pt-BR'), 'operações reais lembradas', ''],
+    ['Pesquisa', (S.pesquisa?.testes || 0).toLocaleString('pt-BR') + ' testes', `${S.pesquisa?.aprovadas || 0} ideias aprovadas · ${(S.memoria?.operacoes || 0).toLocaleString('pt-BR')} operações na memória`, ''],
   ];
   const K = $('kpis'); K.textContent = '';
   for (const [a, b, c, k] of itens) { const d = el('div', 'kpi'); d.append(el('small', '', a), el('b', 'num ' + k, b), el('span', '', c)); K.append(d); }
@@ -60,24 +61,24 @@ function kpis() {
 
 /* ---------- salas ---------- */
 const sala = n => (S?.andares || []).find(a => a.n === n);
-const nomeSala = n => n === 'lounge' ? 'Lounge' : n === 'dan' ? 'Sala do Fundador' : sala(n)?.nome || '';
-const contagem = a => a.noticias ? `${a.reporteres} repórteres lendo notícias` : `${a.operando} operando · ${a.analisando || 0} analisando · ${a.vendoNoticias || 0} nas notícias · ${a.aguardando} aguardando${a.semSinal ? ' · ' + a.semSinal + ' sem sinal' : ''}`;
+const nomeSala = n => n === 'lounge' ? 'Lounge' : n === 'bib' ? 'Biblioteca' : n === 'dan' ? 'Sala do Fundador' : sala(n)?.nome || '';
+const contagem = a => a.pesquisa ? `${a.pesquisadores} pesquisadores · ${S.pesquisa?.aprovadas || 0} ideias aprovadas` : a.noticias ? `${a.reporteres} repórteres lendo notícias` : `${a.operando} operando · ${a.analisando || 0} analisando · ${a.vendoNoticias || 0} nas notícias · ${a.aguardando} aguardando${a.semSinal ? ' · ' + a.semSinal + ' sem sinal' : ''}`;
 function andaresUI() {
   const A = S?.andares || [];
   const C = $('cardsAndares'); C.textContent = '';
   A.forEach(a => {
     const b = el('button', 'andar'), v = a.hoje + a.aberto; b.style.setProperty('--ac', a.cor);
-    const ro = el('div', 'rostos'); [...robos(), ...(S.reporteres || [])].filter(r => r.andar === a.n).forEach(r => { const i = el('i', '', iniciais(r.nome)); i.style.setProperty('--c', r.cor); i.title = `${r.nome} · ${r.cargo || ''}`; ro.append(i); });
-    b.append(el('div', 'n', `${a.simbolo}  ${a.moeda ? NOME_LONGO[a.moeda] : a.noticias ? 'NOTÍCIAS' : 'TODOS OS MERCADOS'}`), el('h3', '', a.nome), el('div', 'v num ' + (a.noticias ? '' : cls(v)), a.noticias ? `${(S.reporteres || []).reduce((s, r) => s + r.enviadas, 0)} entregas` : sgn(v)), el('p', '', contagem(a)), ro);
+    const ro = el('div', 'rostos'); [...robos(), ...(S.reporteres || []), ...(S.pesquisa?.pessoas || [])].filter(r => r.andar === a.n).forEach(r => { const i = el('i', '', iniciais(r.nome)); i.style.setProperty('--c', r.cor); i.title = `${r.nome} · ${r.cargo || ''}`; ro.append(i); });
+    b.append(el('div', 'n', `${a.simbolo}  ${a.moeda ? NOME_LONGO[a.moeda] : a.noticias ? 'NOTÍCIAS' : a.pesquisa ? 'IDEIAS NOVAS' : 'TODOS OS MERCADOS'}`), el('h3', '', a.nome), el('div', 'v num ' + (a.noticias || a.pesquisa ? '' : cls(v)), a.noticias ? `${(S.reporteres || []).reduce((s, r) => s + r.enviadas, 0)} entregas` : a.pesquisa ? `${(S.pesquisa?.testes || 0).toLocaleString('pt-BR')} testes` : sgn(v)), el('p', '', contagem(a)), ro);
     b.onclick = () => { focar(a.n); scrollTo({ top: 0, behavior: 'smooth' }); }; C.append(b);
   });
   const fs = $('andarSel');
-  if (!fs.childElementCount) [[0, '⌂', 'Tudo'], ...A.map(a => [a.n, a.simbolo, a.nome]), ['lounge', '☕', 'Lounge'], ['dan', '♛', 'Sala do Fundador']].forEach(([n, sb, nome]) => {
+  if (!fs.childElementCount) [[0, '⌂', 'Tudo'], ...A.map(a => [a.n, a.simbolo, a.nome]), ['bib', '❦', 'Biblioteca'], ['lounge', '☕', 'Lounge'], ['dan', '♛', 'Sala do Fundador']].forEach(([n, sb, nome]) => {
     const b = el('button', '', sb); b.dataset.n = n; b.title = nome; b.setAttribute('aria-label', nome); const a = sala(n); if (a) b.style.setProperty('--ac', a.cor); b.onclick = () => focar(n); fs.append(b); });
   fs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.n) === String(foco)));
   const a = sala(foco);
   $('andarNome').textContent = foco ? nomeSala(foco) : 'Escritório';
-  $('andarInfo').textContent = a ? contagem(a) : foco === 'dan' ? `Dan · Fundador · ${S.fundador?.equipe || 0} pessoas na equipe` : foco === 'lounge' ? `${robos().filter(r => r.atividade === 'noticias' && !(r.qtd > 0)).length} vendo notícias agora` : `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · 1 fundador`;
+  $('andarInfo').textContent = a ? contagem(a) : foco === 'dan' ? `Dan · Fundador · ${S.fundador?.equipe || 0} pessoas na equipe` : foco === 'lounge' ? `${robos().filter(r => r.atividade === 'noticias' && !(r.qtd > 0)).length} vendo notícias agora` : foco === 'bib' ? `${(S.pesquisa?.pessoas || []).filter(p => p.atividade === 'lendo').length} pesquisadores lendo agora` : `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · ${(S.pesquisa?.pessoas || []).length} pesquisadores · 1 fundador`;
   document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === (foco === 'dan' ? 'dan' : foco ? '' : 'tudo')));
 }
 
@@ -86,7 +87,7 @@ function equipe() {
   const O = $('org'); O.textContent = '';
   const cartao = (nome, cargo, cor, extra, id) => { const d = el(id ? 'button' : 'div', 'pessoa'); d.style.setProperty('--c', cor); const av = el('span', 'av', iniciais(nome)); av.style.setProperty('--c', cor);
     const t = el('span'); t.append(el('b', '', nome), el('small', '', cargo)); d.append(av, t); if (extra) d.append(el('em', 'num ' + (extra.k || ''), extra.t)); if (id) d.onclick = () => escolher(id, true); return d; };
-  const d = S.fundador, topo = el('div', 'nivel topo'); const vd = (d?.hoje || 0) + (d?.aberto || 0);
+  const d = S.fundador, topo = el('div', 'nivel raiz'); const vd = (d?.hoje || 0) + (d?.aberto || 0);
   topo.append(cartao('Dan', 'Fundador · todos respondem a ele', '#f5c542', { t: sgn(vd), k: cls(vd) })); O.append(topo);
   const grupos = [['Diretoria', [0]], ['Gerência', [1]], ['Analistas Sênior', [2]], ['Analistas', [3]], ['Estagiários (começando)', [4]]];
   for (const [nome, nv] of grupos) {
@@ -95,6 +96,34 @@ function equipe() {
     const l = el('div', 'linha'); rs.forEach(r => { const res = r.patrimonio - (S.inicial || 1000); l.append(cartao(r.nome, `${r.cargo} · ${sala(r.andar)?.simbolo || ''} ${sala(r.andar)?.nome.replace('Sala ', '') || ''}`, r.cor, { t: sgn(res), k: cls(res) }, r.id)); }); g.append(l); O.append(g);
   }
   const rp = S.reporteres || []; if (rp.length) { const g = el('div', 'nivel'); g.append(el('div', 'k', 'Redação de Notícias')); const l = el('div', 'linha'); rp.forEach(r => l.append(cartao(r.nome, `${r.cargo} · ${r.temas.map(t => NM[t] || 'economia').join(', ')}`, r.cor, { t: `${r.enviadas} ${r.enviadas === 1 ? 'entrega' : 'entregas'}` }))); g.append(l); O.append(g); }
+  const pq = S.pesquisa?.pessoas || []; if (pq.length) { const g = el('div', 'nivel'); g.append(el('div', 'k', 'Centro de Pesquisa')); const l = el('div', 'linha'); pq.forEach(r => l.append(cartao(r.nome, `${r.cargo} · ${r.perfil}`, r.cor, { t: `${r.aprovadas} ${r.aprovadas === 1 ? 'aprovada' : 'aprovadas'}` }))); g.append(l); O.append(g); }
+}
+
+/* ---------- centro de pesquisa ---------- */
+function pesquisa() {
+  const P = S.pesquisa; if (!P) return; const m = S.meta || {};
+  const M = $('pqMeta'); M.textContent = '';
+  const barra = (rot, v, sub) => { const d = el('div', 'mt'); const pc = v == null ? 0 : Math.round(v * 100); d.append(el('small', '', rot), el('b', 'num ' + (v != null && v >= m.alvo ? 'up' : ''), v == null ? '—' : pc + '%'));
+    const b = el('i'); const f = el('span'); f.style.width = Math.min(100, pc) + '%'; b.append(f); const alvo = el('u'); alvo.style.left = Math.round((m.alvo || 0.9) * 100) + '%'; b.append(alvo); d.append(b, el('span', 'fraco', sub)); return d; };
+  M.append(barra('Acerto de hoje', m.hoje, 'operações fechadas hoje'), barra('Acerto da semana', m.semana, 'últimos 7 dias'), barra('Acerto desde o início', m.geral, `${m.operacoes || 0} operações`),
+    (() => { const d = el('div', 'mt txt'); d.append(el('small', '', 'Meta do escritório'), el('b', '', '90% de acerto'), el('span', 'fraco', 'sem perder dinheiro no total: a nota de cada regra soma o lucro e a taxa de acerto, e a ideia só passa se ganhar nos trechos que nunca viu.')); return d; })());
+  const pl = (n, um, v) => `${n} ${n === 1 ? um : v}`;
+  $('pqSub').textContent = `${P.testes.toLocaleString('pt-BR')} testes · ${pl(P.aprovadas, 'aprovada', 'aprovadas')} · ${pl(P.reprovadas, 'reprovada', 'reprovadas')} · ${pl(P.errosNaFila, 'erro', 'erros')} na fila para estudar`;
+  const G = $('pqGente'); G.textContent = '';
+  for (const p of P.pessoas) {
+    const c = el('article', 'pq'); c.style.setProperty('--c', p.cor);
+    const cab = el('div', 'cab'); const av = el('span', 'av', iniciais(p.nome)); av.style.setProperty('--c', p.cor); const t = el('div'); t.append(el('b', '', p.nome), el('small', '', `${p.cargo} · ${p.perfil}`)); cab.append(av, t, el('em', 'num', `${p.aprovadas}✔ ${p.reprovadas}✖`)); c.append(cab);
+    for (const h of p.ativas) { const x = el('div', 'hip'); x.append(el('span', '', h.titulo)); const b = el('i'); const f = el('span'); f.style.width = Math.round(h.rodada / h.max * 100) + '%'; b.append(f); x.append(b, el('small', 'fraco', `teste ${h.rodada}/${h.max} · acerto ${Math.round(h.inicio * 100)}% → ${Math.round(h.acerto * 100)}% · nota ${pct(h.nota)}`)); c.append(x); }
+    const cad = el('ul', 'cad'); p.caderno.slice(0, 3).forEach(n => cad.append(el('li', '', n.texto))); c.append(cad);
+    G.append(c);
+  }
+  const I = $('pqIdeias'); I.textContent = '';
+  if (!P.ideias.length) I.append(el('p', 'vazio', 'Ainda testando as primeiras ideias. Cada uma passa por 14 testes antes do veredito.'));
+  for (const x of P.ideias.slice(0, 10)) { const d = el('div', 'ideia'); const t = el('div'); t.append(el('b', '', x.titulo), el('small', 'fraco', `${x.autorNome} · ${x.origem}`.slice(0, 140)));
+    d.append(t, el('em', 'num ' + (x.acerto >= 0.9 ? 'up' : ''), `${Math.round(x.acerto * 100)}%`), el('span', 'fraco', `nota ${pct(x.nota)} · ${x.trades} operações${x.adotadas?.length ? ' · usada por ' + x.adotadas.join(', ') : ''}`)); I.append(d); }
+  const D = $('pqDicas'); D.textContent = '';
+  if (!P.dicas.length) D.append(el('p', 'vazio', 'Nenhuma dica na fila agora.'));
+  for (const x of P.dicas) { const d = el('div', 'dicaNet ' + x.status); d.append(el('b', '', x.fonte), el('span', '', T(x.texto).slice(0, 120)), el('small', '', `${x.familia}${x.moeda ? ' · ' + (NM[x.moeda] || x.moeda) : ''} · ${x.status}${x.resultado ? ': ' + x.resultado : ''}`)); D.append(d); }
 }
 
 /* ---------- placar ---------- */
@@ -194,7 +223,7 @@ function conhecimento() {
   const E = $('elite'); E.textContent = '';
   const lista = S.elite?.[mercadoElite] || [];
   if (!lista.length) E.append(el('p', 'vazio', 'O hall da fama começa a ser preenchido no primeiro estudo (precisa de 5 h de dados).'));
-  lista.forEach((e, i) => { const d = el('div', 'elite'), r = rb(e.robo);
+  lista.forEach((e, i) => { const d = el('div', 'elite'), r = pessoa(e.robo);
     const nome = el('span'); nome.append(el('b', '', e.estrategia.split(' (')[0]), el('span', 'fraco', ` · descoberta por ${r?.nome || e.robo}`));
     d.append(el('em', '', String(i + 1)), nome, el('b', 'num ' + cls(e.nota), pct(e.nota)), el('p', '', `${Math.round((e.acerto || 0) * 100)}% de acerto · ${e.regra}`)); E.append(d); });
   const F = $('familias'); F.textContent = '';
@@ -245,7 +274,7 @@ function noticias() {
 function diario() {
   const D = $('diarioLista'); D.textContent = ''; const dd = (S?.diario || []).slice(-40).reverse();
   if (!dd.length) D.append(el('p', 'vazio', 'O diário começa agora.'));
-  for (const e of dd) { const row = el('div'), p = el('span'), r = rb(e.robo); if (r) { const n = el('b', '', r.nome + ': '); n.style.color = r.cor; p.append(n); } p.append(T(e.texto)); row.append(el('time', '', hora(e.t)), p); D.append(row); }
+  for (const e of dd) { const row = el('div'), p = el('span'), r = pessoa(e.robo); if (r) { const n = el('b', '', r.nome + ': '); n.style.color = r.cor; p.append(n); } p.append(T(e.texto)); row.append(el('time', '', hora(e.t)), p); D.append(row); }
 }
 
 /* ---------- biblioteca ---------- */
@@ -276,8 +305,8 @@ function biblioteca() {
 }
 
 /* ---------- navegação ---------- */
-function render() { hud(); cotacoes(); kpis(); andaresUI(); equipe(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
-  $('subMarca').textContent = `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · dinheiro fictício`; }
+function render() { hud(); cotacoes(); kpis(); andaresUI(); equipe(); pesquisa(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
+  $('subMarca').textContent = `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · ${(S.pesquisa?.pessoas || []).length} pesquisadores · dinheiro fictício`; }
 function escolher(id, rolar) {
   if (!rb(id)) { if (id === 'dan') focar('dan'); return; }
   sel = id; ficha(); placar(); cena?.marcar(id);
@@ -311,6 +340,7 @@ function conectar() {
     for (const r of robos()) if (r.andar === d.sala && !(r.qtd > 0)) { r.atividade = 'noticias'; r.atividadeDet = `${T(d.titulo).slice(0, 90)} (via ${rp.nome})`; }
     toast(`${rp.nome} levou notícia para a ${nomeSala(d.sala)}: ${T(d.titulo).slice(0, 90)}`); cena?.atualizar();
   });
+  es.addEventListener('ideia', e => { const d = JSON.parse(e.data), p = pessoa(d.autor); toast(`${p?.nome || 'Pesquisa'}: ${d.texto}`); });
   es.onerror = () => cotacoes();
 }
 conectar(); setInterval(cotacoes, 5000); carregarBiblioteca(); setInterval(carregarBiblioteca, 10 * 60000);

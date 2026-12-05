@@ -12,10 +12,11 @@
 | Au Ouro (XAUUSD) | Helena, Otávio, Fernanda, Igor |
 | ⚗ Laboratório | Sofia, Rafael, Tiago, Camila, Pedro, Lara: podem trocar de mercado e de estratégia |
 | ✉ Redação de Notícias | Vitória, Wesley, Kauã, Marina: leem as notícias e levam as importantes para a sala certa |
+| ⚛ Centro de Pesquisa | Beatriz, Henrique, Luana, Mateus, Renata, Arthur, Clara, Vinícius: não operam, só testam ideias novas |
 
-Tem também o **lounge** (TV com o jornal, sofá, sinuca, bebedouro e café) e a **sala do Dan**, o fundador, com o telão de todas as salas.
+Tem também a **Biblioteca** (onde os pesquisadores vão ler), o **lounge** (TV com o jornal, sofá, sinuca, bebedouro e café) e a **sala do Dan**, o fundador, com o telão de todas as salas.
 
-**Cargos** pelo desempenho: quem fechou menos de 5 operações é estagiário. Os outros são ordenados pelo patrimônio: diretor, gerentes, analistas sêniores e analistas. Na Redação, quem mais entregou notícias é o editor-chefe. Todos respondem ao Dan.
+**Cargos** pelo desempenho: quem fechou menos de 5 operações é estagiário. Os outros são ordenados pelo patrimônio: diretor, gerentes, analistas sêniores e analistas. Na Redação, quem mais entregou notícias é o editor-chefe; no Centro de Pesquisa, quem mais teve ideias aprovadas é o pesquisador-chefe. Todos respondem ao Dan.
 
 Nenhuma ordem vai para corretora. É treino e estudo.
 
@@ -34,7 +35,12 @@ Nenhuma ordem vai para corretora. É treino e estudo.
 4. **Cérebro** (meta-labeling, López de Prado 2018): uma regressão logística por operador estima a chance de cada sinal dar lucro, olhando RSI, distância da média, tendência, volatilidade, humor das notícias, horário, alta recente e calendário. Ele é treinado com as operações simuladas, com as reais do próprio operador (pesam 3x) e com as dos colegas do mesmo mercado. Abaixo da confiança mínima, ele **veta a entrada**.
 5. **Aprende na hora com cada operação real**: ao fechar uma operação, o cérebro corrige os pesos com o resultado. A operação vai para a memória (até 600 por operador e 3.000 por mercado) e vira lição.
 6. **Sorteio de Thompson** (1933): as famílias que vêm acertando mais são testadas com mais frequência. O placar antigo vai sendo esquecido aos poucos, porque o mercado muda (Lo 2017).
-7. **Biblioteca**: 64 obras clássicas e modernas (de Dow e Livermore a López de Prado), cada uma ligada a uma regra ou a um cuidado concreto no código. A cada 12 horas os operadores leem os artigos mais novos de finanças quantitativas do **arXiv** (acesso aberto). As estratégias com mais estudos recentes ganham mais chances de serem testadas.
+7. **Biblioteca**: 64 obras clássicas e modernas (de Dow e Livermore a López de Prado), cada uma ligada a uma regra ou a um cuidado concreto no código. A cada 6 horas os operadores leem os artigos mais novos de finanças quantitativas do **arXiv** (acesso aberto). As estratégias com mais estudos recentes ganham mais chances de serem testadas.
+
+8. **Meta do escritório: 90% de acerto, sem perder dinheiro no total.** A nota de cada regra soma o resultado (menos a queda máxima) e um bônus pela taxa de acerto. O filtro do cérebro pode exigir até 80% de chance antes de liberar uma entrada. A meta é um alvo, não uma garantia: o site mostra o acerto real de hoje, da semana e desde o início.
+9. **Aprende com cada erro**: ao fechar no prejuízo, o operador anota o que mais pesou contra (pelo cérebro) e manda o erro para o Centro de Pesquisa, onde a Beatriz procura o conserto.
+10. **Centro de Pesquisa** (`src/pesquisa.mjs`): 8 pesquisadores, cada um com até 2 ideias ao mesmo tempo, a cada 12 s. Cada ideia nasce de um erro, de um livro, de um artigo do arXiv, de uma dica da internet, das notícias, do hall da fama, das moedas novas ou da mistura de duas salas. Ela passa por 14 testes de melhoria, todos anotados no caderno, e só é aprovada se ganhar nos dois trechos de validação que nunca viu. Aprovada, vai para o quadro de ideias e para o hall da fama, e os operadores a testam no estudo seguinte. Terminou uma, começa outra.
+11. **Dicas da internet** (`src/internet.mjs`): manchetes e redações especializadas (CoinDesk, The Block, Cointelegraph, Decrypt, Bitcoin Magazine, Federal Reserve) viram hipóteses quando sugerem uma estratégia ("RSI sobrevendido", "rompeu a resistência"...). Posts públicos do Instagram também entram, se configurados (abaixo). Nenhuma dica é usada sem passar no teste.
 
 Notícias (a cada 3 min) e calendário econômico (Forex Factory) continuam como antes: humor de −1 a +1 por mercado, veto com notícia ruim e pausa em evento forte dos EUA.
 
@@ -52,6 +58,8 @@ src/cerebro.mjs       regressão logística, treino e aprendizado online
 src/estudo.mjs        backtest, walk-forward, evolução e hall da fama
 src/operar.mjs        decisões ao vivo, compra, venda, memória e lições
 src/biblioteca.mjs    obras de referência e leitura do arXiv
+src/pesquisa.mjs      Centro de Pesquisa: hipóteses, testes, caderno e ideias aprovadas
+src/internet.mjs      dicas das manchetes e do Instagram (opcional) para a pesquisa testar
 src/web.mjs           site, estado em JSON e eventos ao vivo
 site/                 página (index.html, css/, js/ com a cena 3D) e three.js local
 ```
@@ -111,6 +119,20 @@ Sem IA, as manchetes são avaliadas por palavras-chave. Com uma chave do Google 
 1. Crie a chave em https://aistudio.google.com/apikey **sem ativar faturamento**. Assim o Google nunca cobra: se passar do limite grátis, ele só recusa, e o sistema volta para as palavras-chave.
 2. Na VPS: `nano ~/sala-ao-vivo/config.env`, cole a chave em `GEMINI_API_KEY=` e salve.
 3. `sudo systemctl restart sala-dos-robos`
+
+## Dicas do Instagram (opcional)
+
+O Instagram não deixa ler posts sem login, então o sistema usa o [Apify](https://apify.com) (tem plano grátis com crédito mensal) para ler só os **posts públicos** das páginas que você escolher, a cada 6 horas:
+
+1. Crie uma conta no Apify e copie o token em Settings → API & Integrations.
+2. Na VPS: `nano ~/sala-ao-vivo/config.env` e acrescente:
+   ```
+   APIFY_TOKEN=seu_token
+   INSTAGRAM_PERFIS=pagina1,pagina2,pagina3
+   ```
+3. `sudo systemctl restart sala-dos-robos`
+
+Cada legenda que fala de uma estratégia vira uma dica na fila da Luana, que testa antes de qualquer operador usar. As dicas aparecem no site com o resultado (aprovada ou reprovada e por quê).
 
 ## Rodar no seu computador
 

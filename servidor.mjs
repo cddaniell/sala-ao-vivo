@@ -16,6 +16,8 @@ import { buscarEstudosNovos } from './src/biblioteca.mjs';
 import { decidir } from './src/operar.mjs';
 import { estudar } from './src/estudo.mjs';
 import { criarServidor, resumo } from './src/web.mjs';
+import { pesquisar } from './src/pesquisa.mjs';
+import { buscarDicas } from './src/internet.mjs';
 import { log } from './src/util.mjs';
 
 const seguro = (nome, f) => async () => { try { await f(); } catch (e) { log(`Erro em ${nome}:`, e.stack || e.message); } };
@@ -32,6 +34,8 @@ setInterval(seguro('calendário', buscarCalendario), 30 * 60000);
 setInterval(seguro('biblioteca', () => buscarEstudosNovos(S)), CFG.bibliotecaHoras * 3600e3);
 setInterval(seguro('calendário', vigiarCalendario), 30000);
 setInterval(seguro('decisão', decidir), CFG.decisaoSeg * 1000);
+setInterval(seguro('pesquisa', () => estudando ? null : pesquisar()), CFG.pesquisaSeg * 1000);
+setInterval(seguro('dicas', buscarDicas), 15 * 60000); setTimeout(seguro('dicas', buscarDicas), 60000);
 setInterval(seguro('estudo', async () => {
   if (estudando || Date.now() - S.ultimoEstudo < CFG.estudoMin * 60000) return;
   estudando = true; try { await estudar(); } finally { estudando = false; }

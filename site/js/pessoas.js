@@ -115,6 +115,7 @@ export const POSES = {
   tv: { ombro: -0.35, cot: -1.6, abre: 0.5, cabeca: -0.05, tronco: 0 },
   beber: { ombro: -0.6, cot: -2.2, abre: 0.1, cabeca: -0.12, tronco: -0.02, mao: 1, resto: { ombro: 0.05, cot: -0.2 } },
   sinuca: { ombro: -1.25, cot: -0.35, abre: 0.05, cabeca: 0.25, tronco: 0.75 },
+  ler: { ombro: -0.8, cot: -1.25, abre: 0.06, cabeca: 0.3, tronco: 0.08, mao: 1, resto: { ombro: -0.6, cot: -1.2 } },
   entregar: { ombro: -1.3, cot: -0.4, abre: 0.05, cabeca: 0.05, tronco: 0.05, mao: 1, resto: { ombro: 0, cot: -0.25 } },
 };
 

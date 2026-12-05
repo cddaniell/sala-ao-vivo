@@ -5,6 +5,7 @@ import { CFG, MOEDAS, ROBOS, REPORTERES } from './config.mjs';
 import { agoraISO, log, usd } from './util.mjs';
 import { descreve, normalizar, migrarGenoma } from './estrategias.mjs';
 import { novoCerebro } from './cerebro.mjs';
+import { prepararPesquisa } from './pesquisa.mjs';
 
 export let S = null;
 
@@ -64,6 +65,7 @@ export async function carregar() {
     Object.assign(r, { nome: b.nome, cor: b.cor, temas: b.temas, perfil: b.perfil, genero: b.genero });
   }
   S.reporteres = S.reporteres.filter(r => REPORTERES.some(b => b.id === r.id));
+  prepararPesquisa();
 }
 
 let salvando = false;

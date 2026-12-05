@@ -11,6 +11,7 @@ import { FAMILIAS, descreve } from './estrategias.mjs';
 import { pesosNomeados, aprendizados } from './cerebro.mjs';
 import { REFERENCIAS, AREAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { r2, agoraISO, hojeBR } from './util.mjs';
+import { resumoPesquisa } from './pesquisa.mjs';
 
 const situacao = r => Date.now() - tickMoeda[r.moedaPos || r.genoma.moeda] > 120000 ? 'sem sinal' : r.qtd > 0 ? 'operando' : r.atividade === 'analisando' ? 'analisando' : r.atividade === 'noticias' ? 'noticias' : 'aguardando';
 // Cargos pelo desempenho: quem fechou menos de 5 operações ainda é estagiário; os demais sobem pelo resultado acumulado.
@@ -53,9 +54,15 @@ export function resumo() {
       atividade: ent ? 'entregando' : 'noticias', atividadeDet: ent ? `levando para a ${sala?.nome}: ${ent.titulo.slice(0, 80)}` : r.ultimaLida ? r.ultimaLida.titulo.slice(0, 90) : `lendo notícias de ${r.temas.map(t => NOME_MOEDA[t] || 'economia').join(', ')}`,
       entrega: ent ? { sala: ent.sala, nota: ent.nota, t: ent.t } : null, enviadas: r.enviadas || 0, lidas: r.lidas || 0, ultima: r.ultima || null };
   });
+  const pesquisa = resumoPesquisa();
+  const acertos = robos.reduce((s, r) => s + r.acertos, 0), erros = robos.reduce((s, r) => s + r.erros, 0);
+  const d7 = Object.entries(S.dias).sort().slice(-7).reduce((o, [, v]) => ({ t: o.t + v.trades, g: o.g + (v.ganhos || 0) }), { t: 0, g: 0 });
+  const meta = { alvo: CFG.metaAcerto, geral: acertos + erros ? acertos / (acertos + erros) : null, operacoes: acertos + erros, semana: d7.t ? d7.g / d7.t : null,
+    hoje: S.dias[hoje]?.trades ? (S.dias[hoje].ganhos || 0) / S.dias[hoje].trades : null,
+    naMeta: robos.filter(r => r.acertos + r.erros >= 5 && r.taxaAcerto >= CFG.metaAcerto).map(r => r.nome) };
   const andares = ANDARES.map(a => {
     const rs = robos.filter(r => r.andar === a.n), c = k => rs.filter(r => r.situacao === k).length;
-    return { ...a, operando: c('operando'), analisando: c('analisando'), vendoNoticias: c('noticias'), aguardando: c('aguardando'), semSinal: c('sem sinal'), robos: rs.length, reporteres: a.noticias ? reporteres.length : 0,
+    return { ...a, operando: c('operando'), analisando: c('analisando'), vendoNoticias: c('noticias'), aguardando: c('aguardando'), semSinal: c('sem sinal'), robos: rs.length, reporteres: a.noticias ? reporteres.length : 0, pesquisadores: a.pesquisa ? (pesquisa?.pessoas.length || 0) : 0,
       hoje: r2(S.dias[hoje]?.andares?.[a.n] || 0), aberto: r2(rs.reduce((s, r) => s + r.aberto, 0)), patrimonio: r2(rs.reduce((s, r) => s + r.patrimonio, 0)) };
   });
   const elite = Object.fromEntries(MOEDAS.map(m => [m, (S.elite[m] || []).slice(0, 6).map(e => ({ robo: e.robo, estrategia: nomeFam(e.g.estrategia), nota: e.nota, acerto: e.acerto, regra: descreve(e.g) }))]));
@@ -64,8 +71,8 @@ export function resumo() {
     atualizado: agoraISO(), fonte: fonte.nome, precos: { ...P }, humor: S.humor, estudos: S.estudos, hoje,
     proximoEstudoMin: Math.max(0, Math.round((S.ultimoEstudo + CFG.estudoMin * 60000 - agora) / 60000)),
     velas: Object.fromEntries(MOEDAS.map(m => [m, S.velas[m].slice(-240).map(v => r2(v.c))])),
-    robos, reporteres, andares, moedas: MOEDAS,
-    fundador: { ...FUNDADOR, hoje: r2(S.dias[hoje]?.pl || 0), aberto: r2(robos.reduce((s, r) => s + r.aberto, 0)), patrimonio: r2(robos.reduce((s, r) => s + r.patrimonio, 0)), equipe: robos.length + reporteres.length },
+    robos, reporteres, andares, moedas: MOEDAS, pesquisa, meta,
+    fundador: { ...FUNDADOR, hoje: r2(S.dias[hoje]?.pl || 0), aberto: r2(robos.reduce((s, r) => s + r.aberto, 0)), patrimonio: r2(robos.reduce((s, r) => s + r.patrimonio, 0)), equipe: robos.length + reporteres.length + (pesquisa?.pessoas.length || 0) },
     dias: Object.entries(S.dias).sort().slice(-21).map(([d, v]) => ({ d, pl: v.pl, trades: v.trades, ganhos: v.ganhos || 0 })),
     calendario: (S.calendario || []).filter(e => +new Date(e.t) > agora - 3 * 3600e3).slice(0, 16), calendarioOk, eventoAgora: eventoForte()?.titulo || '',
     diario: S.diario.slice(-60), noticias: S.noticias.slice(-30), ia: !!CFG.gemini, inicial: CFG.inicial,

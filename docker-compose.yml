@@ -16,6 +16,9 @@ services:
       # Opcional: chave grátis do Google Gemini para a IA ler as notícias
       GEMINI_API_KEY: ""
       GEMINI_MODELO: gemini-2.5-flash-lite
+      # Opcional: dicas de páginas do Instagram via Apify (perfis separados por vírgula)
+      APIFY_TOKEN: ""
+      INSTAGRAM_PERFIS: ""
     volumes:
       - dados:/app/dados
 

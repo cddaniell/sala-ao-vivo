@@ -105,8 +105,8 @@ export async function criarCena(palco, api) {
     } return t; };
 
   /* =================== planta do piso =================== */
-  // 10 salas de 9 x 8 em duas fileiras, com um corredor de 3 no meio (z de -1,5 a 1,5).
-  const RW = 9, RD = 8, CZ = 1.5, X0 = -22.5, PISO_W = RW * 5, PISO_D = RD * 2 + CZ * 2;
+  // 12 salas de 9 x 8 em duas fileiras, com um corredor de 3 no meio (z de -1,5 a 1,5).
+  const RW = 9, RD = 8, CZ = 1.5, X0 = -27, PISO_W = RW * 6, PISO_D = RD * 2 + CZ * 2;
   const A = () => api.estado()?.andares || [];
   const TEMAS = {
     1: { piso: () => PISOS.concreto(), parede: () => PAREDES.tijolo(), ceu: 'entardecer', extra: 'industrial' },
@@ -117,12 +117,14 @@ export async function criarCena(palco, api) {
     3: { piso: () => PISOS.marmore(true), parede: () => PAREDES.lambri(), ceu: 'entardecer', extra: 'ouro' },
     4: { piso: () => PISOS.branco(), parede: () => PAREDES.claro(), ceu: 'dia', extra: 'lab' },
     8: { piso: () => PISOS.carpete('#2d3646'), parede: () => PAREDES.claro('#aeb6c4'), ceu: 'dia', extra: 'redacao' },
+    9: { piso: () => PISOS.hexagono('#c084fc'), parede: () => PAREDES.faixas('#c084fc', '#15101f', '#1e1630'), ceu: 'noite', extra: 'pesquisa' },
+    bib: { piso: () => PISOS.madeira(30, 1.1), parede: () => PAREDES.lambri('#2a1c12'), ceu: 'entardecer', extra: 'biblioteca' },
     lounge: { piso: () => PISOS.madeira(24), parede: () => PAREDES.faixas('#f5c542', '#1d1a16', '#25211b'), ceu: 'entardecer', extra: 'lounge' },
     dan: { piso: () => PISOS.marmore(false), parede: () => PAREDES.lambri('#1a1420'), ceu: 'noite', extra: 'dan' },
   };
-  const INFO = { lounge: { nome: 'Lounge', simbolo: '☕', cor: '#f5c542' }, dan: { nome: 'Sala do Fundador', simbolo: '♛', cor: '#f5c542' } };
+  const INFO = { bib: { nome: 'Biblioteca', simbolo: '❦', cor: '#d8a26a' }, lounge: { nome: 'Lounge', simbolo: '☕', cor: '#f5c542' }, dan: { nome: 'Sala do Fundador', simbolo: '♛', cor: '#f5c542' } };
   const SALAS = {};
-  const NORTE = [1, 2, 5, 6, 7], SUL = [3, 4, 8, 'lounge', 'dan'];
+  const NORTE = [1, 2, 5, 6, 7, 'bib'], SUL = [3, 4, 8, 9, 'lounge', 'dan'];
   function def(k, i, lado) {
     const cx = X0 + i * RW + RW / 2, cz = lado * (CZ + RD / 2), zc = lado * CZ; // zc: parede do lado do corredor
     const dx = k === 'lounge' ? -3.3 : 3.5, s = { k, cx, cz, lado, x0: cx - RW / 2, x1: cx + RW / 2, zc, zf: lado * (CZ + RD) };
@@ -208,9 +210,9 @@ export async function criarCena(palco, api) {
       }
       // divisória com a sala da esquerda (a primeira de cada fileira encosta na parede externa)
       if (s.x0 > X0 + 0.1) divisoria(estatico, s.x0, s.zc, s.x0, s.zf, 2.6, null, n === 'dan' ? [[4.6, 6.1]] : []);
-      if (info && n !== 'lounge') tapete(s, info.simbolo, cor, n === 'dan' ? 5.4 : 6.8, n === 'dan' ? 4.4 : 5.2, n === 'dan' ? 0.9 : -0.45);
+      if (info && n !== 'lounge' && n !== 'bib') tapete(s, info.simbolo, cor, n === 'dan' ? 5.4 : 6.8, n === 'dan' ? 4.4 : 5.2, n === 'dan' ? 0.9 : -0.45);
       if (n !== 'dan') placaChao(s, info?.nome || '', hex(cor));
-      if (n !== 'dan' && n !== 'lounge') paineis[n] = painelParede(s);
+      if (n !== 'dan' && n !== 'lounge' && n !== 'bib') paineis[n] = painelParede(s);
       decorar(s, tema.extra);
     }
   }
@@ -260,6 +262,8 @@ export async function criarCena(palco, api) {
       for (let i = 0; i < 6; i++) malha(estatico, caixa(0.42, 0.04, 0.3), M(i % 2 ? 0xe8e4d8 : 0xd8d2c2), r.x, 0.52 + i * 0.04, r.z + 0.35).rotation.y = i * 0.15;
     }
     if (extra === 'lounge') montarLounge(s, P);
+    if (extra === 'biblioteca') montarBiblioteca(s, P);
+    if (extra === 'pesquisa') montarPesquisa(s, P);
     if (extra === 'dan') montarSalaDan(s, P);
   }
 
@@ -303,7 +307,7 @@ export async function criarCena(palco, api) {
     malha(luz, caixa(1.6, 0.02, 0.3), new THREE.MeshBasicMaterial({ color: 0xfff1c0 }), 0, -0.07, 0).castShadow = false;
     // lugares: sentados no sofá/poltrona, sinuca, bebedouro, café e em pé vendo a TV
     const via = [P(-3.6, 1.5)], viaFrente = [P(-3.6, 1.5), P(-1.3, 3.7), P(2.4, 3.7)];
-    const add = (x, z, rot, pose, o = {}) => SPOTS.push({ p: P(x, z), rot, pose, ...o });
+    const add = (x, z, rot, pose, o = {}) => SPOTS.push({ sala: 'lounge', p: P(x, z), rot, pose, ...o });
     add(-0.15, 0.25, Math.PI, 'sofa', { sentado: true, y: -0.1 }); add(1.35, 0.25, Math.PI, 'sofa', { sentado: true, y: -0.1 });
     add(-1.45, 2.55, Math.PI / 2, 'sinuca', { via, objeto: 'taco' });
     add(3.6, -2.85, 2.3, 'beber', { objeto: 'copo', alterna: 'tv' });
@@ -317,11 +321,63 @@ export async function criarCena(palco, api) {
     add(-3.4, 2.8, Math.PI / 2 + 0.3, 'tv', { via });
   }
 
+  /* ---------- biblioteca: estantes, mesas de leitura e poltronas (os pesquisadores vêm ler) ---------- */
+  function montarBiblioteca(s, P) {
+    for (const x of [-2.9, 0, 2.9]) { const e = P(x, -3.55); kenney(estatico, 'bookcaseClosedWide', e.x, e.z, 0, 2.5); }
+    for (const z of [-1.2, 1.4]) { const e = P(-4.05, z); kenney(estatico, 'bookcaseOpen', e.x, e.z, Math.PI / 2, 2.5); }
+    const tap = textura(256, 256); { const g = tap.g; g.fillStyle = '#5a2e1e'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#d8a26a'; g.globalAlpha = 0.7; g.lineWidth = 8; g.strokeRect(16, 16, 224, 224); g.lineWidth = 2; g.strokeRect(34, 34, 188, 188); g.globalAlpha = 1; }
+    const tp = P(-0.3, 0); chao(estatico, 6, 3.6, new THREE.MeshStandardMaterial({ map: tap.t, roughness: 1 }), tp.x, tp.z, 0.007);
+    const cadeiraEm = (x, z, rot) => { const c = cadeira(estatico); const q = P(x, z); c.position.copy(q); c.rotation.y = rot; c.scale.setScalar(1.15); };
+    for (const tx of [-2.0, 1.2]) {
+      const t = P(tx, 0); const mesaL = new THREE.Group(); mesaL.position.copy(t); estatico.add(mesaL);
+      malha(mesaL, caixa(2.0, 0.06, 1.1), M(0x5b3a22, { roughness: 0.5 }), 0, 0.76, 0);
+      for (const sx of [-0.9, 0.9]) for (const sz of [-0.45, 0.45]) malha(mesaL, caixa(0.07, 0.74, 0.07), M(0x3d2615), sx, 0.37, sz);
+      for (const lx of [-0.5, 0.5]) { malha(mesaL, new THREE.CylinderGeometry(0.02, 0.06, 0.32, 8), M(0x2b4a3a), lx, 0.95, 0); malha(mesaL, new THREE.CylinderGeometry(0.06, 0.14, 0.14, 12), M(0x1f6b45, { emissive: 0x0f3a24, emissiveIntensity: 0.6 }), lx, 1.12, 0); }
+      for (let i = 0; i < 3; i++) malha(mesaL, caixa(0.3, 0.06, 0.22), M([0x8a2b2b, 0x24497a, 0xc9a24a][i]), -0.2 + i * 0.25, 0.82, 0.25).rotation.y = i * 0.3;
+      cadeiraEm(tx - 0.5, 0.9, Math.PI); cadeiraEm(tx + 0.5, 0.9, Math.PI); cadeiraEm(tx, -0.9, 0);
+    }
+    const po = P(-3.1, 2.8); kenney(estatico, 'loungeChairRelax', po.x, po.z, Math.PI - 0.6, 2.3, { carpet: 0x6b2b1e });
+    const po2 = P(0.9, 3.1); kenney(estatico, 'loungeChairRelax', po2.x, po2.z, Math.PI + 0.3, 2.3, { carpet: 0x2b4a6b });
+    const lp = P(-4.0, 3.6); kenney(estatico, 'lampRoundFloor', lp.x, lp.z, 0, 2.4);
+    const gl = P(3.6, -2.4); malha(estatico, new THREE.CylinderGeometry(0.03, 0.12, 0.9, 10), M(0x3a2a1a), gl.x, 0.45, gl.z);
+    const glb = malha(vivo, new THREE.SphereGeometry(0.28, 20, 14), M(0x2f6e9a, { roughness: 0.5, emissive: 0x0b2a40, emissiveIntensity: 0.4 }), gl.x, 1.1, gl.z); girar.push({ o: glb, y: 1.1, lento: true });
+    vasoL(P(-4.0, -3.4)); vasoL(P(4.0, 3.6));
+    const via = [P(2.6, 2.2)], viaN = [P(2.6, 2.2), P(3.2, -1.6)];
+    const add = (x, z, rot, pose, o = {}) => SPOTS.push({ sala: 'bib', p: P(x, z), rot, pose, objeto: 'papel', ...o });
+    add(-2.5, 0.9, Math.PI, 'ler', { sentado: true, via }); add(1.7, 0.9, Math.PI, 'ler', { sentado: true, via });
+    add(0.7, 0.9, Math.PI, 'ler', { sentado: true, via }); add(-1.5, 0.9, Math.PI, 'ler', { sentado: true, via });
+    add(-2.0, -0.9, 0, 'ler', { sentado: true, via: viaN }); add(1.2, -0.9, 0, 'ler', { sentado: true, via: viaN });
+    add(-2.9, -2.8, Math.PI, 'ler', { via: viaN }); add(0, -2.8, Math.PI, 'ler', { via: viaN }); add(2.6, -2.8, Math.PI, 'ler', { via: viaN });
+    add(-3.0, 2.7, Math.PI - 0.6, 'ler', { sentado: true, y: -0.2, via }); add(0.9, 3.0, Math.PI + 0.3, 'ler', { sentado: true, y: -0.2, via });
+  }
+
+  /* ---------- centro de pesquisa: quadro de ideias ao vivo e servidores ---------- */
+  let quadroPesq = null;
+  function montarPesquisa(s, P) {
+    quadroPesq = textura(1024, 400);
+    const p = P(-4.42, 0); malha(estatico, caixa(0.06, 1.25, 3.1), M(0x9aa3ad), p.x, 2.05, p.z);
+    plano(vivo, 3, 1.17, new THREE.MeshBasicMaterial({ map: quadroPesq.t, toneMapped: false }), p.x + 0.04, 2.05, p.z, Math.PI / 2);
+    for (const z of [3.55]) for (const x of [-3.2, -2.3]) { // racks de servidor com luzes piscando
+      const r = P(x, z); malha(estatico, caixa(0.8, 2.0, 0.7), M(0x14161c, { roughness: 0.4, metalness: 0.4 }), r.x, 1.0, r.z);
+      for (let i = 0; i < 6; i++) { const l = malha(vivo, caixa(0.05, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: i % 3 ? 0x34d399 : 0xc084fc }), r.x - 0.25 + (i % 3) * 0.12, 0.5 + Math.floor(i / 3) * 0.6 + i * 0.07, r.z - 0.36); piscar.push(l); }
+    }
+    vasoL(P(4.0, 3.6));
+  }
+  function pintarQuadroPesq() {
+    const t = quadroPesq, pq = api.estado()?.pesquisa; if (!t || !pq) return; const g = t.g;
+    g.fillStyle = '#f7f6fb'; g.fillRect(0, 0, 1024, 400); g.fillStyle = '#6d28d9'; g.font = '800 34px Sora'; g.fillText('QUADRO DE IDEIAS', 24, 46);
+    g.fillStyle = '#4b5563'; g.font = '600 22px "Inter Tight"'; g.textAlign = 'right'; g.fillText(`${pq.testes} testes · ${pq.aprovadas} aprovadas · ${pq.reprovadas} reprovadas`, 1000, 44); g.textAlign = 'left';
+    pq.pessoas.forEach((x, i) => { const h = x.ativas[0], y = 88 + i * 38; g.fillStyle = x.cor; g.font = '700 21px Sora'; g.fillText(x.nome, 24, y);
+      g.fillStyle = '#1f2937'; g.font = '500 20px "Inter Tight"'; g.fillText(h ? `${h.rodada}/${h.max} · ${T(h.titulo).slice(0, 52)}` : '...', 160, y);
+      if (h) { g.fillStyle = h.acerto >= 0.9 ? '#059669' : h.acerto >= 0.6 ? '#2563eb' : '#b45309'; g.font = '700 20px Sora'; g.textAlign = 'right'; g.fillText(`${Math.round(h.acerto * 100)}%`, 1000, y); g.textAlign = 'left'; } });
+    t.t.needsUpdate = true;
+  }
+
   /* ---------- sala do fundador: painel de todas as salas na parede ---------- */
   function montarSalaDan(s, P) {
-    const w = 2.0, h = 1.12;
+    const w = 1.6, h = 0.9;
     A().forEach((a, i) => {
-      const col = i % 4, lin = Math.floor(i / 4), x = s.cx - 3.15 + col * 2.1, y = 2.62 - lin * 1.22, t = textura(512, 288);
+      const col = i % 5, lin = Math.floor(i / 5), x = s.cx - 3.4 + col * 1.7, y = 2.62 - lin * 1.02, t = textura(512, 288);
       malha(vivo, caixa(w + 0.08, h + 0.08, 0.06), M(0x050507), x, y, s.zc + 0.23);
       plano(vivo, w, h, new THREE.MeshBasicMaterial({ map: t.t, toneMapped: false }), x, y, s.zc + 0.27); telasDan[a.n] = t;
     });
@@ -341,10 +397,12 @@ export async function criarCena(palco, api) {
   /* =================== mesas e pessoas =================== */
   const VAGAS = [[-2.3, -2.3], [2.3, -2.3], [-2.3, 0.95], [2.3, 0.95]];
   const VAGAS6 = [[-2.3, -2.6], [2.3, -2.6], [-2.3, -0.2], [2.3, -0.2], [-2.3, 2.2], [2.3, 2.2]]; // salas com 5 ou 6 pessoas
+  const VAGAS8 = [[-3.4, -2.3], [-1.25, -2.3], [1.25, -2.3], [3.4, -2.3], [-3.4, 1.0], [-1.25, 1.0], [1.25, 1.0], [3.4, 1.0]]; // centro de pesquisa
   const gente = new Map(); // id → pessoa na cena
   const robos = () => api.estado()?.robos || [];
   const reps = () => api.estado()?.reporteres || [];
-  const rb = id => robos().find(r => r.id === id) || reps().find(r => r.id === id) || (id === 'dan' ? api.estado()?.fundador : null);
+  const pesqs = () => api.estado()?.pesquisa?.pessoas || [];
+  const rb = id => robos().find(r => r.id === id) || reps().find(r => r.id === id) || pesqs().find(r => r.id === id) || (id === 'dan' ? api.estado()?.fundador : null);
   function criarPosto(id, cor, genero, s, vaga, o = {}) {
     const esc = o.esc || 1.2, base = L(s, vaga[0], vaga[1]);
     const dg = new THREE.Group(); dg.position.copy(base); dg.scale.setScalar(esc); estatico.add(dg);
@@ -366,6 +424,7 @@ export async function criarCena(palco, api) {
       da.forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[n], muitos ? VAGAS6[i % 6] : VAGAS[i % 4], muitos ? { esc: 1.05 } : {}));
     }
     reps().forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[8], VAGAS[i % 4], { jornal: true, tipo: 'rep' }));
+    pesqs().forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[9], VAGAS8[i % 8], { esc: 0.95, tipo: 'pesq' }));
     const d = api.estado()?.fundador; if (d) criarPosto('dan', d.cor || '#f5c542', 'm', SALAS.dan, [0, 0.2], { esc: 1.4, fundador: true, terno: 0x101014, tipo: 'dan' });
   }
 
@@ -406,31 +465,33 @@ export async function criarCena(palco, api) {
   }
   const centroSala = s => new THREE.Vector3(s.cx + 0.4, 0, s.cz - s.lado * 0.4);
   function ondeEsta(p) {
-    if (p.estado === 'lounge') return { s: SALAS.lounge, P: SPOTS[p.spot].p, tipo: 'spot', spot: SPOTS[p.spot] };
+    if (p.estado === 'lounge' || p.estado === 'bib') return { s: SALAS[p.estado], P: SPOTS[p.spot].p, tipo: 'spot', spot: SPOTS[p.spot] };
     if (p.estado.startsWith('entrega')) { const s = SALAS[+p.estado.split(':')[1]]; return { s, P: centroSala(s), tipo: 'centro' }; }
     return { s: p.s, P: p.assento, tipo: 'mesa' };
   }
   function querEstar(p) {
     const r = rb(p.id); if (!r) return 'mesa';
-    if (p.tipo === 'robo') return r.atividade === 'noticias' && !(r.qtd > 0) && SPOTS.length ? 'lounge' : 'mesa';
-    if (p.tipo === 'rep') return r.entrega && r.entrega.t !== p.entregue && SALAS[r.entrega.sala] ? 'entrega:' + r.entrega.sala : 'mesa';
+    if (p.tipo === 'robo') return r.atividade === 'noticias' && !(r.qtd > 0) && SPOTS.some(x => x.sala === 'lounge') ? 'lounge' : 'mesa';
+    if (p.tipo === 'rep' || p.tipo === 'pesq') { if (r.entrega && r.entrega.t !== p.entregue && SALAS[r.entrega.sala]) return 'entrega:' + r.entrega.sala;
+      if (p.tipo === 'pesq' && r.atividade === 'lendo' && SPOTS.some(x => x.sala === 'bib')) return 'bib'; }
     return 'mesa';
   }
   function liberarSpot(p) { if (p.spot >= 0 && SPOTS[p.spot]?.dono === p.id) SPOTS[p.spot].dono = null; }
   function partir(p, destino) {
     const de = ondeEsta(p); let para;
-    if (destino === 'lounge') {
-      let i = SPOTS.findIndex(x => !x.dono); if (i < 0) i = Math.floor(Math.random() * SPOTS.length);
-      SPOTS[i].dono = p.id; p.spot = i; para = { s: SALAS.lounge, P: SPOTS[i].p, tipo: 'spot', spot: SPOTS[i] };
+    if (destino === 'lounge' || destino === 'bib') {
+      const livres = SPOTS.map((x, i) => i).filter(i => SPOTS[i].sala === destino && !SPOTS[i].dono), todos = SPOTS.map((x, i) => i).filter(i => SPOTS[i].sala === destino);
+      const i = livres.length ? livres[destino === 'bib' ? Math.floor(Math.random() * livres.length) : 0] : todos[Math.floor(Math.random() * todos.length)];
+      SPOTS[i].dono = p.id; p.spot = i; para = { s: SALAS[destino], P: SPOTS[i].p, tipo: 'spot', spot: SPOTS[i] };
     } else if (destino.startsWith('entrega')) { const s = SALAS[+destino.split(':')[1]]; para = { s, P: centroSala(s), tipo: 'centro' }; }
     else para = { s: p.s, P: p.assento, tipo: 'mesa' };
-    if (p.estado === 'lounge') liberarSpot(p);
+    if (p.estado === 'lounge' || p.estado === 'bib') liberarSpot(p);
     p.caminho = rota(de, para); p.i = 1; p.andando = true; p.destino = destino;
-    p.objeto = p.tipo === 'rep' && destino.startsWith('entrega') ? 'papel' : null;
+    p.objeto = (p.tipo === 'rep' || p.tipo === 'pesq') && destino.startsWith('entrega') ? 'papel' : null;
   }
   function chegar(p) {
     p.andando = false; p.estado = p.destino;
-    if (p.estado === 'lounge') { const sp = SPOTS[p.spot]; p.objeto = sp.objeto || null; p.pose = sp.pose; p.ate = 0; }
+    if (p.estado === 'lounge' || p.estado === 'bib') { const sp = SPOTS[p.spot]; p.objeto = sp.objeto || null; p.pose = sp.pose; p.ate = 0; }
     else if (p.estado.startsWith('entrega')) { p.pose = 'entregar'; p.ate = Date.now() + 4500; p.objeto = 'papel'; }
     else { p.pose = 'digitar'; p.objeto = null; p.ate = 0; }
   }
@@ -450,6 +511,12 @@ export async function criarCena(palco, api) {
     g.fillStyle = '#07090e'; g.fillRect(0, 0, 768, 432); g.fillStyle = a.cor; g.fillRect(0, 0, 768, 8);
     simbolo(g, 92, 104, 62, a.simbolo, a.cor);
     g.fillStyle = '#eef0f6'; g.font = '800 40px Sora'; g.fillText(a.nome.toUpperCase().replace(' DE NOTÍCIAS', ''), 180, 90);
+    if (a.pesquisa) {
+      const pq = S?.pesquisa; g.fillStyle = cinza; g.font = '500 24px "Inter Tight"'; g.fillText(`${pq?.testes || 0} testes · ${pq?.aprovadas || 0} ideias aprovadas`, 180, 130);
+      (pq?.ideias || []).slice(0, 5).forEach((x, i) => { const y = 200 + i * 46; g.fillStyle = x.acerto >= 0.9 ? verde : '#93c5fd'; g.font = '700 22px Sora'; g.fillText(Math.round(x.acerto * 100) + '%', 30, y); g.fillStyle = '#d6dae6'; g.font = '500 22px "Inter Tight"'; g.fillText(T(x.titulo).slice(0, 52), 110, y); });
+      if (!pq?.ideias?.length) { g.fillStyle = '#d6dae6'; g.font = '500 24px "Inter Tight"'; g.fillText('Testando as primeiras ideias...', 30, 220); }
+      t.t.needsUpdate = true; return;
+    }
     if (a.noticias) {
       g.fillStyle = cinza; g.font = '500 24px "Inter Tight"'; g.fillText(`${reps().reduce((s, r) => s + r.enviadas, 0)} notícias levadas às salas`, 180, 130);
       (S?.noticias || []).slice(-5).reverse().forEach((x, i) => { const y = 200 + i * 46, v = +x.nota || 0; g.fillStyle = v > 0.1 ? verde : v < -0.1 ? verm : cinza; g.font = '700 22px Sora'; g.fillText((v > 0 ? '+' : '') + v.toFixed(1), 30, y); g.fillStyle = '#d6dae6'; g.font = '500 22px "Inter Tight"'; g.fillText(T(x.resumo || x.titulo).slice(0, 54), 100, y); });
@@ -486,6 +553,7 @@ export async function criarCena(palco, api) {
       g.fillStyle = '#06080d'; g.fillRect(0, 0, 512, 288); g.fillStyle = a.cor; g.fillRect(0, 0, 512, 6);
       simbolo(g, 56, 62, 38, a.simbolo, a.cor);
       g.fillStyle = '#eef0f6'; g.font = '700 30px Sora'; g.fillText(a.nome.replace('Sala ', '').replace(' de Notícias', '').toUpperCase(), 108, 72);
+      if (a.pesquisa) { const pq = S.pesquisa; g.fillStyle = cinza; g.font = '600 24px "Inter Tight"'; g.fillText(`${pq?.testes || 0} testes`, 24, 160); g.fillText(`${pq?.aprovadas || 0} ideias aprovadas`, 24, 200); t.t.needsUpdate = true; continue; }
       if (a.noticias) { g.fillStyle = cinza; g.font = '600 24px "Inter Tight"'; g.fillText(`${reps().reduce((s, r) => s + r.enviadas, 0)} notícias entregues`, 24, 160); g.fillText(`${reps().length} repórteres`, 24, 200); t.t.needsUpdate = true; continue; }
       const v = a.hoje + a.aberto; g.fillStyle = v >= 0 ? verde : verm; g.font = '800 64px Sora'; g.fillText(sgn(v), 24, 170);
       g.fillStyle = cinza; g.font = '600 20px "Inter Tight"'; g.fillText(`hoje · ${a.operando} operando · ${a.robos} pessoas`, 24, 204);
@@ -499,10 +567,15 @@ export async function criarCena(palco, api) {
     if (p.tipo === 'rep') { // repórter: manchetes dos mercados que cobre
       g.fillStyle = '#eef0f6'; g.font = '700 28px Sora'; g.fillText('NOTÍCIAS · ' + r.temas.map(x => NM[x] || 'ECON').join(' '), 16, 46);
       (S?.noticias || []).filter(n => (n.temas || []).some(x => r.temas.includes(x))).slice(-5).reverse().forEach((n, i) => { const v = +n.nota || 0; g.fillStyle = v > 0.1 ? verde : v < -0.1 ? verm : cinza; g.fillRect(16, 74 + i * 48, 8, 34); g.fillStyle = '#d6dae6'; g.font = '500 21px "Inter Tight"'; g.fillText(T(n.titulo).slice(0, 40), 34, 98 + i * 48); });
+    } else if (p.tipo === 'pesq') { // pesquisador: as ideias que está testando agora
+      g.fillStyle = '#eef0f6'; g.font = '700 26px Sora'; g.fillText(`TESTES · ${r.testes}   ✔ ${r.aprovadas}   ✖ ${r.reprovadas}`, 16, 44);
+      (r.ativas || []).forEach((h, i) => { const y = 92 + i * 108; g.fillStyle = '#d6dae6'; g.font = '600 21px "Inter Tight"'; g.fillText(T(h.titulo).slice(0, 40), 16, y);
+        g.fillStyle = '#1c2130'; g.fillRect(16, y + 14, 480, 16); g.fillStyle = r.cor; g.fillRect(16, y + 14, 480 * h.rodada / h.max, 16);
+        g.fillStyle = cinza; g.font = '500 19px "Inter Tight"'; g.fillText(`acerto ${Math.round(h.inicio * 100)}% → ${Math.round(h.acerto * 100)}% · nota ${(h.nota * 100).toFixed(2)}%`, 16, y + 56); });
     } else if (p.tipo === 'dan') {
       const v = (r.hoje || 0) + (r.aberto || 0); g.fillStyle = '#f5c542'; g.font = '700 28px Sora'; g.fillText('EMPRESA · HOJE', 16, 48);
       g.fillStyle = v >= 0 ? verde : verm; g.font = '800 64px Sora'; g.fillText(sgn(v), 16, 140); g.fillStyle = cinza; g.font = '600 22px "Inter Tight"'; g.fillText(`patrimônio ${usd(r.patrimonio || 0, 0)} · ${r.equipe || 0} pessoas`, 16, 184);
-      A().filter(a => !a.noticias).forEach((a, i) => { const vv = a.hoje + a.aberto; g.fillStyle = a.cor; g.font = '700 20px Sora'; g.fillText(a.simbolo, 16 + (i % 4) * 124, 232 + Math.floor(i / 4) * 40); g.fillStyle = vv >= 0 ? verde : verm; g.font = '600 18px "Inter Tight"'; g.fillText(sgn(vv).replace('US$ ', ''), 46 + (i % 4) * 124, 232 + Math.floor(i / 4) * 40); });
+      A().filter(a => !a.noticias && !a.pesquisa).forEach((a, i) => { const vv = a.hoje + a.aberto; g.fillStyle = a.cor; g.font = '700 20px Sora'; g.fillText(a.simbolo, 16 + (i % 4) * 124, 232 + Math.floor(i / 4) * 40); g.fillStyle = vv >= 0 ? verde : verm; g.font = '600 18px "Inter Tight"'; g.fillText(sgn(vv).replace('US$ ', ''), 46 + (i % 4) * 124, 232 + Math.floor(i / 4) * 40); });
     } else {
       const mo = r.moedaPos || r.genoma?.moeda || 'BTC', h = (S?.velas?.[mo] || []).slice(-120);
       g.fillStyle = '#eef0f6'; g.font = '700 30px Sora'; g.fillText(`${NM[mo] || mo}`, 20, 48);
@@ -516,13 +589,15 @@ export async function criarCena(palco, api) {
   }
 
   /* =================== balões =================== */
-  const ABREV = { Diretor: 'DIR', Diretora: 'DIR', Gerente: 'GER', 'Analista Sênior': 'SR', Analista: 'AN', 'Estagiário': 'EST', 'Estagiária': 'EST', 'Repórter': 'REP', 'Editor-chefe': 'ED', 'Editora-chefe': 'ED', Fundador: 'FUNDADOR' };
+  const ABREV = { Diretor: 'DIR', Diretora: 'DIR', Gerente: 'GER', 'Analista Sênior': 'SR', Analista: 'AN', 'Estagiário': 'EST', 'Estagiária': 'EST', 'Repórter': 'REP', 'Editor-chefe': 'ED', 'Editora-chefe': 'ED', Pesquisador: 'PESQ', Pesquisadora: 'PESQ', 'Pesquisador-chefe': 'CHEFE', 'Pesquisadora-chefe': 'CHEFE', Fundador: 'FUNDADOR' };
   function pintarBalao(p) {
     const r = rb(p.id); if (!r) return;
     const b = p.balao, agora = Date.now(), sel = p.id === api.selecionado();
     let estado, valor, sub;
     if (p.flash && agora < p.flash.ate) { estado = p.flash.tipo; valor = p.flash.valor; sub = p.flash.sub; }
     else if (p.tipo === 'dan') { const v = (r.hoje || 0) + (r.aberto || 0); estado = v >= 0 ? 'up' : 'dn'; valor = sgn(v); sub = `empresa hoje · ${r.equipe} pessoas`; }
+    else if (p.tipo === 'pesq') { const h = r.ativas?.[0]; estado = r.atividade === 'entregando' ? 'ent' : r.atividade === 'lendo' ? 'tv' : 'pq';
+      valor = r.atividade === 'entregando' ? 'ideia aprovada!' : r.atividade === 'lendo' ? 'lendo estudos' : h ? `teste ${h.rodada}/${h.max} · ${Math.round(h.acerto * 100)}%` : 'testando'; sub = r.atividadeDet || ''; }
     else if (p.tipo === 'rep') { estado = r.atividade === 'entregando' ? 'ent' : 'tv'; valor = r.atividade === 'entregando' ? 'levando notícia' : 'lendo notícias'; sub = r.atividadeDet || ''; }
     else if (r.qtd > 0) { estado = r.aberto >= 0 ? 'up' : 'dn'; valor = sgn(r.aberto); sub = `${pct(r.abertoPct)} · ${NM[r.moedaPos] || ''} em aberto`; }
     else if (r.situacao === 'sem sinal') { estado = 'esp'; valor = 'sem sinal'; sub = 'aguardando preço'; }
@@ -533,7 +608,7 @@ export async function criarCena(palco, api) {
     b.className = 'balao ' + estado + (sel ? ' sel' : '') + (p.tipo === 'dan' ? ' dan' : '');
     b.textContent = '';
     const n = el('span', 'bn'); n.append(el('i'), r.nome); if (r.cargo) n.append(el('em', '', ABREV[r.cargo] || r.cargo));
-    const bv = el('span', 'bv' + (estado === 'up' || estado === 'dn' || estado === 'flash' ? ' num' : ''), valor); if (estado === 'ana' || estado === 'tv' || estado === 'ent') bv.append(el('b', 'pts'));
+    const bv = el('span', 'bv' + (estado === 'up' || estado === 'dn' || estado === 'flash' ? ' num' : ''), valor); if (estado === 'ana' || estado === 'tv' || estado === 'ent' || estado === 'pq') bv.append(el('b', 'pts'));
     b.append(n, bv, el('span', 'bp', T(sub).slice(0, 60)));
     b.title = `${r.nome}${r.cargo ? ' · ' + r.cargo : ''}: ${valor}${sub ? ' · ' + sub : ''}`;
     b.setAttribute('aria-label', b.title);
@@ -648,7 +723,7 @@ export async function criarCena(palco, api) {
     }
     let sentado = true, alturaY = 0, pose = p.pose;
     if (andando) { sentado = false; pose = p.objeto === 'papel' ? 'carregar' : 'andar'; }
-    else if (p.estado === 'lounge') { const sp = SPOTS[p.spot]; sentado = !!sp.sentado; alturaY = sp.y || 0; p.rot = sp.rot;
+    else if (p.estado === 'lounge' || p.estado === 'bib') { const sp = SPOTS[p.spot]; sentado = !!sp.sentado; alturaY = sp.y || 0; p.rot = sp.rot;
       if (sp.alterna && agora > p.ate) { p.pose = p.pose === sp.pose ? sp.alterna : sp.pose; p.ate = agora + 2500 + Math.random() * 3500; }
       pose = sp.alterna ? p.pose : sp.pose; }
     else if (p.estado.startsWith('entrega')) { sentado = false; pose = 'entregar'; p.rot = 0; }
@@ -709,7 +784,7 @@ export async function criarCena(palco, api) {
     if (!api.estado()) return;
     if (!montado) { montarEscritorio(); montarGente(); assar(estatico); montado = true; enquadrar(focoAtual, true); }
     for (const n of Object.keys(paineis)) pintarPainel(+n);
-    pintarDan(); gente.forEach(pintarMesa); atualizarBaloes();
+    pintarDan(); pintarQuadroPesq(); gente.forEach(pintarMesa); atualizarBaloes();
     if (!tvT) pintarTV();
   }
   function marcar() { gente.forEach(p => { p.chave = ''; pintarBalao(p); }); }

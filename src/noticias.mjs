@@ -7,6 +7,11 @@ import { pegar, log, clamp, r2, limparXML } from './util.mjs';
 const FEEDS = [
   ['Cointelegraph', 'https://cointelegraph.com/rss'],
   ['Decrypt', 'https://decrypt.co/feed'],
+  // primeira mão: redações especializadas e o próprio Fed
+  ['CoinDesk', 'https://www.coindesk.com/arc/outboundfeeds/rss/'],
+  ['The Block', 'https://www.theblock.co/rss.xml'],
+  ['Bitcoin Magazine', 'https://bitcoinmagazine.com/.rss/full/'],
+  ['Federal Reserve', 'https://www.federalreserve.gov/feeds/press_all.xml'],
   ['Google Notícias', 'https://news.google.com/rss/search?q=bitcoin+when:1d&hl=en-US&gl=US&ceid=US:en'],
   ['Google Notícias', 'https://news.google.com/rss/search?q=ethereum+when:1d&hl=en-US&gl=US&ceid=US:en'],
   ['Google Notícias', 'https://news.google.com/rss/search?q=(Federal+Reserve+OR+inflation+OR+%22interest+rates%22)+when:1d&hl=en-US&gl=US&ceid=US:en'],

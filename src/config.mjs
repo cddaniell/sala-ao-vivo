@@ -23,14 +23,21 @@ export const CFG = {
   esperaEntreOps: 60,       // cada robô espera 60 s entre uma operação e outra
   noticiasMin: +process.env.NOTICIAS_MIN || 3,           // busca notícias a cada 3 min
   estudoMin: 15,            // estudo a cada 15 min
-  tentativas: 48,           // variações testadas por operador em cada estudo (24 operadores)
+  tentativas: 48,           // variações testadas por operador em cada estudo
+  metaAcerto: 0.9,          // objetivo do escritório: acertar 90% das entradas (sem perder dinheiro no total)
+  pesoAcerto: 0.004,        // quanto a taxa de acerto pesa na nota de cada regra
+  pesquisaSeg: 12,          // o Centro de Pesquisa roda um teste a cada 12 s
+  testesPorIdeia: 14,       // rodadas de melhoria em cada ideia antes do veredito
+  apifyToken: process.env.APIFY_TOKEN || '',                        // opcional: lê posts públicos do Instagram via Apify
+  instagramPerfis: (process.env.INSTAGRAM_PERFIS || '').split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean),
+  instagramHoras: +process.env.INSTAGRAM_HORAS || 6,
   minimoVelasEstudo: 300,   // precisa de 300 velas de 1 min para estudar
   velasGuardadas: 6000,     // ~4 dias de velas de 1 min por mercado
   velasEstudo: 4000,        // quantas velas entram em cada estudo
   elitePorMercado: 16,      // tamanho do "hall da fama" de regras por mercado
   memoriaRobo: 600,         // operações (reais e simuladas) lembradas por robô
   memoriaMercado: 3000,     // operações lembradas por mercado (conhecimento coletivo)
-  bibliotecaHoras: 12,      // de quantas em quantas horas busca estudos novos (arXiv)
+  bibliotecaHoras: 6,       // de quantas em quantas horas busca estudos novos (arXiv)
   gemini: process.env.GEMINI_API_KEY || '',
   geminiModelo: process.env.GEMINI_MODELO || 'gemini-2.5-flash-lite',
   iaMin: +process.env.IA_MINUTOS || 30,
@@ -54,6 +61,7 @@ export const ANDARES = [
   { n: 3, id: 'ouro', nome: 'Sala do Ouro', moeda: 'XAU', simbolo: 'Au', cor: '#f5c542' },
   { n: 4, id: 'lab', nome: 'Laboratório', moeda: null, simbolo: '⚗', cor: '#34d399' },
   { n: 8, id: 'redacao', nome: 'Redação de Notícias', moeda: null, simbolo: '✉', cor: '#60a5fa', noticias: true },
+  { n: 9, id: 'pesquisa', nome: 'Centro de Pesquisa', moeda: null, simbolo: '⚛', cor: '#c084fc', pesquisa: true },
 ];
 export const FUNDADOR = { id: 'dan', nome: 'Dan', cargo: 'Fundador', cor: '#f5c542' };
 
@@ -61,12 +69,12 @@ export const FUNDADOR = { id: 'dan', nome: 'Dan', cargo: 'Fundador', cor: '#f5c5
 // jan = limite das janelas (minutos). alvo/stop/trail em %. tamanho = % do caixa por entrada.
 // confianca = limite mínimo de chance de acerto que o filtro de IA exige (0 = desligado).
 export const ESTILOS = {
-  tendencia: { familias: ['tendencia', 'cruzamento', 'donchian', 'momentum', 'keltner'], jan: [5, 480], alvo: [0.2, 6], stop: [0.15, 4], trail: [0, 3], tamanho: [10, 50], noticias: [0, 2], veto: [-1, -0.1], pausa: [0, 1], confianca: [0, 0.65] },
-  reversao: { familias: ['reversao', 'rsi', 'bollinger'], jan: [5, 480], alvo: [0.2, 6], stop: [0.3, 6], trail: [0, 2], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.65] },
-  lento: { familias: ['tendencia', 'reversao', 'cruzamento', 'donchian', 'momentum', 'bollinger'], jan: [90, 1440], alvo: [0.8, 12], stop: [0.6, 8], trail: [0, 5], tamanho: [15, 40], noticias: [0, 1.5], veto: [-1, -0.2], pausa: [0, 1], confianca: [0, 0.65] },
-  defesa: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'keltner'], jan: [20, 720], alvo: [0.2, 3], stop: [0.15, 1.2], trail: [0, 1.5], tamanho: [5, 20], noticias: [0.5, 2], veto: [-0.5, 0.2], pausa: [1, 1], confianca: [0.45, 0.7] },
-  scalper: { familias: ['tendencia', 'reversao', 'rsi', 'bollinger', 'keltner', 'donchian'], jan: [3, 60], alvo: [0.1, 1.5], stop: [0.08, 1], trail: [0, 0.8], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.65] },
-  livre: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'donchian', 'momentum', 'keltner'], jan: [3, 1440], alvo: [0.1, 10], stop: [0.08, 8], trail: [0, 4], tamanho: [10, 50], noticias: [0, 2], veto: [-1, 0.2], pausa: [0, 1], confianca: [0, 0.7] },
+  tendencia: { familias: ['tendencia', 'cruzamento', 'donchian', 'momentum', 'keltner'], jan: [5, 480], alvo: [0.2, 6], stop: [0.15, 4], trail: [0, 3], tamanho: [10, 50], noticias: [0, 2], veto: [-1, -0.1], pausa: [0, 1], confianca: [0, 0.8] },
+  reversao: { familias: ['reversao', 'rsi', 'bollinger'], jan: [5, 480], alvo: [0.2, 6], stop: [0.3, 6], trail: [0, 2], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8] },
+  lento: { familias: ['tendencia', 'reversao', 'cruzamento', 'donchian', 'momentum', 'bollinger'], jan: [90, 1440], alvo: [0.8, 12], stop: [0.6, 8], trail: [0, 5], tamanho: [15, 40], noticias: [0, 1.5], veto: [-1, -0.2], pausa: [0, 1], confianca: [0, 0.8] },
+  defesa: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'keltner'], jan: [20, 720], alvo: [0.2, 3], stop: [0.15, 1.2], trail: [0, 1.5], tamanho: [5, 20], noticias: [0.5, 2], veto: [-0.5, 0.2], pausa: [1, 1], confianca: [0.45, 0.8] },
+  scalper: { familias: ['tendencia', 'reversao', 'rsi', 'bollinger', 'keltner', 'donchian'], jan: [3, 60], alvo: [0.1, 1.5], stop: [0.08, 1], trail: [0, 0.8], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8] },
+  livre: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'donchian', 'momentum', 'keltner'], jan: [3, 1440], alvo: [0.1, 10], stop: [0.08, 8], trail: [0, 4], tamanho: [10, 50], noticias: [0, 2], veto: [-1, 0.2], pausa: [0, 1], confianca: [0, 0.8] },
 };
 
 // genoma inicial: moeda, estratégia, parâmetros da estratégia e gestão de risco
@@ -117,6 +125,17 @@ export const REPORTERES = [
   { id: 'farol', nome: 'Kauã', genero: 'm', cor: '#a78bfa', temas: ['SOL', 'DOGE', 'BNB'], perfil: 'Cobre Solana, Dogecoin e BNB' },
   { id: 'antena', nome: 'Marina', genero: 'f', cor: '#f472b6', temas: ['MACRO', 'BTC', 'SOL'], perfil: 'Cobre regulação, ETFs e economia' },
 ];
-export const artigo = id => (ROBOS.find(b => b.id === id) || REPORTERES.find(b => b.id === id))?.genero === 'f' ? 'da' : 'do';
+// Centro de Pesquisa: não operam. Testam ideias novas o tempo todo, anotam cada teste e passam as aprovadas para os operadores.
+export const PESQUISADORES = [
+  { id: 'lupa', nome: 'Beatriz', genero: 'f', cor: '#f472b6', foco: 'erros', perfil: 'Estuda cada operação perdida e procura o conserto' },
+  { id: 'mira', nome: 'Henrique', genero: 'm', cor: '#34d399', foco: 'precisao', perfil: 'Caça regras com 90% de acerto sem perder dinheiro' },
+  { id: 'rede', nome: 'Luana', genero: 'f', cor: '#fb7185', foco: 'dicas', perfil: 'Averigua dicas da internet e do Instagram antes de alguém usar' },
+  { id: 'tomo', nome: 'Mateus', genero: 'm', cor: '#93c5fd', foco: 'literatura', perfil: 'Transforma livros e artigos científicos em regras testáveis' },
+  { id: 'eco2', nome: 'Renata', genero: 'f', cor: '#fbbf24', foco: 'noticias', perfil: 'Testa como cada regra reage às notícias' },
+  { id: 'trofeu', nome: 'Arthur', genero: 'm', cor: '#f5c542', foco: 'hall', perfil: 'Pega as melhores regras do hall da fama e melhora' },
+  { id: 'broto', nome: 'Clara', genero: 'f', cor: '#14f195', foco: 'novas', perfil: 'Foca nas moedas novas: Solana, Dogecoin e BNB' },
+  { id: 'ponte', nome: 'Vinícius', genero: 'm', cor: '#a78bfa', foco: 'mistura', perfil: 'Mistura ideias de salas diferentes' },
+];
+export const artigo = id => (ROBOS.find(b => b.id === id) || REPORTERES.find(b => b.id === id) || PESQUISADORES.find(b => b.id === id))?.genero === 'f' ? 'da' : 'do';
 for (const b of ROBOS) b.lim = { ...ESTILOS[b.estilo], moedas: b.andar === 4 ? MOEDAS : [b.gen.moeda] };
 export const limitesDe = id => ROBOS.find(b => b.id === id)?.lim;

@@ -7,7 +7,8 @@ import { humorPara } from './noticias.mjs';
 import { eventoForte } from './calendario.mjs';
 import { Indicadores, caracteristicas } from './indicadores.mjs';
 import { sinal, leitura, FAMILIAS } from './estrategias.mjs';
-import { prever, aprenderOnline, aprendizados } from './cerebro.mjs';
+import { prever, aprenderOnline, aprendizados, diagnostico } from './cerebro.mjs';
+import { registrarErro } from './pesquisa.mjs';
 import { r2, r6, usd, pct, num, hojeBR } from './util.mjs';
 
 function registrarDia(r, res) {
@@ -46,6 +47,11 @@ function vender(r, p, motivo) {
   else if (motivo === 'evento do calendário') licao(r, `Saí de ${NOME_MOEDA[m]} antes de evento forte do calendário (${pct(x)}). ${res >= 0 ? 'Guardei o lucro.' : 'Aceitei perda pequena para não arriscar.'}`);
   else if (motivo === 'notícia ruim') licao(r, `Saí de ${NOME_MOEDA[m]} porque o humor das notícias caiu para ${num(humorPara(m), 2)} (${pct(x)}).`);
   else if (res < 0) licao(r, `Saí de ${NOME_MOEDA[m]} pelo sinal da regra com ${pct(x)}.${ch}`);
+  if (res < 0) { // aprende com o erro: o que pesou contra e manda para o Centro de Pesquisa estudar o conserto
+    const diag = diagnostico(r.cerebro, e.x);
+    licao(r, `Errei em ${NOME_MOEDA[m]} (${pct(x)}).${diag ? ` O que mais pesou contra: ${diag}.` : ''} Pedi para a pesquisa estudar o conserto.`);
+    registrarErro(r, op, diag);
+  }
   const ap = aprendizados(r.cerebro); if (ap.length && Math.random() < 0.3) licao(r, 'Cérebro: ' + ap[0]);
   r.qtd = 0; r.custo = 0; r.moedaPos = null; r.topo = 0; r.entrada = null;
 }

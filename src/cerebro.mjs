@@ -50,3 +50,10 @@ export function aprendizados(c) {
     .map(o => `${o.v > 0 ? 'Acerta mais' : 'Erra mais'} com ${CARACTERISTICAS[o.i].nome} (peso ${o.v > 0 ? '+' : ''}${num(o.v, 2)}).`);
 }
 export const pesosNomeados = c => CARACTERISTICAS.map((f, i) => ({ id: f.id, nome: f.nome, w: c?.w?.[i] || 0 }));
+
+// Por que deu errado: as situações que mais puxaram a chance para baixo nesta entrada.
+export function diagnostico(c, x) {
+  if (!c || !x || c.n < 20) return '';
+  return c.w.map((w, i) => ({ v: w * x[i], i })).filter(o => o.i && !['hs', 'hc'].includes(CARACTERISTICAS[o.i].id) && o.v < -0.05)
+    .sort((a, b) => a.v - b.v).slice(0, 2).map(o => CARACTERISTICAS[o.i].nome).join(' e ');
+}
