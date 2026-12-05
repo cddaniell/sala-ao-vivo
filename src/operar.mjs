@@ -79,8 +79,10 @@ export function decidir() {
     if (!p || !I[m]) { ativ(r, 'aguardando', 'sem preço do mercado'); continue; }
     if (r.qtd <= 0 && agora - r.ultimaOp < CFG.esperaEntreOps * 1000) { ativ(r, 'aguardando', `pausa de ${Math.ceil((CFG.esperaEntreOps * 1000 - (agora - r.ultimaOp)) / 1000)} s entre operações`); continue; }
     const i = I[m].n - 1, s = sinal(g, I[m], i);
-    if (g.pausa >= 0.5 && ev) ativ(r, 'aguardando', 'evento forte no calendário');
-    else if (humorPara(m) < g.veto) ativ(r, 'aguardando', `notícias ruins (${num(humorPara(m), 2)})`);
+    // vendo notícias: a redação trouxe manchete forte, o humor vetou entradas ou há evento forte no calendário
+    if (r.noticiaAte > agora) ativ(r, 'noticias', r.noticiaDet || 'vendo as notícias');
+    else if (g.pausa >= 0.5 && ev) ativ(r, 'noticias', `acompanhando: ${ev.titulo || 'evento forte no calendário'}`);
+    else if (humorPara(m) < g.veto) ativ(r, 'noticias', `notícias ruins de ${NOME_MOEDA[m]} (humor ${num(humorPara(m), 2)})`);
     else ativ(r, 'analisando', leitura(g, I[m], i) || `lendo ${NOME_MOEDA[m]}`);
     if (s === 1 && r.caixa > 5) {
       const x = caracteristicas(I[m], i), treinado = r.cerebro.n >= 20, chance = treinado ? prever(r.cerebro.w, x) : null;
@@ -92,7 +94,7 @@ export function decidir() {
       }
       const val = r2(r.caixa * g.tamanho / 100), h = humorPara(m);
       r.caixa = r2(r.caixa - val); r.qtd = r6(val * (1 - CFG.taxa) / p); r.custo = p; r.topo = p; r.moedaPos = m; r.operacoes++; r.ultimaOp = agora;
-      r.entrada = { t: agora, x, chance, humor: h, valor: val };
+      r.entrada = { t: agora, x, chance, humor: h, valor: val }; r.noticiaAte = 0;
       r.status = `comprou ${usd(val)} de ${NOME_MOEDA[m]}`; ativ(r, 'operando', '');
       r.fala = `Comprei ${usd(val)} de ${NOME_MOEDA[m]} a ${usd(p)} (${FAMILIAS[g.estrategia].nome.split(' (')[0].toLowerCase()}). Humor das notícias: ${num(h, 2)}${chance != null ? `. Chance estimada pelo cérebro: ${num(chance * 100, 0)}%` : ''}.`;
       diario(r.id, r.fala);

@@ -1,7 +1,7 @@
 // Estado da sala (carteiras, velas, notícias, memória, cérebros) e eventos ao vivo para o site.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { CFG, MOEDAS, ROBOS } from './config.mjs';
+import { CFG, MOEDAS, ROBOS, REPORTERES } from './config.mjs';
 import { agoraISO, log, usd } from './util.mjs';
 import { descreve, normalizar, migrarGenoma } from './estrategias.mjs';
 import { novoCerebro } from './cerebro.mjs';
@@ -47,7 +47,7 @@ export async function carregar() {
   for (const b of ROBOS) {
     let r = S.robos.find(x => x.id === b.id);
     if (!r) { r = novoRobo(b); S.robos.push(r); }
-    Object.assign(r, { nome: b.nome, cor: b.cor, andar: b.andar, estilo: b.estilo, perfil: b.perfil, temas: b.temas });
+    Object.assign(r, { nome: b.nome, genero: b.genero, cor: b.cor, andar: b.andar, estilo: b.estilo, perfil: b.perfil, temas: b.temas });
     r.genoma = normalizar(migrarGenoma(r.genoma), b.lim);
     r.licoes = (r.licoes || []).map(l => typeof l === 'string' ? { t: S.criado, texto: l } : l);
     r.historico ||= []; r.cerebro ||= novoCerebro(); r.topo ||= r.custo || 0;
@@ -56,6 +56,14 @@ export async function carregar() {
     r.regras = descreve(r.genoma);
   }
   S.robos = S.robos.filter(r => ROBOS.some(b => b.id === r.id));
+  // redação: repórteres que leem as notícias e levam para as salas
+  S.reporteres ||= [];
+  for (const b of REPORTERES) {
+    let r = S.reporteres.find(x => x.id === b.id);
+    if (!r) { r = { id: b.id, enviadas: 0, lidas: 0, ultima: null, vistas: [] }; S.reporteres.push(r); }
+    Object.assign(r, { nome: b.nome, cor: b.cor, temas: b.temas, perfil: b.perfil, genero: b.genero });
+  }
+  S.reporteres = S.reporteres.filter(r => REPORTERES.some(b => b.id === r.id));
 }
 
 let salvando = false;

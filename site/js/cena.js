@@ -1,185 +1,437 @@
-// Cena 3D isométrica: o escritório de um andar (pessoas de terno nas mesas, telões, estante, cidade
-// pela janela) e o prédio inteiro com os 4 andares. Balões em HTML acompanham a cabeça de cada pessoa.
+// Cena 3D isométrica: o escritório inteiro num piso só. Corredor no meio; de um lado as salas de
+// Bitcoin, Ethereum, Solana, Dogecoin e BNB; do outro Ouro, Laboratório, Redação, o lounge (sinuca, TV,
+// sofá, bebedouro) e a sala do fundador com o painel de resultados de todas as salas.
+// Móveis do lounge e decoração: Kenney Furniture Kit (CC0, domínio público), em site/modelos.
+// Pessoas e mesas são feitas no código (pessoas.js). Balões em HTML acompanham a cabeça de cada pessoa.
 import * as THREE from 'three';
-import { pessoa, POSES, cadeira, mesa, planta, estante, textura, malha, caixa, M } from './pessoas.js';
-import { el, T, usd, sgn, pct, cls, NM, precoFmt } from './formato.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { pessoa, POSES, ALTURA_EM_PE, cadeira, mesa, planta, estante, textura, malha, caixa, M } from './pessoas.js';
+import { el, T, usd, sgn, pct, NM, precoFmt } from './formato.js';
 
 const OURO = 0xf5c542;
+const MODELOS = ['loungeSofa', 'loungeChairRelax', 'tableCoffee', 'cabinetTelevisionDoors', 'pottedPlant', 'bookcaseOpen', 'bookcaseClosedWide',
+  'lampRoundFloor', 'speaker', 'kitchenCoffeeMachine', 'kitchenFridgeBuiltIn', 'table', 'radio'];
 
-export function criarCena(palco, api) {
+export async function criarCena(palco, api) {
+  /* =================== renderizador, luz e utilitários =================== */
   const R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  const fraco = Math.min(innerWidth, innerHeight) < 500;
+  const fraco = Math.min(innerWidth, innerHeight) < 500 || (navigator.hardwareConcurrency || 8) <= 4;
   R.setPixelRatio(Math.min(devicePixelRatio, fraco ? 1.5 : 2));
-  R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.25;
-  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15;
+  R.shadowMap.enabled = !fraco; R.shadowMap.type = THREE.PCFSoftShadowMap;
   R.domElement.className = 'cena'; palco.prepend(R.domElement);
-  const sc = new THREE.Scene();
-  const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, -200, 400);
-  sc.add(new THREE.HemisphereLight(0xd0d8ff, 0x3a2c20, 2.1));
-  const sol = new THREE.DirectionalLight(0xfff1dc, 2.1); sol.position.set(-6, 14, 9); sol.castShadow = true;
-  sol.shadow.mapSize.set(fraco ? 1024 : 2048, fraco ? 1024 : 2048); Object.assign(sol.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 }); sol.shadow.bias = -0.0005; sol.shadow.normalBias = 0.02;
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x07080c);
+  const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, -300, 500);
+  sc.add(new THREE.HemisphereLight(0xdfe6ff, 0x3a3026, 2.2));
+  const sol = new THREE.DirectionalLight(0xfff1dc, 2.0); sol.position.set(-14, 30, 18); sol.castShadow = true;
+  sol.shadow.mapSize.set(4096, 2048); Object.assign(sol.shadow.camera, { left: -27, right: 27, top: 15, bottom: -15, near: 1, far: 90 }); sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.03;
   sc.add(sol, sol.target);
-  const neon = (pai, x1, z1, x2, z2, y, cor = OURO) => { const L = Math.hypot(x2 - x1, z2 - z1); const o = malha(pai, caixa(L, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: cor }), (x1 + x2) / 2, y, (z1 + z2) / 2); o.rotation.y = -Math.atan2(z2 - z1, x2 - x1); o.castShadow = false; return o; };
+  const estatico = new THREE.Group(), vivo = new THREE.Group(), mundo = new THREE.Group(), alvos = new THREE.Group();
+  sc.add(estatico, vivo, mundo, alvos);
+  const neon = (pai, x1, z1, x2, z2, y, cor = OURO, esp = 0.05) => { const Lg = Math.hypot(x2 - x1, z2 - z1); const o = malha(pai, caixa(Lg, esp, esp), new THREE.MeshBasicMaterial({ color: cor }), (x1 + x2) / 2, y, (z1 + z2) / 2); o.rotation.y = -Math.atan2(z2 - z1, x2 - x1); o.castShadow = false; return o; };
   const plano = (pai, w, h, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; pai.add(m); return m; };
+  const chao = (pai, w, d, mat, x, z, y = 0.002) => { const m = plano(pai, w, d, mat, x, y, z); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return m; };
+  const hex = c => '#' + new THREE.Color(c).getHexString();
+  const corNum = c => new THREE.Color(c).getHex();
 
-  /* =================== ESCRITÓRIO =================== */
-  // Cada andar tem o próprio ambiente: loft industrial (Bitcoin), futurista (Ethereum),
-  // clássico de luxo (Ouro) e laboratório high-tech. O cenário é remontado ao trocar de andar.
-  const W = 14, D = 10, HW = 3.2, escr = new THREE.Group(); sc.add(escr);
-  const amb = new THREE.Group(); escr.add(amb);
-  const telao = textura(1024, 512), painel = textura(512, 640);
-  let ledsEscr = [];
-  const leds = [];
+  /* =================== modelos gratuitos (Kenney, CC0) =================== */
+  const loader = new GLTFLoader(), KEN = {};
+  await Promise.all(MODELOS.map(n => loader.loadAsync(`modelos/${n}.glb`).then(g => {
+    const o = g.scene, b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+    o.position.set(-c.x, -b.min.y, -c.z); const w = new THREE.Group(); w.add(o); KEN[n] = w;
+  }).catch(e => console.warn('modelo', n, e))));
+  // escala 2 = tamanho certo ao lado das pessoas. "cores" troca a cor de um material do modelo (ex.: tecido do sofá).
+  function kenney(pai, nome, x, z, rot = 0, esc = 2, cores = {}) {
+    if (!KEN[nome]) return null;
+    const m = KEN[nome].clone(true); m.position.set(x, 0, z); m.rotation.y = rot; m.scale.setScalar(esc);
+    m.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; const k = cores[o.material.name]; if (k != null) { o.material = o.material.clone(); o.material.color.set(k); } });
+    pai.add(m); return m;
+  }
+
+  /* =================== texturas de piso e parede =================== */
   const ruido = (g, w, h, n, cor, tam = 2) => { for (let i = 0; i < n; i++) { g.fillStyle = cor(); g.fillRect(Math.random() * w, Math.random() * h, tam, tam); } };
   const repetir = (t, rx, ry) => { t.t.wrapS = t.t.wrapT = THREE.RepeatWrapping; t.t.repeat.set(rx, ry); return t; };
   const PISOS = {
-    madeira(base = 24) { const t = textura(1024, 1024), g = t.g; g.fillStyle = '#2a201a'; g.fillRect(0, 0, 1024, 1024);
+    madeira(base = 24, luz = 1) { const t = textura(1024, 1024), g = t.g; g.fillStyle = '#2a201a'; g.fillRect(0, 0, 1024, 1024);
       for (let y = 0; y < 1024; y += 64) for (let x = -((y / 64) % 3) * 120; x < 1024; x += 360) {
-        g.fillStyle = `hsl(${base},${22 + Math.random() * 8}%,${(22 + Math.random() * 10) * 0.6}%)`; g.fillRect(x + 2, y + 2, 356, 60);
-        g.strokeStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(x + 10, y + 12 + k * 12 + Math.random() * 4); g.bezierCurveTo(x + 120, y + 8 + k * 13, x + 240, y + 18 + k * 11, x + 350, y + 10 + k * 12); g.stroke(); } }
-      return repetir(t, W / 5, D / 5); },
+        g.fillStyle = `hsl(${base},${22 + Math.random() * 8}%,${(22 + Math.random() * 10) * 0.6 * luz}%)`; g.fillRect(x + 2, y + 2, 356, 60);
+        g.strokeStyle = 'rgba(0,0,0,.22)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(x + 10, y + 12 + k * 12 + Math.random() * 4); g.bezierCurveTo(x + 120, y + 8 + k * 13, x + 240, y + 18 + k * 11, x + 350, y + 10 + k * 12); g.stroke(); } }
+      return repetir(t, 1.8, 1.6); },
     concreto() { const t = textura(512, 512), g = t.g; g.fillStyle = '#4a4c52'; g.fillRect(0, 0, 512, 512);
       ruido(g, 512, 512, 9000, () => `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${Math.random() * 0.08})`, 3);
-      g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.strokeRect(0, 0, 512, 512); return repetir(t, W / 3.5, D / 3.5); },
-    neon(cor) { const t = textura(512, 512), g = t.g; g.fillStyle = '#0c0d18'; g.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = `hsl(240,25%,${7 + Math.random() * 4}%)`; g.fillRect(i * 128 + 3, j * 128 + 3, 122, 122); }
+      g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.strokeRect(0, 0, 512, 512); return repetir(t, 2.6, 2.3); },
+    neon(cor, fundo = 240) { const t = textura(512, 512), g = t.g; g.fillStyle = '#0c0d18'; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = `hsl(${fundo},25%,${7 + Math.random() * 4}%)`; g.fillRect(i * 128 + 3, j * 128 + 3, 122, 122); }
       g.strokeStyle = cor; g.globalAlpha = 0.45; g.lineWidth = 2; for (let i = 0; i <= 512; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); } g.globalAlpha = 1;
-      return repetir(t, W / 4, D / 4); },
-    marmore() { const t = textura(1024, 1024), g = t.g; g.fillStyle = '#e6dfd2'; g.fillRect(0, 0, 1024, 1024);
-      for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(120,110,95,${0.08 + Math.random() * 0.2})`; g.lineWidth = 0.6 + Math.random() * 2; g.beginPath(); let x = Math.random() * 1024, y = Math.random() * 1024; g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (Math.random() - 0.3) * 140; y += (Math.random() - 0.5) * 140; g.lineTo(x, y); } g.stroke(); }
-      g.strokeStyle = 'rgba(90,80,60,.35)'; g.lineWidth = 3; for (let i = 0; i <= 1024; i += 256) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.moveTo(0, i); g.lineTo(1024, i); g.stroke(); }
-      return repetir(t, W / 6, D / 6); },
+      return repetir(t, 2.2, 2); },
+    marmore(claro = true) { const t = textura(1024, 1024), g = t.g; g.fillStyle = claro ? '#e6dfd2' : '#1d1b1f'; g.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 40; i++) { g.strokeStyle = claro ? `rgba(120,110,95,${0.08 + Math.random() * 0.2})` : `rgba(212,175,55,${0.06 + Math.random() * 0.18})`; g.lineWidth = 0.6 + Math.random() * 2; g.beginPath(); let x = Math.random() * 1024, y = Math.random() * 1024; g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (Math.random() - 0.3) * 140; y += (Math.random() - 0.5) * 140; g.lineTo(x, y); } g.stroke(); }
+      g.strokeStyle = claro ? 'rgba(90,80,60,.35)' : 'rgba(0,0,0,.5)'; g.lineWidth = 3; for (let i = 0; i <= 1024; i += 256) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1024); g.moveTo(0, i); g.lineTo(1024, i); g.stroke(); }
+      return repetir(t, 1.5, 1.3); },
     branco() { const t = textura(512, 512), g = t.g; g.fillStyle = '#d9dde3'; g.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(215,12%,${84 + Math.random() * 5}%)`; g.fillRect(i * 256 + 2, j * 256 + 2, 252, 252); }
-      return repetir(t, W / 2.5, D / 2.5); },
+      return repetir(t, 3.6, 3.2); },
+    hexagono(cor) { const t = textura(512, 512), g = t.g; g.fillStyle = '#121214'; g.fillRect(0, 0, 512, 512); g.strokeStyle = cor; g.lineWidth = 3;
+      const r = 32, hh = r * Math.sqrt(3);
+      for (let y = -hh; y < 512 + hh; y += hh) for (let x = -r * 3, k = 0; x < 512 + r * 3; x += r * 1.5, k++) { const yy = y + (k % 2 ? hh / 2 : 0); g.globalAlpha = 0.18 + Math.random() * 0.25; g.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r * 0.92, yy + Math.sin(a) * r * 0.92); } g.closePath(); g.stroke(); }
+      g.globalAlpha = 1; return repetir(t, 2.4, 2.1); },
+    carpete(cor) { const t = textura(256, 256), g = t.g; g.fillStyle = cor; g.fillRect(0, 0, 256, 256); ruido(g, 256, 256, 6000, () => `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${Math.random() * 0.07})`, 2); return repetir(t, 6, 5); },
+    corredor() { const t = textura(512, 256), g = t.g; g.fillStyle = '#2c2f37'; g.fillRect(0, 0, 512, 256);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(222,9%,${19 + Math.random() * 4}%)`; g.fillRect(i * 128 + 2, j * 128 + 2, 124, 124); }
+      return repetir(t, 22, 1.5); },
   };
   const PAREDES = {
     tijolo() { const t = textura(512, 512), g = t.g; g.fillStyle = '#3b2620'; g.fillRect(0, 0, 512, 512);
       for (let y = 0, l = 0; y < 512; y += 32, l++) for (let x = (l % 2) * -32; x < 512; x += 64) { g.fillStyle = `hsl(${10 + Math.random() * 10},${38 + Math.random() * 15}%,${22 + Math.random() * 10}%)`; g.fillRect(x + 2, y + 2, 60, 28); }
-      return repetir(t, W / 3, HW / 3); },
-    faixas(cor) { const t = textura(512, 256), g = t.g; g.fillStyle = '#12142a'; g.fillRect(0, 0, 512, 256);
-      for (let x = 0; x < 512; x += 64) { g.fillStyle = '#181b36'; g.fillRect(x + 4, 0, 56, 256); } g.fillStyle = cor; g.globalAlpha = 0.5; for (let x = 62; x < 512; x += 128) g.fillRect(x, 0, 3, 256); g.globalAlpha = 1;
-      return repetir(t, W / 4, 1); },
-    lambri() { const t = textura(512, 512), g = t.g; g.fillStyle = '#1e3328'; g.fillRect(0, 0, 512, 512);
+      return repetir(t, 3, 1); },
+    faixas(cor, fundo = '#12142a', faixa = '#181b36') { const t = textura(512, 256), g = t.g; g.fillStyle = fundo; g.fillRect(0, 0, 512, 256);
+      for (let x = 0; x < 512; x += 64) { g.fillStyle = faixa; g.fillRect(x + 4, 0, 56, 256); } g.fillStyle = cor; g.globalAlpha = 0.5; for (let x = 62; x < 512; x += 128) g.fillRect(x, 0, 3, 256); g.globalAlpha = 1;
+      return repetir(t, 2.2, 1); },
+    lambri(verde = '#1e3328') { const t = textura(512, 512), g = t.g; g.fillStyle = verde; g.fillRect(0, 0, 512, 512);
       g.fillStyle = '#3b2618'; g.fillRect(0, 300, 512, 212); g.strokeStyle = '#2a1a10'; g.lineWidth = 6; for (let x = 0; x < 512; x += 128) g.strokeRect(x + 14, 320, 100, 170);
       g.fillStyle = '#b8902f'; g.fillRect(0, 292, 512, 8); g.strokeStyle = 'rgba(184,144,47,.25)'; g.lineWidth = 3; for (let x = 0; x < 512; x += 128) g.strokeRect(x + 14, 30, 100, 240);
-      return repetir(t, W / 3, 1); },
-    claro() { const t = textura(256, 256), g = t.g; g.fillStyle = '#c9ced6'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#bfc5ce'; g.fillRect(0, 0, 256, 6); return repetir(t, W / 2, 1); },
+      return repetir(t, 3, 1); },
+    claro(cor = '#c9ced6') { const t = textura(256, 256), g = t.g; g.fillStyle = cor; g.fillRect(0, 0, 256, 256); g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(0, 0, 256, 6); return repetir(t, 4, 1); },
   };
-  const CEUS = { // cores do céu pela janela
-    entardecer: ['#2a1630', '#7a3b2a', '#f08a3c'], noite: ['#090a24', '#1d1a4a', '#4b2a6e'], dourado: ['#1c1530', '#6b3f2a', '#e0a050'], dia: ['#0f2a4a', '#2f6e9a', '#8fd0e0'],
-  };
-  const TEMAS = {
-    1: { nome: 'Loft industrial', piso: () => PISOS.concreto(), parede: () => PAREDES.tijolo(), neon: 0xf7931a, tapete: ['#1d1e22', '#f7931a'], luz: 0xffc58a, ceu: 'entardecer', sofa: 0x5a3a24, exp: 1.25, extra: 'industrial' },
-    2: { nome: 'Futurista', piso: () => PISOS.neon('#8b8cf8'), parede: () => PAREDES.faixas('#8b8cf8'), neon: 0x8b8cf8, tapete: null, luz: 0xb9b8ff, ceu: 'noite', sofa: 0xe9e9f2, exp: 1.3, extra: 'holograma' },
-    3: { nome: 'Clássico de luxo', piso: () => PISOS.marmore(), parede: () => PAREDES.lambri(), neon: 0xf5c542, tapete: ['#5a1420', '#d4af37'], luz: 0xffd99a, ceu: 'dourado', sofa: 0x234a36, exp: 1.05, extra: 'cofre' },
-    4: { nome: 'Laboratório', piso: () => PISOS.branco(), parede: () => PAREDES.claro(), neon: 0x34d399, tapete: null, luz: 0xe6f6ff, ceu: 'dia', sofa: 0x37474f, exp: 0.95, extra: 'lab' },
-  };
-  const pisoPredio = PISOS.madeira();
-  const cidade = (ceu) => { const t = textura(1024, 400), g = t.g, gr = g.createLinearGradient(0, 0, 0, 400); CEUS[ceu].forEach((c, i) => gr.addColorStop(i / 2, c)); g.fillStyle = gr; g.fillRect(0, 0, 1024, 400);
-    if (ceu !== 'dia') for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.7})`; g.fillRect(Math.random() * 1024, Math.random() * 140, 1.5, 1.5); }
-    for (let camada = 0; camada < 2; camada++) for (let x = 0; x < 1024;) {
-      const w = 40 + Math.random() * 70, h = 120 + Math.random() * (camada ? 200 : 140), y = 400 - h;
+  const cidade = (ceu) => { const C = { entardecer: ['#2a1630', '#7a3b2a', '#f08a3c'], noite: ['#090a24', '#1d1a4a', '#4b2a6e'], dia: ['#0f2a4a', '#2f6e9a', '#8fd0e0'] }[ceu];
+    const t = textura(512, 256), g = t.g, gr = g.createLinearGradient(0, 0, 0, 256); C.forEach((c, i) => gr.addColorStop(i / 2, c)); g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
+    if (ceu !== 'dia') for (let i = 0; i < 50; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.7})`; g.fillRect(Math.random() * 512, Math.random() * 90, 1.5, 1.5); }
+    for (let camada = 0; camada < 2; camada++) for (let x = 0; x < 512;) {
+      const w = 22 + Math.random() * 40, h = 70 + Math.random() * (camada ? 130 : 90), y = 256 - h;
       g.fillStyle = ceu === 'dia' ? (camada ? '#33475c' : '#5a7389') : camada ? '#0d0f1a' : '#171a2c'; g.fillRect(x, y, w, h);
-      for (let yy = y + 8; yy < 396; yy += 12) for (let xx = x + 5; xx < x + w - 6; xx += 10) if (Math.random() < (ceu === 'dia' ? 0.12 : camada ? 0.38 : 0.2)) { g.fillStyle = ceu === 'dia' ? '#9fc7e8' : Math.random() < 0.75 ? '#ffd98a' : '#9fc7ff'; g.globalAlpha = 0.5 + Math.random() * 0.5; g.fillRect(xx, yy, 5, 6); g.globalAlpha = 1; }
-      x += w + (camada ? 4 : 20);
+      for (let yy = y + 6; yy < 252; yy += 9) for (let xx = x + 4; xx < x + w - 4; xx += 7) if (Math.random() < (ceu === 'dia' ? 0.12 : camada ? 0.38 : 0.2)) { g.fillStyle = ceu === 'dia' ? '#9fc7e8' : Math.random() < 0.75 ? '#ffd98a' : '#9fc7ff'; g.globalAlpha = 0.5 + Math.random() * 0.5; g.fillRect(xx, yy, 3, 4); g.globalAlpha = 1; }
+      x += w + (camada ? 3 : 12);
     } return t; };
-  const hex = c => '#' + new THREE.Color(c).getHexString();
 
-  function montarAmbiente(n) {
-    const T = TEMAS[n] || TEMAS[1];
-    amb.traverse(o => { if (o.material?.map && o.material.map !== telao.t && o.material.map !== painel.t) o.material.map.dispose(); });
-    amb.clear(); ledsEscr = [];
-    R.toneMappingExposure = T.exp;
-    const chao = plano(amb, W, D, new THREE.MeshStandardMaterial({ map: T.piso().t, roughness: n === 2 ? 0.25 : n === 3 ? 0.3 : 0.6, metalness: n === 2 ? 0.3 : 0.05 }), 0, 0.001, 0); chao.rotation.x = -Math.PI / 2; chao.receiveShadow = true;
-    malha(amb, caixa(W + 0.2, 0.3, D + 0.2), M(0x16171c), 0, -0.15, 0);
-    if (T.tapete) { const tap = textura(256, 256), g = tap.g; g.fillStyle = T.tapete[0]; g.fillRect(0, 0, 256, 256); g.strokeStyle = T.tapete[1]; g.globalAlpha = 0.7; g.lineWidth = 5; g.strokeRect(12, 12, 232, 232); g.lineWidth = 2; g.strokeRect(24, 24, 208, 208); g.globalAlpha = 1;
-      const tp = plano(amb, 9.6, 7.6, new THREE.MeshStandardMaterial({ map: tap.t, roughness: 1 }), -0.1, 0.006, 0.2); tp.rotation.x = -Math.PI / 2; tp.receiveShadow = true; }
-    // paredes com textura do tema
-    const tf = T.parede(), tl = T.parede(); tl.t.repeat.set(D / (W / tf.t.repeat.x), tf.t.repeat.y);
-    malha(amb, caixa(W, HW, 0.2), new THREE.MeshStandardMaterial({ map: tf.t, roughness: 0.9 }), 0, HW / 2, -D / 2 - 0.1);
-    malha(amb, caixa(0.2, HW, D), new THREE.MeshStandardMaterial({ map: tl.t, roughness: 0.9 }), -W / 2 - 0.1, HW / 2, 0);
-    // janela
-    plano(amb, 5.2, 2, new THREE.MeshBasicMaterial({ map: cidade(T.ceu).t }), 3.6, 1.85, -D / 2 + 0.005);
-    const caix = M(n === 3 ? 0x3b2618 : n === 4 ? 0xe9edf2 : 0x0e0f13);
-    malha(amb, caixa(5.4, 0.08, 0.1), caix, 3.6, 0.82, -D / 2 + 0.04); malha(amb, caixa(5.4, 0.08, 0.1), caix, 3.6, 2.88, -D / 2 + 0.04);
-    for (let i = 0; i <= 4; i++) malha(amb, caixa(0.06, 2.1, 0.08), caix, 1 + i * 1.3, 1.85, -D / 2 + 0.04);
-    // telão do andar e painel de setores
-    malha(amb, caixa(4.6, 2.4, 0.1), M(n === 3 ? 0x2a1a10 : 0x050507), -2.9, 1.85, -D / 2 + 0.05);
-    plano(amb, 4.4, 2.2, new THREE.MeshBasicMaterial({ map: telao.t }), -2.9, 1.85, -D / 2 + 0.105);
-    malha(amb, caixa(0.08, 2.75, 2.3), M(0x050507), -W / 2 + 0.04, 1.65, -2.55);
-    plano(amb, 2.16, 2.7, new THREE.MeshBasicMaterial({ map: painel.t }), -W / 2 + 0.085, 1.65, -2.55, Math.PI / 2);
-    const logo = textura(256, 256); { const g = logo.g, c = hex(T.neon); g.strokeStyle = c; g.lineWidth = 14; g.lineCap = g.lineJoin = 'round'; g.shadowColor = c; g.shadowBlur = 20; g.strokeRect(30, 30, 196, 196); g.beginPath(); g.moveTo(60, 170); g.lineTo(105, 118); g.lineTo(140, 146); g.lineTo(196, 84); g.stroke(); g.beginPath(); g.moveTo(166, 84); g.lineTo(196, 84); g.lineTo(196, 114); g.stroke(); }
-    plano(amb, 1.1, 1.1, new THREE.MeshBasicMaterial({ map: logo.t, transparent: true }), -W / 2 + 0.09, 2.1, -0.6, Math.PI / 2);
-    estante(amb, -W / 2 + 0.25, 1.5, Math.PI / 2);
-    // neon do tema nas bordas
-    neon(amb, -W / 2, D / 2, W / 2, D / 2, 0.03, T.neon); neon(amb, W / 2, D / 2, W / 2, -D / 2, 0.03, T.neon);
-    neon(amb, -W / 2, -D / 2 + 0.02, W / 2, -D / 2 + 0.02, HW, T.neon); neon(amb, -W / 2 + 0.02, -D / 2, -W / 2 + 0.02, D / 2, HW, T.neon);
-    // plantas, sofá, rack e bebedouro com as cores do tema
-    planta(amb, -W / 2 + 0.6, D / 2 - 0.6, 1.1); planta(amb, W / 2 - 0.6, -D / 2 + 0.6, 1.2); planta(amb, W / 2 - 0.6, D / 2 - 0.7, 0.9); planta(amb, -W / 2 + 0.6, -D / 2 + 0.6);
-    { const s = new THREE.Group(); s.position.set(-W / 2 + 1, 0, 3.6); amb.add(s); const tec = M(T.sofa, { roughness: n === 1 ? 0.5 : 0.95 });
-      malha(s, caixa(0.9, 0.42, 2.2), tec, 0, 0.3, 0); malha(s, caixa(0.25, 0.55, 2.2), tec, -0.35, 0.7, 0); for (const z of [-1.1, 1.1]) malha(s, caixa(0.9, 0.55, 0.2), tec, 0, 0.4, z);
-      malha(s, caixa(0.7, 0.05, 1.1), M(n === 4 ? 0xf2f4f7 : 0x3a2c22), 1.2, 0.42, 0); malha(s, caixa(0.06, 0.4, 0.06), M(0x15161a), 1.2, 0.2, 0); malha(s, caixa(0.25, 0.04, 0.3), M(0xd9d4c7), 1.15, 0.46, -0.2); }
-    { const r = new THREE.Group(); r.position.set(W / 2 - 0.7, 0, -1.2); amb.add(r); malha(r, caixa(0.8, 2.3, 0.9), M(0x0f1015, { roughness: 0.4, metalness: 0.4 }), 0, 1.15, 0);
-      for (let i = 0; i < 10; i++) { malha(r, caixa(0.02, 0.16, 0.8), M(0x1d1f27), -0.41, 0.3 + i * 0.2, 0); for (let j = 0; j < 3; j++) ledsEscr.push(malha(r, caixa(0.01, 0.03, 0.05), new THREE.MeshBasicMaterial({ color: [T.neon, 0xf5c542, 0x60a5fa][j] }), -0.425, 0.3 + i * 0.2, -0.3 + j * 0.1)); } }
-    { const b = new THREE.Group(); b.position.set(W / 2 - 0.6, 0, 1.6); amb.add(b); malha(b, caixa(0.5, 1.05, 0.5), M(0xe8e9ee), 0, 0.53, 0); malha(b, new THREE.CylinderGeometry(0.2, 0.2, 0.5, 16), M(0x7cc4ff, { transparent: true, opacity: 0.55, roughness: 0.1 }), 0, 1.31, 0); }
-    // detalhes próprios de cada andar
-    if (T.extra === 'industrial') { // tubulação no alto das paredes e luminárias pendentes
-      const metal = M(0x2b2d33, { metalness: 0.7, roughness: 0.4 });
-      for (const y of [2.75, 2.95]) { const t = malha(amb, new THREE.CylinderGeometry(0.06, 0.06, W, 10), metal, 0, y, -D / 2 + 0.25); t.rotation.z = Math.PI / 2; }
-      for (const [x, z] of [[-2.6, -2.1], [2.4, -2.1], [-2.6, 1.8], [2.4, 1.8]]) { malha(amb, new THREE.CylinderGeometry(0.008, 0.008, 1.0, 4), metal, x, 2.7, z + 0.7); malha(amb, new THREE.ConeGeometry(0.25, 0.22, 16, 1, true), M(0x1b1c20, { side: THREE.DoubleSide, metalness: 0.6 }), x, 2.15, z + 0.7); malha(amb, new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc070 }), x, 2.05, z + 0.7); }
-      const placa = textura(512, 128); { const g = placa.g; g.font = '800 72px Sora,sans-serif'; g.fillStyle = '#f7931a'; g.shadowColor = '#f7931a'; g.shadowBlur = 24; g.fillText('₿ BITCOIN', 40, 92); }
-      plano(amb, 2.4, 0.6, new THREE.MeshBasicMaterial({ map: placa.t, transparent: true }), -W / 2 + 0.1, 2.7, 2.2, Math.PI / 2);
-    }
-    if (T.extra === 'holograma') { // diamante do Ethereum flutuando e faixas de luz no chão
-      const d = malha(amb, new THREE.OctahedronGeometry(0.6, 0), new THREE.MeshStandardMaterial({ color: 0x8b8cf8, emissive: 0x5b5cf0, emissiveIntensity: 0.9, transparent: true, opacity: 0.75, metalness: 0.3, roughness: 0.2 }), -W / 2 + 1.6, 1.7, 3.6); d.scale.y = 1.6; d.castShadow = false; d.userData.gira = true;
-      malha(amb, new THREE.CylinderGeometry(0.5, 0.6, 0.12, 24), M(0x1a1b2e, { metalness: 0.6 }), -W / 2 + 1.6, 0.06, 3.6);
-      for (const z of [-3.6, 3.9]) neon(amb, -W / 2 + 0.4, z, W / 2 - 0.4, z, 0.01, 0x22d3ee);
-    }
-    if (T.extra === 'cofre') { // pilha de barras de ouro num pedestal e lustre
-      const ouro = M(0xd4af37, { metalness: 0.9, roughness: 0.25, emissive: 0x3a2a00, emissiveIntensity: 0.4 });
-      const ped = new THREE.Group(); ped.position.set(-W / 2 + 2.6, 0, 3.6); amb.add(ped); malha(ped, caixa(0.8, 0.9, 0.8), M(0x2a1a10, { roughness: 0.4 }), 0, 0.45, 0);
-      for (let c = 0; c < 3; c++) for (let i = 0; i < 3 - c; i++) malha(ped, caixa(0.22, 0.08, 0.11), ouro, -0.12 + i * 0.24 + c * 0.12, 0.94 + c * 0.08, 0);
-      for (const [x, z] of [[-W / 2 + 2.2, 2.4]]) { malha(amb, new THREE.TorusGeometry(0.5, 0.03, 8, 24), ouro, x, 2.7, z).rotation.x = Math.PI / 2; for (let i = 0; i < 8; i++) malha(amb, new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff1c0 }), x + Math.cos(i * 0.785) * 0.5, 2.62, z + Math.sin(i * 0.785) * 0.5); }
-    }
-    if (T.extra === 'lab') { // quadro branco com fórmulas e bancada
-      const q = textura(512, 320); { const g = q.g; g.fillStyle = '#f7f9fb'; g.fillRect(0, 0, 512, 320); g.fillStyle = '#1f6f5a'; g.font = '600 30px "Inter Tight",sans-serif'; ['p = 1/(1+e^-w·x)', 'nota = ret − ½·queda', 'RSI = 100 − 100/(1+RS)', 'walk-forward: A → B → C'].forEach((t, i) => g.fillText(t, 24, 60 + i * 66)); g.strokeStyle = '#34d399'; g.lineWidth = 3; g.beginPath(); g.moveTo(330, 300); for (let x = 330; x < 500; x += 10) g.lineTo(x, 300 - Math.pow((x - 330) / 170, 2) * 120 - Math.random() * 8); g.stroke(); }
-      malha(amb, caixa(0.06, 1.3, 2.1), M(0x9aa3ad), -W / 2 + 0.05, 1.8, 2.6); plano(amb, 2, 1.2, new THREE.MeshBasicMaterial({ map: q.t }), -W / 2 + 0.09, 1.8, 2.6, Math.PI / 2);
-      const bancada = new THREE.Group(); bancada.position.set(W / 2 - 1.2, 0, 3.3); amb.add(bancada); malha(bancada, caixa(1.2, 0.9, 2), M(0xf2f4f7), 0, 0.45, 0);
-      for (let i = 0; i < 3; i++) malha(bancada, new THREE.CylinderGeometry(0.06, 0.06, 0.3, 10), M([0x34d399, 0x60a5fa, 0xf5c542][i], { transparent: true, opacity: 0.7, emissive: [0x34d399, 0x60a5fa, 0xf5c542][i], emissiveIntensity: 0.4 }), -0.2, 1.05, -0.5 + i * 0.5);
-    }
-    for (const [x, z] of [[-2.6, 0], [2.4, 0]]) { const l = new THREE.PointLight(T.luz, 6, 9, 1.4); l.position.set(x, 3, z); amb.add(l); }
-    leds.length = 0; leds.push(...ledsEscr, ...ledsPredio);
-    girando = []; amb.traverse(o => { if (o.userData.gira) girando.push(o); });
+  /* =================== planta do piso =================== */
+  // 10 salas de 9 x 8 em duas fileiras, com um corredor de 3 no meio (z de -1,5 a 1,5).
+  const RW = 9, RD = 8, CZ = 1.5, X0 = -22.5, PISO_W = RW * 5, PISO_D = RD * 2 + CZ * 2;
+  const A = () => api.estado()?.andares || [];
+  const TEMAS = {
+    1: { piso: () => PISOS.concreto(), parede: () => PAREDES.tijolo(), ceu: 'entardecer', extra: 'industrial' },
+    2: { piso: () => PISOS.neon('#8b8cf8'), parede: () => PAREDES.faixas('#8b8cf8'), ceu: 'noite', extra: 'eth' },
+    5: { piso: () => PISOS.neon('#14f195', 275), parede: () => PAREDES.faixas('#14f195', '#120c22', '#1d1236'), ceu: 'noite', extra: 'sol' },
+    6: { piso: () => PISOS.madeira(38, 1.25), parede: () => PAREDES.claro('#e9d9a6'), ceu: 'dia', extra: 'doge' },
+    7: { piso: () => PISOS.hexagono('#f3ba2f'), parede: () => PAREDES.faixas('#f3ba2f', '#141414', '#1c1c1c'), ceu: 'noite', extra: 'bnb' },
+    3: { piso: () => PISOS.marmore(true), parede: () => PAREDES.lambri(), ceu: 'entardecer', extra: 'ouro' },
+    4: { piso: () => PISOS.branco(), parede: () => PAREDES.claro(), ceu: 'dia', extra: 'lab' },
+    8: { piso: () => PISOS.carpete('#2d3646'), parede: () => PAREDES.claro('#aeb6c4'), ceu: 'dia', extra: 'redacao' },
+    lounge: { piso: () => PISOS.madeira(24), parede: () => PAREDES.faixas('#f5c542', '#1d1a16', '#25211b'), ceu: 'entardecer', extra: 'lounge' },
+    dan: { piso: () => PISOS.marmore(false), parede: () => PAREDES.lambri('#1a1420'), ceu: 'noite', extra: 'dan' },
+  };
+  const INFO = { lounge: { nome: 'Lounge', simbolo: '☕', cor: '#f5c542' }, dan: { nome: 'Sala do Fundador', simbolo: '♛', cor: '#f5c542' } };
+  const SALAS = {};
+  const NORTE = [1, 2, 5, 6, 7], SUL = [3, 4, 8, 'lounge', 'dan'];
+  function def(k, i, lado) {
+    const cx = X0 + i * RW + RW / 2, cz = lado * (CZ + RD / 2), zc = lado * CZ; // zc: parede do lado do corredor
+    const dx = k === 'lounge' ? -3.3 : 3.5, s = { k, cx, cz, lado, x0: cx - RW / 2, x1: cx + RW / 2, zc, zf: lado * (CZ + RD) };
+    s.porta = { x: cx + dx, zIn: zc + lado * 0.8, zOut: zc - lado * 0.75 };
+    SALAS[k] = s;
   }
-  let girando = [];
-  const ledsPredio = [];
+  NORTE.forEach((k, i) => def(k, i, -1)); SUL.forEach((k, i) => def(k, i, 1));
+  const L = (s, x, z) => new THREE.Vector3(s.cx + x, 0, s.cz + z); // posição local da sala → mundo
 
-  /* ---------- pessoas e mesas do andar ---------- */
-  const VAGAS = [[-2.6, -2.1], [2.4, -2.1], [-2.6, 1.8], [2.4, 1.8]];
-  const grupoMesas = new THREE.Group(); escr.add(grupoMesas);
-  let gente = [];
-  const robos = () => api.estado()?.robos || [];
-  const rb = id => robos().find(r => r.id === id);
-  let ambAtual = 0;
-  function montarAndar() {
-    if (ambAtual !== api.andar()) { ambAtual = api.andar(); montarAmbiente(ambAtual); }
-    grupoMesas.clear(); gente.forEach(p => p.balao.remove()); gente = [];
-    const rs = robos().filter(r => r.andar === api.andar());
-    rs.forEach((r, i) => {
-      const [x, z] = VAGAS[i % VAGAS.length], base = new THREE.Group(); base.position.set(x, 0, z); base.scale.setScalar(1.3); grupoMesas.add(base);
-      cadeira(base); const m = mesa(base, new THREE.Color(r.cor).getHex()); const p = pessoa(r.id, new THREE.Color(r.cor).getHex()); base.add(p.g);
-      base.traverse(o => { o.userData.id = r.id; });
-      // anel de destaque no chão
-      const anel = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.66, 40), new THREE.MeshBasicMaterial({ color: r.cor, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
-      anel.rotation.x = -Math.PI / 2; anel.position.set(0, 0.012, 0.1); base.add(anel);
-      const balao = el('button', 'balao esp'); balao.style.setProperty('--c', r.cor); balao.onclick = () => api.escolher(r.id); palco.append(balao);
-      gente.push({ id: r.id, base, m, p, anel, balao, fase: i * 1.7, pose: 'digitar', ate: 0, olhar: 0, flash: null, chave: '' });
+  /* =================== construção do escritório =================== */
+  const paineis = {}, telasDan = {}, girar = [], piscar = [];
+  const vidro = new THREE.MeshStandardMaterial({ color: 0xa8c8ff, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide });
+  const metal = M(0x2a2d35, { metalness: 0.6, roughness: 0.35 });
+  function divisoria(pai, x1, z1, x2, z2, h = 2.6, cor = null, buracos = []) {
+    // parede de vidro com caixilho; "buracos" = trechos [a,b] (distância a partir do início) sem vidro (portas)
+    const Lt = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / Lt, uz = (z2 - z1) / Lt;
+    let ini = 0; const trechos = [];
+    for (const [a, b] of [...buracos].sort((p, q) => p[0] - q[0])) { if (a > ini) trechos.push([ini, a]); ini = b; }
+    if (ini < Lt) trechos.push([ini, Lt]);
+    for (const [a, b] of trechos) {
+      const ax = x1 + ux * a, az = z1 + uz * a, bx = x1 + ux * b, bz = z1 + uz * b, mx = (ax + bx) / 2, mz = (az + bz) / 2, w = b - a, rot = -Math.atan2(bz - az, bx - ax);
+      const v = plano(pai, w, h - 0.15, vidro, mx, 0.15 + (h - 0.15) / 2, mz); v.rotation.y = rot; v.userData.vidro = true;
+      malha(pai, caixa(w, 0.15, 0.1), metal, mx, 0.075, mz).rotation.y = rot;
+      malha(pai, caixa(w, 0.06, 0.08), metal, mx, h, mz).rotation.y = rot;
+      const nps = Math.max(1, Math.ceil(w / 1.8));
+      for (let i = 0; i <= nps; i++) { const d = a + w * i / nps; malha(pai, caixa(0.06, h, 0.06), metal, x1 + ux * d, h / 2, z1 + uz * d); }
+      if (cor) neon(pai, ax, az, bx, bz, h + 0.04, cor, 0.04);
+    }
+  }
+  function tapete(s, simbolo, cor, w = 6.6, d = 5.4, z = -0.4) {
+    const t = textura(1024, 840), g = t.g, c = hex(cor);
+    g.fillStyle = 'rgba(10,11,16,.92)'; g.fillRect(0, 0, 1024, 840);
+    g.strokeStyle = c; g.globalAlpha = 0.8; g.lineWidth = 14; g.strokeRect(24, 24, 976, 792); g.lineWidth = 4; g.strokeRect(54, 54, 916, 732); g.globalAlpha = 1;
+    g.beginPath(); g.arc(512, 420, 230, 0, Math.PI * 2); g.fillStyle = c + '22'; g.fill(); g.lineWidth = 10; g.strokeStyle = c; g.stroke();
+    g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${simbolo.length > 1 ? 220 : 300}px Sora, "Segoe UI Symbol", sans-serif`; g.fillText(simbolo, 512, 432);
+    chao(estatico, w, d, new THREE.MeshStandardMaterial({ map: t.t, roughness: 1, transparent: true }), s.cx, s.cz + z, 0.008);
+  }
+  function placaChao(s, texto, cor) { // nome da sala pintado no corredor, na frente da porta
+    const t = textura(512, 96), g = t.g;
+    g.font = '800 46px Sora, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = cor; g.globalAlpha = 0.85; g.fillText(texto.toUpperCase(), 256, 50);
+    chao(estatico, 3.4, 0.64, new THREE.MeshBasicMaterial({ map: t.t, transparent: true, depthWrite: false }), s.porta.x + (s.k === 'lounge' ? 2.1 : -2.1), s.porta.zOut, 0.012);
+  }
+  function painelParede(s, w = 3.0, h = 1.7) { // painel com o lucro do dia da sala, na parede do fundo, virado para a câmera
+    const t = textura(768, 432), x = s.lado === 1 ? -0.9 : 0, z = s.lado === -1 ? -RD / 2 + 0.16 : -RD / 2 + 0.3, p = L(s, x, z);
+    malha(vivo, caixa(w + 0.14, h + 0.14, 0.08), M(0x050507), p.x, 1.95, p.z - 0.05);
+    plano(vivo, w, h, new THREE.MeshBasicMaterial({ map: t.t, toneMapped: false }), p.x, 1.95, p.z);
+    return t;
+  }
+
+  function montarEscritorio() {
+    malha(estatico, caixa(PISO_W + 0.6, 0.4, PISO_D + 0.6), M(0x15161b), 0, -0.2, 0).castShadow = false;
+    chao(estatico, PISO_W, CZ * 2, new THREE.MeshStandardMaterial({ map: PISOS.corredor().t, roughness: 0.25, metalness: 0.15 }), 0, 0);
+    neon(estatico, X0, -CZ + 0.05, -X0, -CZ + 0.05, 0.02, 0x3b4256, 0.03); neon(estatico, X0, CZ - 0.05, -X0, CZ - 0.05, 0.02, 0x3b4256, 0.03);
+    // paredes externas: fundo e esquerda inteiras; frente e direita baixinhas (não tampam a vista)
+    malha(estatico, caixa(PISO_W + 0.4, 0.3, 0.2), M(0x1a1c22), 0, 0.15, PISO_D / 2 + 0.1);
+    malha(estatico, caixa(0.2, 0.3, PISO_D + 0.4), M(0x1a1c22), -X0 + 0.1, 0.15, 0);
+    malha(estatico, caixa(0.2, 3.2, PISO_D), M(0x1d1f27), X0 - 0.1, 1.6, 0);
+
+    for (const s of Object.values(SALAS)) {
+      const n = s.k, tema = TEMAS[n], info = A().find(a => a.n === n) || INFO[n], cor = corNum(info?.cor || '#f5c542');
+      const pt = tema.piso(); chao(estatico, RW, RD, new THREE.MeshStandardMaterial({ map: pt.t, roughness: n === 2 || n === 5 || n === 7 ? 0.3 : n === 3 || n === 'dan' ? 0.25 : 0.65, metalness: n === 2 || n === 5 ? 0.25 : 0.05 }), s.cx, s.cz);
+      neon(estatico, s.x0 + 0.08, s.zf - s.lado * 0.08, s.x1 - 0.08, s.zf - s.lado * 0.08, 0.02, cor, 0.035);
+      if (s.lado === -1) {
+        // fundo: parede inteira com a textura do tema, janelas com a cidade e o painel da sala
+        const pw = tema.parede(); pw.t.repeat.x = RW / 3;
+        malha(estatico, caixa(RW, 3.2, 0.2), new THREE.MeshStandardMaterial({ map: pw.t, roughness: 0.9 }), s.cx, 1.6, s.zf - 0.1);
+        for (const jx of [-3.05, 3.05]) { const j = L(s, jx, -RD / 2 + 0.11); plano(estatico, 2.1, 1.7, new THREE.MeshBasicMaterial({ map: cidade(tema.ceu).t }), j.x, 1.75, j.z);
+          for (const y of [0.86, 2.64]) malha(estatico, caixa(2.3, 0.08, 0.1), metal, j.x, y, j.z + 0.02);
+          for (const d of [-1.1, 0, 1.1]) malha(estatico, caixa(0.06, 1.8, 0.08), metal, j.x + d, 1.75, j.z + 0.02); }
+        neon(estatico, s.x0, s.zf + 0.02, s.x1, s.zf + 0.02, 3.2, cor, 0.04);
+        divisoria(estatico, s.x0, s.zc, s.x1, s.zc, 2.6, cor, [[s.porta.x - s.x0 - 0.75, s.porta.x - s.x0 + 0.75]]);
+      } else {
+        // fileira de baixo: o fundo é a parede do corredor. Trecho sólido com o painel; vidro no resto; porta.
+        const pw = tema.parede(); pw.t.repeat.x = 2.4;
+        if (n === 'dan') malha(estatico, caixa(RW, 3.3, 0.2), new THREE.MeshStandardMaterial({ map: pw.t, roughness: 0.85 }), s.cx, 1.65, s.zc + 0.1);
+        else {
+          const a = n === 'lounge' ? s.porta.x + 0.75 : s.x0, b = n === 'lounge' ? s.x1 : s.porta.x - 0.75;
+          malha(estatico, caixa(b - a, 2.8, 0.2), new THREE.MeshStandardMaterial({ map: pw.t, roughness: 0.85 }), (a + b) / 2, 1.4, s.zc + 0.1);
+          if (n === 'lounge') divisoria(estatico, s.x0, s.zc, s.porta.x - 0.75, s.zc, 2.6, cor);
+          else divisoria(estatico, s.porta.x + 0.75, s.zc, s.x1, s.zc, 2.6, cor);
+          neon(estatico, a, s.zc + 0.21, b, s.zc + 0.21, 2.8, cor, 0.04);
+        }
+      }
+      // divisória com a sala da esquerda (a primeira de cada fileira encosta na parede externa)
+      if (s.x0 > X0 + 0.1) divisoria(estatico, s.x0, s.zc, s.x0, s.zf, 2.6, null, n === 'dan' ? [[4.6, 6.1]] : []);
+      if (info && n !== 'lounge') tapete(s, info.simbolo, cor, n === 'dan' ? 5.4 : 6.8, n === 'dan' ? 4.4 : 5.2, n === 'dan' ? 0.9 : -0.45);
+      if (n !== 'dan') placaChao(s, info?.nome || '', hex(cor));
+      if (n !== 'dan' && n !== 'lounge') paineis[n] = painelParede(s);
+      decorar(s, tema.extra);
+    }
+  }
+
+  // decoração própria de cada sala
+  function decorar(s, extra) {
+    const P = (x, z) => L(s, x, z);
+    const vaso = (x, z, esc = 2.6) => { const p = P(x, z); return kenney(estatico, 'pottedPlant', p.x, p.z, Math.random() * 6, esc) || planta(estatico, p.x, p.z, 0.9); };
+    if (extra !== 'lounge' && extra !== 'dan') { vaso(-3.95, s.lado === -1 ? -3.5 : 3.4); vaso(3.95, s.lado === -1 ? -3.5 : 3.4, 2.2); }
+    if (extra === 'industrial') { // tubulação no alto e luminárias pendentes
+      const m = M(0x2b2d33, { metalness: 0.7, roughness: 0.4 });
+      for (const y of [2.75, 2.95]) { const p = P(0, -RD / 2 + 0.3); malha(estatico, new THREE.CylinderGeometry(0.06, 0.06, RW, 10), m, p.x, y, p.z).rotation.z = Math.PI / 2; }
+      for (const [x, z] of [[-2.3, -1.4], [2.3, -1.4], [-2.3, 1.8], [2.3, 1.8]]) { const p = P(x, z); malha(estatico, new THREE.CylinderGeometry(0.01, 0.01, 0.8, 4), m, p.x, 2.95, p.z); malha(estatico, new THREE.ConeGeometry(0.25, 0.22, 16, 1, true), M(0x1b1c20, { side: THREE.DoubleSide, metalness: 0.6 }), p.x, 2.45, p.z); malha(estatico, new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc070 }), p.x, 2.36, p.z).castShadow = false; }
+      const e = P(-3.9, 0.6); kenney(estatico, 'bookcaseOpen', e.x, e.z, Math.PI / 2, 2.3);
+    }
+    if (extra === 'eth' || extra === 'bnb' || extra === 'sol') { // holograma girando sobre um pedestal
+      const p = P(-3.7, 0.9); malha(estatico, new THREE.CylinderGeometry(0.42, 0.52, 0.14, 24), M(0x1a1b2e, { metalness: 0.6 }), p.x, 0.07, p.z);
+      const c = extra === 'eth' ? 0x8b8cf8 : extra === 'bnb' ? 0xf3ba2f : 0x14f195;
+      const geo = extra === 'sol' ? new THREE.TorusKnotGeometry(0.3, 0.09, 80, 10) : new THREE.OctahedronGeometry(0.5, 0);
+      const d = malha(vivo, geo, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.7, transparent: true, opacity: 0.85, metalness: 0.3, roughness: 0.2 }), p.x, 1.45, p.z);
+      if (extra !== 'sol') d.scale.y = 1.5; d.castShadow = false; girar.push({ o: d, y: 1.45 });
+    }
+    if (extra === 'doge') { // foguete "rumo à lua"
+      const p = P(-3.7, 0.9), g = new THREE.Group(); g.position.copy(p); vivo.add(g);
+      malha(g, new THREE.CylinderGeometry(0.22, 0.26, 1.1, 16), M(0xf2f2f2, { roughness: 0.4 }), 0, 0.85, 0);
+      malha(g, new THREE.ConeGeometry(0.22, 0.45, 16), M(0xe1b303, { roughness: 0.4 }), 0, 1.62, 0);
+      for (let i = 0; i < 3; i++) { const f = malha(g, caixa(0.04, 0.35, 0.3), M(0xe1b303), Math.sin(i * 2.1) * 0.24, 0.45, Math.cos(i * 2.1) * 0.24); f.rotation.y = i * 2.1; }
+      malha(g, new THREE.SphereGeometry(0.09, 12, 8), M(0x60a5fa, { emissive: 0x1d4ed8, emissiveIntensity: 0.6 }), 0, 1.05, 0.22);
+      const fogo = malha(g, new THREE.ConeGeometry(0.16, 0.4, 12), new THREE.MeshBasicMaterial({ color: 0xff9f1c }), 0, 0.12, 0); fogo.rotation.x = Math.PI; fogo.castShadow = false; piscar.push(fogo);
+      girar.push({ o: g, y: 0, flutua: 0.05 });
+    }
+    if (extra === 'ouro') { // barras de ouro no pedestal e estante
+      const o = M(0xd4af37, { metalness: 0.9, roughness: 0.25, emissive: 0x3a2a00, emissiveIntensity: 0.4 });
+      const p = P(-3.7, 0.9); malha(estatico, caixa(0.8, 0.9, 0.8), M(0x2a1a10, { roughness: 0.4 }), p.x, 0.45, p.z);
+      for (let c = 0; c < 3; c++) for (let i = 0; i < 3 - c; i++) malha(estatico, caixa(0.22, 0.08, 0.11), o, p.x - 0.24 + i * 0.24 + c * 0.12, 0.94 + c * 0.08, p.z);
+      const e = P(4.2, 0.3); estante(estatico, e.x, e.z, -Math.PI / 2);
+    }
+    if (extra === 'lab') { // quadro branco com fórmulas e bancada
+      const q = textura(512, 320); { const g = q.g; g.fillStyle = '#f7f9fb'; g.fillRect(0, 0, 512, 320); g.fillStyle = '#1f6f5a'; g.font = '600 30px "Inter Tight",sans-serif'; ['p = 1/(1+e^-w·x)', 'nota = ret − ½·queda', 'RSI = 100 − 100/(1+RS)', 'walk-forward A→B→C'].forEach((t, i) => g.fillText(t, 24, 60 + i * 66)); }
+      const p = P(-4.42, 0.4); malha(estatico, caixa(0.06, 1.3, 2.1), M(0x9aa3ad), p.x, 1.6, p.z); plano(estatico, 2, 1.2, new THREE.MeshBasicMaterial({ map: q.t }), p.x + 0.04, 1.6, p.z, Math.PI / 2);
+      const b = P(3.95, 0.3); malha(estatico, caixa(0.8, 0.9, 1.6), M(0xf2f4f7), b.x, 0.45, b.z);
+      for (let i = 0; i < 3; i++) malha(estatico, new THREE.CylinderGeometry(0.06, 0.06, 0.3, 10), M([0x34d399, 0x60a5fa, 0xf5c542][i], { transparent: true, opacity: 0.75, emissive: [0x34d399, 0x60a5fa, 0xf5c542][i], emissiveIntensity: 0.4 }), b.x, 1.05, b.z - 0.5 + i * 0.5).userData.vivo = true;
+    }
+    if (extra === 'redacao') { // estante, rádio e pilhas de jornal
+      const e = P(-3.95, 0.4); kenney(estatico, 'bookcaseClosedWide', e.x, e.z, Math.PI / 2, 2.2);
+      const r = P(3.85, 0.4); kenney(estatico, 'table', r.x, r.z, Math.PI / 2, 1.5); const ra = kenney(estatico, 'radio', r.x, r.z - 0.3, -Math.PI / 2, 1.6); if (ra) ra.position.y = 0.5;
+      for (let i = 0; i < 6; i++) malha(estatico, caixa(0.42, 0.04, 0.3), M(i % 2 ? 0xe8e4d8 : 0xd8d2c2), r.x, 0.52 + i * 0.04, r.z + 0.35).rotation.y = i * 0.15;
+    }
+    if (extra === 'lounge') montarLounge(s, P);
+    if (extra === 'dan') montarSalaDan(s, P);
+  }
+
+  /* ---------- lounge: TV, sofá, poltrona, sinuca, bebedouro e café ---------- */
+  const SPOTS = []; // lugares onde as pessoas ficam no lounge
+  let tvLounge = null, bolaBranca = null;
+  const vasoL = p => kenney(estatico, 'pottedPlant', p.x, p.z, Math.random() * 6, 2.6) || planta(estatico, p.x, p.z, 0.9);
+  function montarLounge(s, P) {
+    const tvp = P(0.6, -RD / 2 + 0.65);
+    kenney(estatico, 'cabinetTelevisionDoors', tvp.x, tvp.z, 0, 2.8);
+    malha(vivo, caixa(3.3, 1.9, 0.08), M(0x060608, { roughness: 0.3 }), tvp.x, 2.05, s.zc + 0.26);
+    tvLounge = textura(1024, 576); plano(vivo, 3.15, 1.77, new THREE.MeshBasicMaterial({ map: tvLounge.t, toneMapped: false }), tvp.x, 2.05, s.zc + 0.31);
+    for (const sx of [-2.1, 2.1]) { const sp = P(0.6 + sx, -RD / 2 + 0.5); kenney(estatico, 'speaker', sp.x, sp.z, 0, 2.2); }
+    const tap = textura(256, 256); { const g = tap.g; g.fillStyle = '#3a2a22'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#d4af37'; g.globalAlpha = 0.6; g.lineWidth = 6; g.strokeRect(14, 14, 228, 228); g.globalAlpha = 1; }
+    const tp = P(0.5, -1.3); chao(estatico, 5.4, 3.4, new THREE.MeshStandardMaterial({ map: tap.t, roughness: 1 }), tp.x, tp.z, 0.007);
+    const so = P(0.6, 0.35); kenney(estatico, 'loungeSofa', so.x, so.z, Math.PI, 2.7, { carpet: 0x2b4a6b });
+    const po = P(-2.4, -0.9); kenney(estatico, 'loungeChairRelax', po.x, po.z, Math.PI - 0.9, 2.3, { carpet: 0x7a3b2a });
+    const mc = P(0.6, -1.4); kenney(estatico, 'tableCoffee', mc.x, mc.z, 0, 2.2);
+    for (let i = 0; i < 3; i++) malha(estatico, new THREE.CylinderGeometry(0.035, 0.03, 0.09, 10), M([0xf3f1ea, 0xd94f30, 0x2f5d8a][i]), mc.x - 0.3 + i * 0.3, 0.55, mc.z + 0.05);
+    const lp = P(-3.9, -3.4); kenney(estatico, 'lampRoundFloor', lp.x, lp.z, 0, 2.4);
+    vasoL(P(-4.0, 3.6)); vasoL(P(4.0, 3.6));
+    // bebedouro, café e geladeira
+    const bb = P(3.95, -3.35), bg = new THREE.Group(); bg.position.copy(bb); estatico.add(bg);
+    malha(bg, caixa(0.5, 1.05, 0.5), M(0xe8e9ee), 0, 0.53, 0); malha(bg, caixa(0.3, 0.06, 0.1), M(0x9aa3ad), 0, 0.85, 0.25);
+    const ag = malha(bg, new THREE.CylinderGeometry(0.2, 0.2, 0.5, 16), M(0x7cc4ff, { transparent: true, opacity: 0.55, roughness: 0.1 }), 0, 1.31, 0); ag.userData.vivo = true;
+    const cf = P(3.95, -1.7); kenney(estatico, 'table', cf.x, cf.z, -Math.PI / 2, 1.5); const cm = kenney(estatico, 'kitchenCoffeeMachine', cf.x, cf.z, -Math.PI / 2, 1.6); if (cm) cm.position.y = 0.5;
+    const gl = P(4.0, -0.2); kenney(estatico, 'kitchenFridgeBuiltIn', gl.x, gl.z, -Math.PI / 2, 1.9);
+    // mesa de sinuca (feita aqui: o kit não tem)
+    const st = P(0.4, 2.55), sn = new THREE.Group(); sn.position.copy(st); estatico.add(sn);
+    const madeira = M(0x4a2a17, { roughness: 0.5 }), feltro = M(0x1f6b45, { roughness: 0.95 });
+    malha(sn, caixa(2.6, 0.12, 1.5), madeira, 0, 0.76, 0); malha(sn, caixa(2.36, 0.04, 1.26), feltro, 0, 0.83, 0);
+    for (const [x, z, w, d] of [[0, 0.68, 2.6, 0.14], [0, -0.68, 2.6, 0.14], [1.24, 0, 0.14, 1.5], [-1.24, 0, 0.14, 1.5]]) malha(sn, caixa(w, 0.1, d), madeira, x, 0.88, z);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { malha(sn, caixa(0.16, 0.72, 0.16), madeira, sx * 1.1, 0.36, sz * 0.6); malha(sn, new THREE.CylinderGeometry(0.055, 0.055, 0.02, 12), M(0x050505), sx * 1.16, 0.86, sz * 0.62); }
+    for (const sz of [-1, 1]) malha(sn, new THREE.CylinderGeometry(0.05, 0.05, 0.02, 12), M(0x050505), 0, 0.86, sz * 0.64);
+    const bolas = [0xf5c542, 0x1d4ed8, 0xd62828, 0x6a1b9a, 0xf77f00, 0x2a9d8f, 0x7a1c1c, 0x111111];
+    const tri = [[0.55, 0], [0.66, 0.06], [0.66, -0.06], [0.77, 0.12], [0.77, 0], [0.77, -0.12], [0.88, 0.06], [0.88, -0.06]];
+    bolaBranca = malha(vivo, new THREE.SphereGeometry(0.05, 14, 10), M(0xffffff, { roughness: 0.2 }), st.x - 0.6, 0.9, st.z);
+    tri.forEach(([x, z], i) => malha(estatico, new THREE.SphereGeometry(0.05, 14, 10), M(bolas[i], { roughness: 0.2 }), st.x + x, 0.9, st.z + z));
+    const luz = new THREE.Group(); luz.position.set(st.x, 2.5, st.z); estatico.add(luz);
+    malha(luz, caixa(1.8, 0.12, 0.4), M(0x1f6b45, { roughness: 0.6 }), 0, 0, 0); for (const x of [-0.5, 0.5]) malha(luz, new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4), metal, x, 0.3, 0);
+    malha(luz, caixa(1.6, 0.02, 0.3), new THREE.MeshBasicMaterial({ color: 0xfff1c0 }), 0, -0.07, 0).castShadow = false;
+    // lugares: sentados no sofá/poltrona, sinuca, bebedouro, café e em pé vendo a TV
+    const via = [P(-3.6, 1.5)], viaFrente = [P(-3.6, 1.5), P(-1.3, 3.7), P(2.4, 3.7)];
+    const add = (x, z, rot, pose, o = {}) => SPOTS.push({ p: P(x, z), rot, pose, ...o });
+    add(-0.15, 0.25, Math.PI, 'sofa', { sentado: true, y: -0.1 }); add(1.35, 0.25, Math.PI, 'sofa', { sentado: true, y: -0.1 });
+    add(-1.45, 2.55, Math.PI / 2, 'sinuca', { via, objeto: 'taco' });
+    add(3.6, -2.85, 2.3, 'beber', { objeto: 'copo', alterna: 'tv' });
+    add(0.6, 0.25, Math.PI, 'sofa', { sentado: true, y: -0.1 });
+    add(-2.35, -0.8, Math.PI - 0.9, 'sofa', { sentado: true, y: -0.2 });
+    add(2.3, 2.95, -Math.PI / 2, 'tv', { via: viaFrente, objeto: 'taco' });
+    add(3.35, -1.7, Math.PI / 2, 'beber', { objeto: 'copo', alterna: 'tv' });
+    add(-1.6, -2.5, Math.PI - 0.15, 'tv'); add(2.8, -2.4, Math.PI + 0.3, 'tv');
+    add(0.4, 3.6, Math.PI, 'tv', { via: [P(-3.6, 1.5), P(-1.3, 3.7)] });
+    add(-3.2, 0.6, Math.PI - 0.4, 'tv'); add(-3.0, -2.1, Math.PI - 0.2, 'beber', { objeto: 'copo', alterna: 'tv' });
+    add(-3.4, 2.8, Math.PI / 2 + 0.3, 'tv', { via });
+  }
+
+  /* ---------- sala do fundador: painel de todas as salas na parede ---------- */
+  function montarSalaDan(s, P) {
+    const w = 2.0, h = 1.12;
+    A().forEach((a, i) => {
+      const col = i % 4, lin = Math.floor(i / 4), x = s.cx - 3.15 + col * 2.1, y = 2.62 - lin * 1.22, t = textura(512, 288);
+      malha(vivo, caixa(w + 0.08, h + 0.08, 0.06), M(0x050507), x, y, s.zc + 0.23);
+      plano(vivo, w, h, new THREE.MeshBasicMaterial({ map: t.t, toneMapped: false }), x, y, s.zc + 0.27); telasDan[a.n] = t;
     });
-    atualizar();
+    neon(estatico, s.x0, s.zc + 0.21, s.x1, s.zc + 0.21, 3.3, OURO, 0.05);
+    neon(estatico, s.x0 + 0.06, s.zc, s.x0 + 0.06, s.zf, 0.02, OURO, 0.035);
+    const e1 = P(4.0, 2.6); kenney(estatico, 'bookcaseClosedWide', e1.x, e1.z, -Math.PI / 2, 2.4);
+    const e2 = P(4.1, -0.5); kenney(estatico, 'bookcaseOpen', e2.x, e2.z, -Math.PI / 2, 2.5);
+    vasoL(P(-3.9, 3.5)); vasoL(P(3.9, -3.3));
+    const lp = P(-3.9, -0.8); kenney(estatico, 'lampRoundFloor', lp.x, lp.z, 0, 2.6);
+    const so = P(-3.6, 3.2); kenney(estatico, 'loungeSofa', so.x, so.z, Math.PI / 2, 2.3, { carpet: 0x5a1420 });
+    const gp = P(2.9, 3.4); malha(estatico, new THREE.CylinderGeometry(0.03, 0.12, 0.9, 10), M(0x3a2a1a), gp.x, 0.45, gp.z);
+    const glb = malha(vivo, new THREE.SphereGeometry(0.28, 20, 14), M(0x2f6e9a, { roughness: 0.5, emissive: 0x0b2a40, emissiveIntensity: 0.4 }), gp.x, 1.1, gp.z); girar.push({ o: glb, y: 1.1, lento: true });
+    const pl = textura(512, 128); { const g = pl.g; g.fillStyle = '#0b0a07'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#d4af37'; g.lineWidth = 6; g.strokeRect(6, 6, 500, 116); g.fillStyle = '#f5c542'; g.textAlign = 'center'; g.font = '800 54px Sora'; g.fillText('DAN · FUNDADOR', 256, 84); }
+    const pp = P(0, 1.64); const placa = plano(estatico, 1.4, 0.35, new THREE.MeshBasicMaterial({ map: pl.t }), pp.x, 1.2, pp.z); placa.rotation.x = -0.3;
   }
 
-  /* ---------- telas ---------- */
+  /* =================== mesas e pessoas =================== */
+  const VAGAS = [[-2.3, -2.3], [2.3, -2.3], [-2.3, 0.95], [2.3, 0.95]];
+  const gente = new Map(); // id → pessoa na cena
+  const robos = () => api.estado()?.robos || [];
+  const reps = () => api.estado()?.reporteres || [];
+  const rb = id => robos().find(r => r.id === id) || reps().find(r => r.id === id) || (id === 'dan' ? api.estado()?.fundador : null);
+  function criarPosto(id, cor, genero, s, vaga, o = {}) {
+    const esc = o.esc || 1.2, base = L(s, vaga[0], vaga[1]);
+    const dg = new THREE.Group(); dg.position.copy(base); dg.scale.setScalar(esc); estatico.add(dg);
+    cadeira(dg); const m = mesa(dg, corNum(cor));
+    m.g.traverse(x => { if (x.isMesh && x.material.map) x.userData.vivo = true; });
+    if (o.jornal) for (let i = 0; i < 4; i++) malha(dg, caixa(0.3, 0.02, 0.22), M(0xece7da), -0.25, 0.77 + i * 0.022, 0.5).rotation.y = i * 0.2;
+    const alvo = new THREE.Mesh(caixa(1.7, 1.6, 1.6), new THREE.MeshBasicMaterial({ visible: false })); alvo.position.set(base.x, 0.8, base.z + 0.5); alvo.userData.id = id; alvos.add(alvo);
+    const corpo = pessoa(id, corNum(cor), { genero, fundador: o.fundador, terno: o.terno });
+    const h = new THREE.Group(); h.add(corpo.g); h.scale.setScalar(esc); h.position.copy(base); mundo.add(h);
+    corpo.g.traverse(x => { x.userData.id = id; });
+    const balao = el('button', 'balao esp'); balao.style.setProperty('--c', cor); balao.onclick = () => api.escolher(id); palco.append(balao);
+    const p = { id, s, h, corpo, m, balao, assento: base.clone(), esc, estado: 'mesa', andando: false, caminho: [], i: 0, fase: Math.random() * 6, pose: 'digitar', ate: 0, olhar: 0, flash: null, chave: '', rot: 0, spot: -1, objeto: null, tipo: o.tipo || 'robo' };
+    gente.set(id, p); return p;
+  }
+  let montado = false;
+  function montarGente() {
+    for (const n of [1, 2, 5, 6, 7, 3, 4]) robos().filter(r => r.andar === n).forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[n], VAGAS[i % 4]));
+    reps().forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[8], VAGAS[i % 4], { jornal: true, tipo: 'rep' }));
+    const d = api.estado()?.fundador; if (d) criarPosto('dan', d.cor || '#f5c542', 'm', SALAS.dan, [0, 0.2], { esc: 1.4, fundador: true, terno: 0x101014, tipo: 'dan' });
+  }
+
+  // Junta as malhas paradas que usam o mesmo material numa só (muito menos chamadas de desenho).
+  function assar(grupo) {
+    grupo.updateMatrixWorld(true);
+    const porMat = new Map(), remover = [];
+    grupo.traverse(o => {
+      if (!o.isMesh || o.userData.vivo || o.userData.vidro || Array.isArray(o.material) || (o.material.transparent && !o.material.map)) return;
+      const keep = o.material.map ? ['position', 'normal', 'uv'] : ['position', 'normal'];
+      if (!keep.every(a => o.geometry.attributes[a])) return;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const a of Object.keys(g.attributes)) if (!keep.includes(a)) g.deleteAttribute(a);
+      g.morphAttributes = {}; g.applyMatrix4(o.matrixWorld);
+      const k = o.material.uuid + (o.castShadow ? 's' : '');
+      (porMat.get(k) || porMat.set(k, { mat: o.material, sombra: o.castShadow, geos: [] }).get(k)).geos.push(g); remover.push(o);
+    });
+    for (const o of remover) o.parent.remove(o);
+    for (const { mat, sombra, geos } of porMat.values()) {
+      const g = mergeGeometries(geos, false); if (!g) continue;
+      const m = new THREE.Mesh(g, mat); m.castShadow = sombra; m.receiveShadow = true; m.matrixAutoUpdate = false; sc.add(m);
+    }
+  }
+
+  /* =================== caminhos =================== */
+  // De um lugar dentro da sala até o corredor: anda pelo corredor do meio, entre as mesas, e sai pela porta.
+  function saida(s, P, tipo, spot) {
+    const pts = [P.clone()];
+    if (tipo === 'mesa') { const ax = s.cx + (P.x < s.cx ? -0.4 : 0.4); pts.push(new THREE.Vector3(ax, 0, P.z - 0.4), new THREE.Vector3(ax, 0, s.porta.zIn)); }
+    else if (tipo === 'centro') pts.push(new THREE.Vector3(s.cx + 0.4, 0, s.porta.zIn));
+    else if (spot?.via) pts.push(...[...spot.via].reverse());
+    pts.push(new THREE.Vector3(s.porta.x, 0, s.porta.zIn), new THREE.Vector3(s.porta.x, 0, s.porta.zOut));
+    return pts;
+  }
+  function rota(a, b) {
+    if (a.s === b.s) return [a.P.clone(), b.P.clone()];
+    return [...saida(a.s, a.P, a.tipo, a.spot), ...saida(b.s, b.P, b.tipo, b.spot).reverse()];
+  }
+  const centroSala = s => new THREE.Vector3(s.cx + 0.4, 0, s.cz - s.lado * 0.4);
+  function ondeEsta(p) {
+    if (p.estado === 'lounge') return { s: SALAS.lounge, P: SPOTS[p.spot].p, tipo: 'spot', spot: SPOTS[p.spot] };
+    if (p.estado.startsWith('entrega')) { const s = SALAS[+p.estado.split(':')[1]]; return { s, P: centroSala(s), tipo: 'centro' }; }
+    return { s: p.s, P: p.assento, tipo: 'mesa' };
+  }
+  function querEstar(p) {
+    const r = rb(p.id); if (!r) return 'mesa';
+    if (p.tipo === 'robo') return r.atividade === 'noticias' && !(r.qtd > 0) && SPOTS.length ? 'lounge' : 'mesa';
+    if (p.tipo === 'rep') return r.entrega && r.entrega.t !== p.entregue && SALAS[r.entrega.sala] ? 'entrega:' + r.entrega.sala : 'mesa';
+    return 'mesa';
+  }
+  function liberarSpot(p) { if (p.spot >= 0 && SPOTS[p.spot]?.dono === p.id) SPOTS[p.spot].dono = null; }
+  function partir(p, destino) {
+    const de = ondeEsta(p); let para;
+    if (destino === 'lounge') {
+      let i = SPOTS.findIndex(x => !x.dono); if (i < 0) i = Math.floor(Math.random() * SPOTS.length);
+      SPOTS[i].dono = p.id; p.spot = i; para = { s: SALAS.lounge, P: SPOTS[i].p, tipo: 'spot', spot: SPOTS[i] };
+    } else if (destino.startsWith('entrega')) { const s = SALAS[+destino.split(':')[1]]; para = { s, P: centroSala(s), tipo: 'centro' }; }
+    else para = { s: p.s, P: p.assento, tipo: 'mesa' };
+    if (p.estado === 'lounge') liberarSpot(p);
+    p.caminho = rota(de, para); p.i = 1; p.andando = true; p.destino = destino;
+    p.objeto = p.tipo === 'rep' && destino.startsWith('entrega') ? 'papel' : null;
+  }
+  function chegar(p) {
+    p.andando = false; p.estado = p.destino;
+    if (p.estado === 'lounge') { const sp = SPOTS[p.spot]; p.objeto = sp.objeto || null; p.pose = sp.pose; p.ate = 0; }
+    else if (p.estado.startsWith('entrega')) { p.pose = 'entregar'; p.ate = Date.now() + 4500; p.objeto = 'papel'; }
+    else { p.pose = 'digitar'; p.objeto = null; p.ate = 0; }
+  }
+
+  /* =================== telas e painéis =================== */
   function linha(g, h, x0, y0, w, alt, cor, larg = 3) {
     if (!h || h.length < 2) return; const mn = Math.min(...h), mx = Math.max(...h), r = mx - mn || 1;
     const gr = g.createLinearGradient(0, y0, 0, y0 + alt); gr.addColorStop(0, cor + '55'); gr.addColorStop(1, cor + '00');
@@ -187,228 +439,277 @@ export function criarCena(palco, api) {
     g.lineWidth = larg; g.strokeStyle = cor; g.stroke(); g.lineTo(x0 + w, y0 + alt); g.lineTo(x0, y0 + alt); g.closePath(); g.fillStyle = gr; g.fill();
     return { mn, r };
   }
-  function pintarTelao() {
-    const S = api.estado(), g = telao.g, a = (S?.andares || []).find(x => x.n === api.andar()), v = a ? a.hoje + a.aberto : 0, mo = a?.moeda || 'BTC', h = S?.velas?.[mo] || [];
-    const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#0b0f17'); gr.addColorStop(1, '#05070b'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
-    g.fillStyle = '#f5c542'; g.font = '700 30px Sora,sans-serif'; g.fillText(`ANDAR 0${a?.n || ''} · ${(a?.nome || '').toUpperCase()}`, 36, 56);
-    g.fillStyle = '#9aa0b4'; g.font = '500 24px "Inter Tight",sans-serif'; g.fillText('resultado de hoje (fechado + aberto)', 36, 92);
-    g.fillStyle = v >= 0 ? '#34d399' : '#fb7185'; g.font = '800 96px Sora,sans-serif'; g.fillText(sgn(v), 36, 190);
-    if (h.length > 1) { linha(g, h, 36, 250, 600, 220, h.at(-1) >= h[0] ? '#34d399' : '#fb7185', 4); g.fillStyle = '#9aa0b4'; g.font = '500 22px "Inter Tight"'; g.fillText(`${NM[mo]} ${precoFmt(mo, h.at(-1))} · últimas 4 h`, 36, 494); }
-    const rs = robos().filter(r => r.andar === api.andar()).sort((x, y) => y.patrimonio - x.patrimonio);
-    g.fillStyle = '#9aa0b4'; g.font = '600 22px "Inter Tight"'; g.fillText('PLACAR DO ANDAR', 680, 250);
-    rs.forEach((r, i) => { const y = 292 + i * 52; g.fillStyle = r.cor; g.beginPath(); g.arc(692, y - 8, 9, 0, 7); g.fill(); g.fillStyle = '#eef0f6'; g.font = '600 26px Sora'; g.fillText(r.nome, 712, y); const d = r.patrimonio - (S.inicial || 1000); g.fillStyle = d >= 0 ? '#34d399' : '#fb7185'; g.font = '700 24px Sora'; g.textAlign = 'right'; g.fillText(sgn(d), 990, y); g.textAlign = 'left'; });
-    telao.t.needsUpdate = true;
+  const verde = '#34d399', verm = '#fb7185', cinza = '#9aa0b4';
+  function simbolo(g, x, y, r, simb, cor) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = cor + '26'; g.fill(); g.lineWidth = r * 0.09; g.strokeStyle = cor; g.stroke(); g.fillStyle = cor; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${simb.length > 1 ? r * 0.85 : r * 1.15}px Sora, "Segoe UI Symbol", sans-serif`; g.fillText(simb, x, y + r * 0.06); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; }
+  function pintarPainel(n) {
+    const t = paineis[n], a = A().find(x => x.n === n); if (!t || !a) return; const S = api.estado(), g = t.g;
+    g.fillStyle = '#07090e'; g.fillRect(0, 0, 768, 432); g.fillStyle = a.cor; g.fillRect(0, 0, 768, 8);
+    simbolo(g, 92, 104, 62, a.simbolo, a.cor);
+    g.fillStyle = '#eef0f6'; g.font = '800 40px Sora'; g.fillText(a.nome.toUpperCase().replace(' DE NOTÍCIAS', ''), 180, 90);
+    if (a.noticias) {
+      g.fillStyle = cinza; g.font = '500 24px "Inter Tight"'; g.fillText(`${reps().reduce((s, r) => s + r.enviadas, 0)} notícias levadas às salas`, 180, 130);
+      (S?.noticias || []).slice(-5).reverse().forEach((x, i) => { const y = 200 + i * 46, v = +x.nota || 0; g.fillStyle = v > 0.1 ? verde : v < -0.1 ? verm : cinza; g.font = '700 22px Sora'; g.fillText((v > 0 ? '+' : '') + v.toFixed(1), 30, y); g.fillStyle = '#d6dae6'; g.font = '500 22px "Inter Tight"'; g.fillText(T(x.resumo || x.titulo).slice(0, 54), 100, y); });
+      t.t.needsUpdate = true; return;
+    }
+    const v = a.hoje + a.aberto;
+    g.fillStyle = cinza; g.font = '500 22px "Inter Tight"'; g.fillText('lucro / prejuízo do dia (fechado + aberto)', 180, 128);
+    g.fillStyle = v >= 0 ? verde : verm; g.font = '800 92px Sora'; g.fillText(sgn(v), 30, 262);
+    g.fillStyle = cinza; g.font = '600 22px "Inter Tight"'; g.fillText(`fechado ${sgn(a.hoje)} · aberto ${sgn(a.aberto)} · ${a.operando} operando`, 30, 304);
+    const h = a.moeda ? (S?.velas?.[a.moeda] || []).slice(-180) : [];
+    if (h.length > 1) { linha(g, h, 30, 330, 708, 78, h.at(-1) >= h[0] ? verde : verm, 3); g.fillStyle = '#d6dae6'; g.font = '600 20px "Inter Tight"'; g.textAlign = 'right'; g.fillText(`${NM[a.moeda] || a.moeda} ${precoFmt(a.moeda, h.at(-1))}`, 738, 324); g.textAlign = 'left'; }
+    t.t.needsUpdate = true;
   }
-  // Painel na parede: lucro de cada setor (andar) = fechado hoje + em aberto, e o patrimônio de cada um.
-  function pintarPainel() {
-    const S = api.estado(), g = painel.g, T = TEMAS[api.andar()] || TEMAS[1], cor = hex(T.neon), ini = S?.inicial || 1000;
-    g.fillStyle = '#06080d'; g.fillRect(0, 0, 512, 640);
-    g.fillStyle = cor; g.fillRect(0, 0, 512, 6);
-    g.fillStyle = cor; g.font = '800 36px Sora'; g.fillText('LUCRO POR SETOR', 26, 58);
-    g.fillStyle = '#9aa0b4'; g.font = '500 19px "Inter Tight"'; g.fillText('hoje (fechado + aberto) · total desde o início', 26, 88);
-    const as = S?.andares || [], vals = as.map(a => a.hoje + a.aberto), mx = Math.max(1, ...vals.map(Math.abs));
-    let soma = 0, somaTot = 0;
-    as.forEach((a, i) => {
-      const y = 132 + i * 112, v = vals[i], tot = a.patrimonio - ini * a.robos, atual = a.n === api.andar(); soma += v; somaTot += tot;
-      if (atual) { g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(14, y - 30, 484, 102); g.fillStyle = cor; g.fillRect(14, y - 30, 4, 102); }
-      g.fillStyle = hex((TEMAS[a.n] || T).neon); g.font = '700 24px Sora'; g.fillText(`${a.n} · ${a.nome}`, 30, y);
-      g.fillStyle = '#9aa0b4'; g.font = '500 17px "Inter Tight"'; g.fillText(`${a.operando} operando · ${a.robos} operadores`, 30, y + 26);
-      g.textAlign = 'right'; g.fillStyle = v >= 0 ? '#34d399' : '#fb7185'; g.font = '800 30px Sora'; g.fillText(sgn(v), 484, y + 2);
-      g.fillStyle = tot >= 0 ? '#34d399aa' : '#fb7185aa'; g.font = '600 17px "Inter Tight"'; g.fillText(`total ${sgn(tot)}`, 484, y + 26); g.textAlign = 'left';
-      const w = Math.abs(v) / mx * 226; g.fillStyle = '#1a1d26'; g.fillRect(30, y + 42, 454, 10);
-      g.fillStyle = v >= 0 ? '#34d399' : '#fb7185'; g.fillRect(v >= 0 ? 257 : 257 - w, y + 42, w, 10); g.fillStyle = '#4b5060'; g.fillRect(256, y + 38, 2, 18);
-    });
-    g.fillStyle = '#1a1d26'; g.fillRect(14, 586, 484, 2);
-    g.fillStyle = '#eef0f6'; g.font = '700 22px Sora'; g.fillText('PRÉDIO', 30, 622);
-    g.textAlign = 'right'; g.fillStyle = soma >= 0 ? '#34d399' : '#fb7185'; g.font = '800 28px Sora'; g.fillText(sgn(soma), 484, 622);
-    g.fillStyle = '#9aa0b4'; g.font = '500 16px "Inter Tight"'; g.fillText(`total ${sgn(somaTot)}`, 330, 622); g.textAlign = 'left';
-    painel.t.needsUpdate = true;
+  let tvIdx = 0, tvT = 0;
+  function pintarTV() {
+    const t = tvLounge; if (!t) return; const S = api.estado(), g = t.g, W = t.c.width, H = t.c.height, ns = (S?.noticias || []).slice(-8).reverse();
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0b1d3a'); gr.addColorStop(1, '#050a14'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#d62828'; g.fillRect(0, 0, W * 0.4, H * 0.12); g.fillStyle = '#fff'; g.font = `800 ${H * 0.07}px Sora`; g.fillText('JORNAL DA SALA', W * 0.02, H * 0.085);
+    g.fillStyle = '#f5c542'; g.font = `700 ${H * 0.05}px Sora`; g.textAlign = 'right'; g.fillText('● AO VIVO', W * 0.98, H * 0.085); g.textAlign = 'left';
+    const n = ns[tvIdx % Math.max(1, ns.length)];
+    if (n) { const v = +n.nota || 0; g.fillStyle = v > 0.1 ? verde : v < -0.1 ? verm : '#cbd5e1'; g.font = `800 ${H * 0.06}px Sora`; g.fillText(v > 0.1 ? '▲ NOTÍCIA POSITIVA' : v < -0.1 ? '▼ NOTÍCIA NEGATIVA' : '● NOTÍCIA NEUTRA', W * 0.03, H * 0.26);
+      g.fillStyle = '#fff'; g.font = `700 ${H * 0.075}px "Inter Tight"`; const pal = T(n.resumo || n.titulo).split(' '); let ln = '', y = H * 0.4;
+      for (const w of pal) { if (g.measureText(ln + w).width > W * 0.94) { g.fillText(ln, W * 0.03, y); ln = ''; y += H * 0.095; if (y > H * 0.7) break; } ln += w + ' '; } if (y <= H * 0.7) g.fillText(ln, W * 0.03, y);
+      g.fillStyle = '#93c5fd'; g.font = `500 ${H * 0.045}px "Inter Tight"`; g.fillText(`${T(n.fonte)} · ${(n.temas || []).map(x => NM[x] || 'economia').join(', ')}`, W * 0.03, H * 0.8); }
+    else { g.fillStyle = '#cbd5e1'; g.font = `600 ${H * 0.07}px "Inter Tight"`; g.fillText('Aguardando as primeiras notícias...', W * 0.03, H * 0.45); }
+    g.fillStyle = '#0a0a0a'; g.fillRect(0, H * 0.86, W, H * 0.14); const ms = [...(S?.moedas || ['BTC', 'ETH', 'XAU']), 'MACRO'];
+    ms.forEach((m, i) => { const v = +(S?.humor?.[m]) || 0, x = W * 0.02 + i * W * 0.14; g.fillStyle = '#e5e7eb'; g.font = `700 ${H * 0.045}px Sora`; g.fillText(m === 'MACRO' ? 'ECON' : (NM[m] || m).toUpperCase(), x, H * 0.945); g.fillStyle = v > 0.05 ? verde : v < -0.05 ? verm : cinza; g.fillText((v > 0 ? '+' : '') + v.toFixed(2), x + W * 0.065, H * 0.945); });
+    t.t.needsUpdate = true;
+  }
+  function pintarDan() {
+    const S = api.estado(); if (!S) return;
+    for (const a of A()) {
+      const t = telasDan[a.n]; if (!t) continue; const g = t.g;
+      g.fillStyle = '#06080d'; g.fillRect(0, 0, 512, 288); g.fillStyle = a.cor; g.fillRect(0, 0, 512, 6);
+      simbolo(g, 56, 62, 38, a.simbolo, a.cor);
+      g.fillStyle = '#eef0f6'; g.font = '700 30px Sora'; g.fillText(a.nome.replace('Sala ', '').replace(' de Notícias', '').toUpperCase(), 108, 72);
+      if (a.noticias) { g.fillStyle = cinza; g.font = '600 24px "Inter Tight"'; g.fillText(`${reps().reduce((s, r) => s + r.enviadas, 0)} notícias entregues`, 24, 160); g.fillText(`${reps().length} repórteres`, 24, 200); t.t.needsUpdate = true; continue; }
+      const v = a.hoje + a.aberto; g.fillStyle = v >= 0 ? verde : verm; g.font = '800 64px Sora'; g.fillText(sgn(v), 24, 170);
+      g.fillStyle = cinza; g.font = '600 20px "Inter Tight"'; g.fillText(`hoje · ${a.operando} operando · ${a.robos} pessoas`, 24, 204);
+      const h = a.moeda ? (S.velas?.[a.moeda] || []).slice(-120) : []; if (h.length > 1) linha(g, h, 24, 220, 464, 56, h.at(-1) >= h[0] ? verde : verm, 2.5);
+      t.t.needsUpdate = true;
+    }
   }
   function pintarMesa(p) {
-    const r = rb(p.id), S = api.estado(); if (!r) return;
-    const mo = r.moedaPos || r.genoma?.moeda || 'BTC', h = (S?.velas?.[mo] || []).slice(-120), g = p.m.tela.g;
-    g.fillStyle = '#070a10'; g.fillRect(0, 0, 512, 320);
-    g.fillStyle = r.cor; g.fillRect(0, 0, 512, 6);
-    g.fillStyle = '#eef0f6'; g.font = '700 30px Sora'; g.fillText(`${NM[mo]}`, 20, 48);
-    g.fillStyle = '#9aa0b4'; g.font = '500 22px "Inter Tight"'; g.fillText(precoFmt(mo, h.at(-1) || 0), 120, 46);
-    if (r.qtd > 0) { g.fillStyle = r.aberto >= 0 ? '#34d399' : '#fb7185'; g.font = '800 30px Sora'; g.textAlign = 'right'; g.fillText(sgn(r.aberto), 494, 48); g.textAlign = 'left'; }
-    const L = linha(g, h, 16, 80, 480, 220, h.at(-1) >= h[0] ? '#34d399' : '#fb7185', 3);
-    if (L && r.qtd > 0 && r.custo) { const y = 80 + 220 - (r.custo - L.mn) / L.r * 220; g.strokeStyle = '#f5c542'; g.setLineDash([10, 8]); g.lineWidth = 2; g.beginPath(); g.moveTo(16, y); g.lineTo(496, y); g.stroke(); g.setLineDash([]); g.fillStyle = '#f5c542'; g.font = '600 18px "Inter Tight"'; g.fillText('entrada', 20, y - 6); }
+    const r = rb(p.id), S = api.estado(); if (!r || !p.m) return;
+    const g = p.m.tela.g; g.fillStyle = '#070a10'; g.fillRect(0, 0, 512, 320); g.fillStyle = r.cor || '#f5c542'; g.fillRect(0, 0, 512, 6);
+    if (p.tipo === 'rep') { // repórter: manchetes dos mercados que cobre
+      g.fillStyle = '#eef0f6'; g.font = '700 28px Sora'; g.fillText('NOTÍCIAS · ' + r.temas.map(x => NM[x] || 'ECON').join(' '), 16, 46);
+      (S?.noticias || []).filter(n => (n.temas || []).some(x => r.temas.includes(x))).slice(-5).reverse().forEach((n, i) => { const v = +n.nota || 0; g.fillStyle = v > 0.1 ? verde : v < -0.1 ? verm : cinza; g.fillRect(16, 74 + i * 48, 8, 34); g.fillStyle = '#d6dae6'; g.font = '500 21px "Inter Tight"'; g.fillText(T(n.titulo).slice(0, 40), 34, 98 + i * 48); });
+    } else if (p.tipo === 'dan') {
+      const v = (r.hoje || 0) + (r.aberto || 0); g.fillStyle = '#f5c542'; g.font = '700 28px Sora'; g.fillText('EMPRESA · HOJE', 16, 48);
+      g.fillStyle = v >= 0 ? verde : verm; g.font = '800 64px Sora'; g.fillText(sgn(v), 16, 140); g.fillStyle = cinza; g.font = '600 22px "Inter Tight"'; g.fillText(`patrimônio ${usd(r.patrimonio || 0, 0)} · ${r.equipe || 0} pessoas`, 16, 184);
+      A().filter(a => !a.noticias).forEach((a, i) => { const vv = a.hoje + a.aberto; g.fillStyle = a.cor; g.font = '700 20px Sora'; g.fillText(a.simbolo, 16 + (i % 4) * 124, 232 + Math.floor(i / 4) * 40); g.fillStyle = vv >= 0 ? verde : verm; g.font = '600 18px "Inter Tight"'; g.fillText(sgn(vv).replace('US$ ', ''), 46 + (i % 4) * 124, 232 + Math.floor(i / 4) * 40); });
+    } else {
+      const mo = r.moedaPos || r.genoma?.moeda || 'BTC', h = (S?.velas?.[mo] || []).slice(-120);
+      g.fillStyle = '#eef0f6'; g.font = '700 30px Sora'; g.fillText(`${NM[mo] || mo}`, 20, 48);
+      g.fillStyle = cinza; g.font = '500 22px "Inter Tight"'; g.fillText(precoFmt(mo, h.at(-1) || 0), 130, 46);
+      if (r.qtd > 0) { g.fillStyle = r.aberto >= 0 ? verde : verm; g.font = '800 30px Sora'; g.textAlign = 'right'; g.fillText(sgn(r.aberto), 494, 48); g.textAlign = 'left'; }
+      const Lh = linha(g, h, 16, 80, 480, 220, h.at(-1) >= h[0] ? verde : verm, 3);
+      if (Lh && r.qtd > 0 && r.custo) { const y = 80 + 220 - (r.custo - Lh.mn) / Lh.r * 220; g.strokeStyle = '#f5c542'; g.setLineDash([10, 8]); g.lineWidth = 2; g.beginPath(); g.moveTo(16, y); g.lineTo(496, y); g.stroke(); g.setLineDash([]); }
+    }
     p.m.tela.t.needsUpdate = true;
-    const n = p.m.telaNb.g; n.fillStyle = '#0a0d14'; n.fillRect(0, 0, 256, 160); n.fillStyle = r.cor; n.font = '700 20px Sora'; n.fillText(r.nome, 12, 28); n.fillStyle = '#9aa0b4'; n.font = '14px "Inter Tight"'; T(r.status).match(/.{1,26}/g)?.slice(0, 3).forEach((l, i) => n.fillText(l, 12, 56 + i * 20)); p.m.telaNb.t.needsUpdate = true;
+    const nb = p.m.telaNb.g; nb.fillStyle = '#0a0d14'; nb.fillRect(0, 0, 256, 160); nb.fillStyle = r.cor || '#f5c542'; nb.font = '700 20px Sora'; nb.fillText(r.nome, 12, 28); nb.fillStyle = cinza; nb.font = '14px "Inter Tight"'; T(r.atividadeDet || r.status || r.cargo).match(/.{1,26}/g)?.slice(0, 3).forEach((l, i) => nb.fillText(l, 12, 56 + i * 20)); p.m.telaNb.t.needsUpdate = true;
   }
 
-  /* ---------- balões ---------- */
+  /* =================== balões =================== */
+  const ABREV = { Diretor: 'DIR', Diretora: 'DIR', Gerente: 'GER', 'Analista Sênior': 'SR', Analista: 'AN', 'Estagiário': 'EST', 'Estagiária': 'EST', 'Repórter': 'REP', 'Editor-chefe': 'ED', 'Editora-chefe': 'ED', Fundador: 'FUNDADOR' };
   function pintarBalao(p) {
     const r = rb(p.id); if (!r) return;
-    const b = p.balao, agora = Date.now();
-    let estado, valor, sub, tag = NM[r.moedaPos || r.genoma?.moeda] || '';
+    const b = p.balao, agora = Date.now(), sel = p.id === api.selecionado();
+    let estado, valor, sub;
     if (p.flash && agora < p.flash.ate) { estado = p.flash.tipo; valor = p.flash.valor; sub = p.flash.sub; }
-    else if (r.qtd > 0) { estado = r.aberto >= 0 ? 'up' : 'dn'; valor = sgn(r.aberto); sub = `${pct(r.abertoPct)} · em aberto`; }
+    else if (p.tipo === 'dan') { const v = (r.hoje || 0) + (r.aberto || 0); estado = v >= 0 ? 'up' : 'dn'; valor = sgn(v); sub = `empresa hoje · ${r.equipe} pessoas`; }
+    else if (p.tipo === 'rep') { estado = r.atividade === 'entregando' ? 'ent' : 'tv'; valor = r.atividade === 'entregando' ? 'levando notícia' : 'lendo notícias'; sub = r.atividadeDet || ''; }
+    else if (r.qtd > 0) { estado = r.aberto >= 0 ? 'up' : 'dn'; valor = sgn(r.aberto); sub = `${pct(r.abertoPct)} · ${NM[r.moedaPos] || ''} em aberto`; }
     else if (r.situacao === 'sem sinal') { estado = 'esp'; valor = 'sem sinal'; sub = 'aguardando preço'; }
-    else if (r.atividade === 'analisando') { estado = 'ana'; valor = 'analisando'; sub = T(r.atividadeDet || r.status).slice(0, 40); }
-    else { estado = 'esp'; valor = 'aguardando'; sub = T(r.atividadeDet || (r.ultimoResultado && agora - r.ultimoResultado.t < 30 * 60000 ? `última: ${sgn(r.ultimoResultado.res)}` : r.status)).slice(0, 40); }
-    const chave = [estado, valor, sub, tag, r.id === api.selecionado()].join('|'); if (chave === p.chave) return; p.chave = chave;
-    b.className = 'balao ' + estado + (r.id === api.selecionado() ? ' sel' : '') + (api.vista() !== 'escritorio' ? ' oculto' : '');
+    else if (r.atividade === 'analisando') { estado = 'ana'; valor = 'analisando'; sub = r.atividadeDet || ''; }
+    else if (r.atividade === 'noticias') { estado = 'tv'; valor = 'vendo notícias'; sub = r.atividadeDet || ''; }
+    else { estado = 'esp'; valor = 'aguardando'; sub = r.atividadeDet || ''; }
+    const chave = [estado, valor, sub, sel, r.cargo].join('|'); if (chave === p.chave) return; p.chave = chave;
+    b.className = 'balao ' + estado + (sel ? ' sel' : '') + (p.tipo === 'dan' ? ' dan' : '');
     b.textContent = '';
-    const n = el('span', 'bn'); n.append(el('i'), r.nome, el('em', '', tag));
-    const bv = el('span', 'bv' + (estado === 'ana' ? '' : ' num'), valor); if (estado === 'ana') bv.append(el('b', 'pts'));
-    b.append(n, bv, el('span', 'bp', sub));
-    b.setAttribute('aria-label', `${r.nome}: ${valor}, ${sub}`);
+    const n = el('span', 'bn'); n.append(el('i'), r.nome); if (r.cargo) n.append(el('em', '', ABREV[r.cargo] || r.cargo));
+    const bv = el('span', 'bv' + (estado === 'up' || estado === 'dn' || estado === 'flash' ? ' num' : ''), valor); if (estado === 'ana' || estado === 'tv' || estado === 'ent') bv.append(el('b', 'pts'));
+    b.append(n, bv, el('span', 'bp', T(sub).slice(0, 60)));
+    b.title = `${r.nome}${r.cargo ? ' · ' + r.cargo : ''}: ${valor}${sub ? ' · ' + sub : ''}`;
+    b.setAttribute('aria-label', b.title);
   }
   function atualizarBaloes() { gente.forEach(pintarBalao); }
-
   function acao(d) {
-    const p = gente.find(x => x.id === d.robo); if (!p || api.vista() !== 'escritorio') return;
+    const p = gente.get(d.robo); if (!p) return;
     const agora = Date.now();
-    p.anel.material.opacity = 0.95; p.anel.scale.setScalar(1);
     if (d.tipo === 'venda') {
-      const ganho = d.res >= 0; p.pose = ganho ? 'comemorar' : 'lamentar'; p.ate = agora + 2800;
-      p.flash = { tipo: ganho ? 'up' : 'dn', valor: sgn(d.res), sub: `fechou ${NM[d.moeda]} · ${pct(d.pct)}`, ate: agora + 9000 };
+      const ganho = d.res >= 0; if (!p.andando && p.estado === 'mesa') { p.pose = ganho ? 'comemorar' : 'lamentar'; p.ate = agora + 2800; }
+      p.flash = { tipo: ganho ? 'up' : 'dn', valor: sgn(d.res), sub: `fechou ${NM[d.moeda] || d.moeda} · ${pct(d.pct)}`, ate: agora + 9000 };
       voar(p, (ganho ? '+' : '−') + usd(Math.abs(d.res)), ganho ? 'var(--up)' : 'var(--dn)');
     } else {
-      p.pose = 'pensar'; p.ate = agora + 1600;
-      p.flash = { tipo: 'flash', valor: `Comprou ${NM[d.moeda]}`, sub: `${usd(d.valor || 0)}${d.chance != null ? ` · chance ${Math.round(d.chance * 100)}%` : ''}`, ate: agora + 6000 };
-      voar(p, 'Comprou ' + NM[d.moeda], 'var(--ouro)');
+      if (!p.andando && p.estado === 'mesa') { p.pose = 'pensar'; p.ate = agora + 1600; }
+      p.flash = { tipo: 'flash', valor: `Comprou ${NM[d.moeda] || d.moeda}`, sub: `${usd(d.valor || 0)}${d.chance != null ? ` · chance ${Math.round(d.chance * 100)}%` : ''}`, ate: agora + 6000 };
+      voar(p, 'Comprou ' + (NM[d.moeda] || d.moeda), 'var(--ouro)');
     }
     p.chave = ''; pintarBalao(p); p.balao.classList.remove('pop'); void p.balao.offsetWidth; p.balao.classList.add('pop');
   }
   function voar(p, texto, cor) { const f = el('div', 'voa', texto); f.style.color = cor; palco.append(f); p.voa = f; setTimeout(() => { f.remove(); if (p.voa === f) p.voa = null; }, 3300); }
 
-  /* =================== PRÉDIO =================== */
-  const predio = new THREE.Group(); predio.visible = false; sc.add(predio);
-  const PW = 12, PD = 6.5, PH = 3.3, NA = 4, lajes = [], telasAndar = [], miniGrupos = [];
-  const vidro = new THREE.MeshStandardMaterial({ color: 0x9cc1ff, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.4, side: THREE.DoubleSide, depthWrite: false });
-  const borda = (g, w, h, d, y) => { const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), new THREE.LineBasicMaterial({ color: OURO })); e.position.y = y; g.add(e); return e; };
-  for (let i = 0; i < NA; i++) {
-    const g = new THREE.Group(); g.position.y = i * PH; predio.add(g); g.userData.andar = i + 1;
-    const lj = malha(g, caixa(PW, 0.22, PD), M(0x2a2830), 0, 0.11, 0); lajes.push(lj); borda(g, PW, 0.22, PD, 0.11);
-    malha(g, caixa(PW, PH - 0.22, 0.1), M(0x23252f), 0, PH / 2 + 0.11, -PD / 2); malha(g, caixa(0.1, PH - 0.22, PD), M(0x23252f), -PW / 2, PH / 2 + 0.11, 0);
-    plano(g, PW, PH - 0.22, vidro, 0, PH / 2 + 0.11, PD / 2); plano(g, PD, PH - 0.22, vidro, PW / 2, PH / 2 + 0.11, 0, Math.PI / 2);
-    for (let x = -PW / 2 + 2; x < PW / 2; x += 2) malha(g, caixa(0.05, PH - 0.22, 0.05), M(0x2d2f3a), x, PH / 2 + 0.11, PD / 2);
-    const pf = plano(g, PW - 0.2, PD - 0.2, new THREE.MeshStandardMaterial({ map: pisoPredio.t, roughness: 0.6 }), 0, 0.225, 0); pf.rotation.x = -Math.PI / 2; pf.receiveShadow = true;
-    const t = textura(256, 128); telasAndar.push(t); plano(g, 2.4, 1.2, new THREE.MeshBasicMaterial({ map: t.t }), PW / 2 - 2.2, 1.6, -PD / 2 + 0.06);
-    const l = new THREE.PointLight(0xffe7c0, 5, 10, 1.2); l.position.set(0, PH - 0.4, 0); g.add(l);
-    malha(g, caixa(PW - 1, 0.04, 0.25), new THREE.MeshBasicMaterial({ color: 0xfff3d6 }), 0, PH - 0.1, 0).castShadow = false;
-    planta(g, -PW / 2 + 0.5, PD / 2 - 0.5, 0.8);
-    const mini = new THREE.Group(); g.add(mini); miniGrupos.push(mini);
-  }
-  { const g = new THREE.Group(); g.position.y = NA * PH; predio.add(g); malha(g, caixa(PW, 0.22, PD), M(0x2a2830), 0, 0.11, 0); borda(g, PW, 0.22, PD, 0.11);
-    malha(g, caixa(4.4, 0.25, 2.6), M(0x3fc5f0, { emissive: 0x1a6f8a, emissiveIntensity: 0.6, roughness: 0.1 }), 1.8, 0.3, 0.6);
-    for (let i = 0; i < 4; i++) malha(g, caixa(0.5, 0.12, 1.2), M(0xf2f2f2), -4.2 + i * 0.8, 0.3, 1.8);
-    [[-3.2, -2], [-1.2, -2.4]].forEach(([x, z]) => { malha(g, caixa(0.05, 1.3, 0.05), M(0xdddddd), x, 0.85, z); malha(g, new THREE.ConeGeometry(0.8, 0.4, 8), M(OURO), x, 1.6, z); });
-    for (let x = -PW / 2; x <= PW / 2; x += 1) malha(g, caixa(0.04, 0.5, 0.04), M(0x888888), x, 0.45, PD / 2);
-    neon(g, -PW / 2, PD / 2, PW / 2, PD / 2, 0.7);
-    malha(g, caixa(0.08, 2.4, 0.08), M(0x999999), PW / 2 - 1, 1.3, -PD / 2 + 1); const lz = malha(g, new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3030 }), PW / 2 - 1, 2.55, -PD / 2 + 1); ledsPredio.push(lz); }
-  // cidade em volta
-  const jan = textura(128, 256); { const g = jan.g; g.fillStyle = '#0d0f16'; g.fillRect(0, 0, 128, 256); for (let y = 8; y < 256; y += 14) for (let x = 8; x < 128; x += 14) if (Math.random() < 0.35) { g.fillStyle = Math.random() < 0.7 ? '#f5d58a' : '#9fc4ff'; g.fillRect(x, y, 7, 8); } }
-  const jm = new THREE.MeshStandardMaterial({ map: jan.t, emissive: 0xffffff, emissiveMap: jan.t, emissiveIntensity: 0.6 });
-  for (let i = 0; i < 30; i++) { const w = 2 + Math.random() * 3, h = 4 + Math.random() * 18, a = Math.random() * Math.PI - Math.PI * 0.95, rr = 17 + Math.random() * 12; const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), jm); b.position.set(Math.cos(a) * rr, h / 2 - 0.3, Math.sin(a) * rr); predio.add(b); }
-  malha(predio, caixa(90, 0.1, 90), M(0x101118), 0, -0.35, 0);
-  let miniChave = '';
-  function pintarPredio() {
-    const S = api.estado(), A = S?.andares || [];
-    A.forEach(a => { const t = telasAndar[a.n - 1]; if (!t) return; const g = t.g, v = a.hoje + a.aberto;
-      g.fillStyle = v >= 0 ? '#0d3324' : '#3d1220'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#fff'; g.font = '700 22px Sora'; g.fillText(a.nome, 12, 32);
-      g.font = '800 34px Sora'; g.fillStyle = v >= 0 ? '#34d399' : '#fb7185'; g.fillText(sgn(v), 12, 80); g.fillStyle = '#ddd'; g.font = '16px "Inter Tight"'; g.fillText(`${a.operando} operando · ${a.aguardando} aguardando`, 12, 112); t.t.needsUpdate = true; });
-    const chave = robos().map(r => r.id + r.andar).join(); if (chave === miniChave) return; miniChave = chave;
-    miniGrupos.forEach((mini, i) => { mini.clear(); robos().filter(r => r.andar === i + 1).forEach((r, k) => {
-      const b = new THREE.Group(); b.position.set(-PW / 2 + 2 + k * 2.6, 0.22, -0.6); b.scale.setScalar(0.85); mini.add(b);
-      cadeira(b); const p = pessoa(r.id, new THREE.Color(r.cor).getHex()); b.add(p.g); const ps = POSES.digitar;
-      p.bracos.forEach(x => { x.ombro.rotation.x = ps.ombro; x.cot.rotation.x = ps.cot; x.ombro.rotation.z = x.s * ps.abre; });
-      malha(b, caixa(1.4, 0.05, 0.7), M(0x3a2c22), 0, 0.73, 0.62); malha(b, caixa(0.6, 0.38, 0.03), M(0x0b0c10), 0, 1.0, 0.95);
-      malha(b, caixa(0.56, 0.34, 0.01), new THREE.MeshBasicMaterial({ color: new THREE.Color(r.cor).multiplyScalar(0.7) }), 0, 1.0, 0.935);
-      for (const s of [-1, 1]) malha(b, caixa(0.05, 0.72, 0.6), M(0x1c1d22), s * 0.65, 0.36, 0.62);
-    }); });
-  }
-
   /* =================== câmera e interação =================== */
-  let az = 0.72, alvoAz = az, elv = 0.58, alvoElv = elv, zoom = 1, alvoZoom = 1;
-  const alvo = new THREE.Vector3(0, 0.9, 0.2), alvoT = alvo.clone();
-  function tamanho() { const w = palco.clientWidth, h = palco.clientHeight; R.setSize(w, h, false); cam.userData.asp = w / h; }
-  new ResizeObserver(tamanho).observe(palco); tamanho();
-  function aplicarCam() {
-    const asp = cam.userData.asp || 1.6, base = api.vista() === 'predio' ? (asp < 1 ? 15 : 10.5) : (asp < 1 ? 8.4 : 5.6), s = base / zoom;
-    cam.left = -s * asp; cam.right = s * asp; cam.top = s; cam.bottom = -s; cam.updateProjectionMatrix();
-    const d = 60; cam.position.set(alvo.x + Math.cos(elv) * Math.sin(az) * d, alvo.y + Math.sin(elv) * d, alvo.z + Math.cos(elv) * Math.cos(az) * d); cam.lookAt(alvo);
+  let az = 0.55, alvoAz = az, elv = 0.66, alvoElv = elv, zoom = 1, alvoZoom = 1, escala = 14, alvoEscala = 14, focoAtual = 0;
+  const alvo = new THREE.Vector3(0, 0, 0.5), alvoT = alvo.clone(), v3 = new THREE.Vector3();
+  // metade da altura da câmera para caber uma caixa (o piso todo ou uma sala)
+  function ajuste(x0, x1, z0, z1, a = alvoAz, e = alvoElv) {
+    const asp = cam.userData.asp || 1.6, c = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), o = new THREE.Object3D();
+    o.position.set(c.x + Math.cos(e) * Math.sin(a) * 60, Math.sin(e) * 60, c.z + Math.cos(e) * Math.cos(a) * 60); o.lookAt(c); o.updateMatrixWorld();
+    const inv = o.matrixWorld.clone().invert(); let hx = 0, hy = 0;
+    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, 2.6]) { v3.set(x, y, z).applyMatrix4(inv); hx = Math.max(hx, Math.abs(v3.x)); hy = Math.max(hy, Math.abs(v3.y)); }
+    return { c, s: Math.max(hy, hx / asp) * 1.03 };
   }
-  let arraste = null;
-  palco.addEventListener('pointerdown', e => { if (e.target.closest('button,.lista-andares,.hud,.balao')) return; arraste = { x: e.clientX, y: e.clientY, a: alvoAz, m: 0 }; });
-  addEventListener('pointermove', e => { if (!arraste) return; const dx = e.clientX - arraste.x; arraste.m = Math.max(arraste.m, Math.abs(dx) + Math.abs(e.clientY - arraste.y)); alvoAz = Math.max(0.05, Math.min(1.5, arraste.a - dx * 0.006)); });
-  addEventListener('pointerup', e => { if (arraste && arraste.m < 6) clique(e); arraste = null; });
-  palco.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 4) return; e.preventDefault(); alvoZoom = Math.max(0.6, Math.min(2.8, alvoZoom * (e.deltaY > 0 ? 0.9 : 1.1))); }, { passive: false });
-  document.getElementById('zMais').onclick = () => alvoZoom = Math.min(2.8, alvoZoom * 1.2);
-  document.getElementById('zMenos').onclick = () => alvoZoom = Math.max(0.6, alvoZoom / 1.2);
+  function enquadrar(foco, ja) {
+    focoAtual = foco; const s = foco ? SALAS[foco] : null;
+    const f = s ? ajuste(s.x0, s.x1, Math.min(s.zc, s.zf), Math.max(s.zc, s.zf)) : ajuste(X0, -X0, -PISO_D / 2, PISO_D / 2);
+    alvoT.copy(f.c); alvoT.y = s ? 0.6 : 0.4; alvoEscala = f.s; alvoZoom = 1;
+    if (!s) { // visão geral: um pouco mais de folga e o piso mais para baixo, para o painel do canto não tampar as salas
+      const asp = cam.userData.asp || 1.6, folga = asp > 1 ? 1.1 : 1.0; alvoEscala = f.s * folga;
+      const d = f.s * (asp > 1 ? 0.13 : 0.04) / Math.sin(alvoElv); alvoT.x -= Math.sin(alvoAz) * d; alvoT.z -= Math.cos(alvoAz) * d; }
+    if (ja) { alvo.copy(alvoT); escala = alvoEscala; zoom = 1; }
+  }
+  let girouMao = false;
+  function tamanho() { const w = palco.clientWidth, h = palco.clientHeight; R.setSize(w, h, false); cam.userData.asp = w / h;
+    if (!girouMao) { alvoAz = az = w / h < 1 ? 1.25 : 0.55; } // em pé no celular: o comprimento do escritório fica na vertical
+    enquadrar(focoAtual, true); }
+  function aplicarCam() {
+    const asp = cam.userData.asp || 1.6, s = escala / zoom;
+    cam.left = -s * asp; cam.right = s * asp; cam.top = s; cam.bottom = -s; cam.updateProjectionMatrix();
+    const d = 80; cam.position.set(alvo.x + Math.cos(elv) * Math.sin(az) * d, alvo.y + Math.sin(elv) * d, alvo.z + Math.cos(elv) * Math.cos(az) * d); cam.lookAt(alvo);
+    const pxu = palco.clientHeight / (2 * s); // pixels por metro na tela
+    palco.style.setProperty('--zb', Math.max(0.72, Math.min(1.05, pxu / 45)).toFixed(3));
+    palco.classList.toggle('longe', pxu < 40); palco.classList.toggle('muitolonge', pxu < 16);
+  }
+  new ResizeObserver(tamanho).observe(palco);
+  // arrastar = mover a vista; Shift (ou botão direito) + arrastar = girar; roda ou pinça = zoom
+  const toques = new Map(); let arraste = null, pinca = 0;
+  palco.addEventListener('contextmenu', e => e.preventDefault());
+  palco.addEventListener('pointerdown', e => {
+    if (e.target.closest('button,.hud,.balao,.andarTag,.dias,.zoom')) return;
+    toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (toques.size === 2) { const [a, b] = [...toques.values()]; pinca = Math.hypot(a.x - b.x, a.y - b.y); arraste = null; return; }
+    arraste = { x: e.clientX, y: e.clientY, m: 0, girar: e.shiftKey || e.button === 2, a: alvoAz, t: alvoT.clone() };
+  });
+  addEventListener('pointermove', e => {
+    if (!toques.has(e.pointerId)) return; toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (toques.size === 2 && pinca) { const [a, b] = [...toques.values()], d = Math.hypot(a.x - b.x, a.y - b.y); alvoZoom = Math.max(0.7, Math.min(5, alvoZoom * d / pinca)); pinca = d; return; }
+    if (!arraste) return;
+    const dx = e.clientX - arraste.x, dy = e.clientY - arraste.y; arraste.m = Math.max(arraste.m, Math.abs(dx) + Math.abs(dy));
+    if (arraste.girar) { girouMao = true; alvoAz = Math.max(-0.3, Math.min(1.6, arraste.a - dx * 0.006)); return; }
+    const k = 2 * (escala / zoom) / palco.clientHeight, fr = new THREE.Vector3(Math.sin(az), 0, Math.cos(az)), dir = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
+    alvoT.copy(arraste.t).addScaledVector(dir, -dx * k).addScaledVector(fr, -dy * k / Math.sin(elv));
+    alvoT.x = Math.max(X0, Math.min(-X0, alvoT.x)); alvoT.z = Math.max(-PISO_D / 2, Math.min(PISO_D / 2, alvoT.z));
+  });
+  const soltar = e => { if (arraste && arraste.m < 6 && toques.size === 1) clique(e); toques.delete(e.pointerId); if (toques.size < 2) pinca = 0; if (!toques.size) arraste = null; };
+  addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar);
+  palco.addEventListener('wheel', e => { e.preventDefault(); alvoZoom = Math.max(0.7, Math.min(5, alvoZoom * (e.deltaY > 0 ? 0.88 : 1.13))); }, { passive: false });
+  document.getElementById('zMais').onclick = () => alvoZoom = Math.min(5, alvoZoom * 1.25);
+  document.getElementById('zMenos').onclick = () => alvoZoom = Math.max(0.7, alvoZoom / 1.25);
+  const zg = document.getElementById('zGirar'); if (zg) zg.onclick = () => { girouMao = true; alvoAz = alvoAz > 1.3 ? 0.2 : alvoAz + 0.35; };
   const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
   function clique(e) {
     const r = palco.getBoundingClientRect(); pt.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(pt, cam);
-    if (api.vista() === 'predio') { const h = ray.intersectObjects(predio.children, true)[0]; if (h) { let o = h.object; while (o && o.parent !== predio) o = o.parent; if (o?.userData.andar) api.irAndar(o.userData.andar); } }
-    else { const h = ray.intersectObjects(grupoMesas.children, true)[0]; if (h?.object.userData.id) api.escolher(h.object.userData.id); }
+    const h = ray.intersectObjects([...mundo.children, ...alvos.children], true)[0];
+    if (h?.object.userData.id) return api.escolher(h.object.userData.id);
+    const q = new THREE.Vector3(); if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), q)) return;
+    const s = Object.values(SALAS).find(s => q.x >= s.x0 && q.x <= s.x1 && q.z >= Math.min(s.zc, s.zf) && q.z <= Math.max(s.zc, s.zf));
+    if (s && focoAtual !== s.k) api.focar(s.k);
   }
 
   /* =================== animação =================== */
-  const v3 = new THREE.Vector3(), quieto = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const quieto = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const lerp = (a, b, k) => a + (b - a) * k;
-  function animarPessoa(p, t, agora) {
-    const r = rb(p.id), op = r?.situacao === 'operando';
-    if (agora > p.ate) p.pose = op || Math.sin(t * 0.13 + p.fase) > -0.6 ? 'digitar' : 'pensar';
-    const ps = POSES[p.pose], k = 0.12, dig = p.pose === 'digitar' && !quieto;
-    const vel = op ? 15 : 9;
-    p.p.bracos.forEach((b, i) => {
-      // na pose "pensar", só uma mão vai ao queixo; a outra continua no teclado
-      const q = ps.mao && i === 0 ? POSES.digitar : ps;
-      const balanco = p.pose === 'comemorar' && !quieto ? Math.sin(t * 9 + i) * 0.15 : 0;
-      const tecla = dig || (ps.mao && i === 0 && !quieto) ? Math.sin(t * vel + p.fase + i * 2.1) * 0.09 : 0;
-      b.ombro.rotation.x = lerp(b.ombro.rotation.x, q.ombro + balanco, k);
-      b.cot.rotation.x = lerp(b.cot.rotation.x, q.cot + tecla, k);
-      b.ombro.rotation.z = lerp(b.ombro.rotation.z, b.s * q.abre, k);
+  const lerpAng = (a, b, k) => { const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
+  const VEL = 1.7;
+  function animarPessoa(p, t, dt, agora) {
+    const r = rb(p.id), c = p.corpo, k = 0.14;
+    if (!p.andando && montado) { // decide para onde ir
+      let quer = querEstar(p);
+      if (p.estado.startsWith('entrega')) { if (agora < p.ate) quer = p.estado; else { p.entregue = r?.entrega?.t; quer = 'mesa'; } }
+      if (quer !== p.estado) partir(p, quer);
+    }
+    let andando = false;
+    if (p.andando) {
+      const alvoP = p.caminho[p.i];
+      if (!alvoP) chegar(p);
+      else {
+        const dx = alvoP.x - p.h.position.x, dz = alvoP.z - p.h.position.z, dist = Math.hypot(dx, dz), passo = VEL * dt;
+        if (dist <= passo) { p.h.position.x = alvoP.x; p.h.position.z = alvoP.z; p.i++; if (p.i >= p.caminho.length) chegar(p); }
+        else { p.h.position.x += dx / dist * passo; p.h.position.z += dz / dist * passo; p.rot = Math.atan2(dx, dz); }
+        andando = p.andando;
+      }
+    }
+    let sentado = true, alturaY = 0, pose = p.pose;
+    if (andando) { sentado = false; pose = p.objeto === 'papel' ? 'carregar' : 'andar'; }
+    else if (p.estado === 'lounge') { const sp = SPOTS[p.spot]; sentado = !!sp.sentado; alturaY = sp.y || 0; p.rot = sp.rot;
+      if (sp.alterna && agora > p.ate) { p.pose = p.pose === sp.pose ? sp.alterna : sp.pose; p.ate = agora + 2500 + Math.random() * 3500; }
+      pose = sp.alterna ? p.pose : sp.pose; }
+    else if (p.estado.startsWith('entrega')) { sentado = false; pose = 'entregar'; p.rot = 0; }
+    else { p.rot = 0; if (agora > p.ate) p.pose = r?.situacao === 'operando' || Math.sin(t * 0.13 + p.fase) > -0.6 ? 'digitar' : 'pensar';
+      if (r?.atividade === 'analisando' && p.pose === 'digitar' && agora > p.ate && Math.random() < 0.0015) { p.pose = 'pensar'; p.ate = agora + 2500; }
+      pose = p.pose; }
+    p.h.rotation.y = lerpAng(p.h.rotation.y, p.rot, andando ? 0.25 : 0.12);
+    const fase = t * 7.5 + p.fase;
+    c.pernas.forEach((pe, i) => {
+      let q = -Math.PI / 2, j = Math.PI / 2;
+      if (!sentado) { q = 0; j = 0; if (andando && !quieto) { q = Math.sin(fase + i * Math.PI) * 0.5; j = Math.max(0, -Math.sin(fase + i * Math.PI + 0.6)) * 0.8; } }
+      pe.quadril.rotation.x = lerp(pe.quadril.rotation.x, q, andando ? 0.5 : 0.15); pe.joelho.rotation.x = lerp(pe.joelho.rotation.x, j, andando ? 0.5 : 0.15);
     });
-    // olha para o monitor de vez em quando
-    const ana = rb(p.id)?.atividade === 'analisando';
-    if (!quieto && Math.random() < (ana ? 0.012 : 0.004)) p.olhar = p.olhar ? 0 : -0.55;
-    if (!quieto && ana && p.pose === 'digitar' && agora > p.ate && Math.random() < 0.0015) { p.pose = 'pensar'; p.ate = agora + 2500; }
-    p.p.cabeca.rotation.y = lerp(p.p.cabeca.rotation.y, p.pose === 'digitar' ? p.olhar + Math.sin(t * 0.7 + p.fase) * 0.08 : 0, 0.06);
-    p.p.cabeca.rotation.x = lerp(p.p.cabeca.rotation.x, ps.cabeca, k);
-    p.p.tronco.rotation.x = lerp(p.p.tronco.rotation.x, ps.tronco + (p.pose === 'comemorar' && !quieto ? Math.abs(Math.sin(t * 8)) * -0.05 : 0), k);
-    p.p.g.position.y = p.pose === 'comemorar' && !quieto ? Math.abs(Math.sin(t * 8)) * 0.04 : lerp(p.p.g.position.y, 0, 0.2);
-    if (p.anel.material.opacity > 0) { p.anel.material.opacity = Math.max(0, p.anel.material.opacity - 0.01); p.anel.scale.addScalar(0.015); }
-    const sel = p.id === api.selecionado(); if (sel && p.anel.material.opacity < 0.4) { p.anel.material.opacity = 0.4; p.anel.scale.setScalar(1); }
+    const altura = sentado ? alturaY / p.esc : ALTURA_EM_PE + (andando && !quieto ? Math.abs(Math.sin(fase)) * 0.02 : 0);
+    c.g.position.y = lerp(c.g.position.y, altura, 0.18);
+    const ps = POSES[pose] || POSES.digitar, dig = pose === 'digitar' && !quieto, vel = r?.situacao === 'operando' ? 15 : 9;
+    c.bracos.forEach((b, i) => {
+      const q = ps.mao && i === 1 ? (ps.resto || POSES.digitar) : ps;
+      let ombro = q.ombro, cot = q.cot;
+      if (andando && pose === 'andar' && !quieto) ombro += Math.sin(fase + (i ? 0 : Math.PI)) * 0.45;
+      if (pose === 'carregar' && i === 1 && andando && !quieto) ombro += Math.sin(fase) * 0.4;
+      if (pose === 'sinuca' && i === 0 && !quieto) cot += Math.max(0, Math.sin(t * 2.2 + p.fase)) * 0.5;
+      const tecla = dig ? Math.sin(t * vel + p.fase + i * 2.1) * 0.09 : 0;
+      b.ombro.rotation.x = lerp(b.ombro.rotation.x, ombro, andando ? 0.3 : k); b.cot.rotation.x = lerp(b.cot.rotation.x, cot + tecla, k);
+      b.ombro.rotation.z = lerp(b.ombro.rotation.z, b.s * (q.abre ?? ps.abre), k);
+    });
+    if (!quieto && Math.random() < 0.004) p.olhar = p.olhar ? 0 : -0.55;
+    c.cabeca.rotation.y = lerp(c.cabeca.rotation.y, pose === 'digitar' ? p.olhar + Math.sin(t * 0.7 + p.fase) * 0.08 : 0, 0.06);
+    c.cabeca.rotation.x = lerp(c.cabeca.rotation.x, ps.cabeca, k);
+    c.tronco.rotation.x = lerp(c.tronco.rotation.x, ps.tronco + (pose === 'comemorar' && !quieto ? Math.abs(Math.sin(t * 8)) * -0.05 : 0), k);
+    for (const nome in c.objetos) c.objetos[nome].visible = p.objeto === nome;
   }
+
+  let ultimoT = 0;
   function quadro(ms) {
-    const t = ms / 1000, agora = Date.now();
-    az = lerp(az, alvoAz, 0.12); elv = lerp(elv, alvoElv, 0.12); zoom = lerp(zoom, alvoZoom, 0.12); alvo.lerp(alvoT, 0.12); aplicarCam();
-    if (api.vista() === 'escritorio') gente.forEach(p => animarPessoa(p, t, agora));
-    if (!quieto) { leds.forEach((l, i) => { l.visible = Math.sin(t * 3 + i * 1.7) > -0.3; }); girando.forEach(o => { o.rotation.y = t * 0.6; o.position.y = 1.7 + Math.sin(t * 1.4) * 0.08; }); }
+    const t = ms / 1000, dt = Math.min(0.1, Math.max(0, t - ultimoT) || 0.016), agora = Date.now(); ultimoT = t;
+    az = lerp(az, alvoAz, 0.12); elv = lerp(elv, alvoElv, 0.12); zoom = lerp(zoom, alvoZoom, 0.14); escala = lerp(escala, alvoEscala, 0.12); alvo.lerp(alvoT, 0.14); aplicarCam();
+    gente.forEach(p => animarPessoa(p, t, dt, agora));
+    if (!quieto) { for (const g of girar) { g.o.rotation.y = t * (g.lento ? 0.25 : 0.6); if (!g.lento) g.o.position.y = g.y + Math.sin(t * 1.4) * (g.flutua ?? 0.08); } piscar.forEach(f => { f.scale.y = 0.8 + Math.random() * 0.4; }); }
+    if (bolaBranca && !quieto) { const jog = [...gente.values()].some(p => p.estado === 'lounge' && !p.andando && SPOTS[p.spot]?.pose === 'sinuca'); const ph = (t * 0.45) % 1;
+      bolaBranca.position.x = SALAS.lounge.cx + 0.4 - 0.6 + (jog ? (ph < 0.3 ? Math.sin(ph / 0.3 * Math.PI / 2) * 0.9 : ph < 0.7 ? 0.9 : 0.9 * (1 - (ph - 0.7) / 0.3)) : 0); }
+    if (tvLounge && t - tvT > 8) { tvT = t; tvIdx++; pintarTV(); }
     R.render(sc, cam);
     const W2 = palco.clientWidth, H2 = palco.clientHeight;
-    if (api.vista() === 'escritorio') gente.forEach(p => {
-      p.p.cabeca.getWorldPosition(v3); v3.y += 0.32; v3.project(cam);
-      const x = (v3.x * 0.5 + 0.5) * W2, y = (-v3.y * 0.5 + 0.5) * H2;
-      p.balao.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
+    gente.forEach(p => {
+      p.corpo.cabeca.getWorldPosition(v3); v3.y += 0.28 * p.esc; v3.project(cam);
+      const x = (v3.x * 0.5 + 0.5) * W2, y = (-v3.y * 0.5 + 0.5) * H2, fora = x < -60 || x > W2 + 60 || y < -40 || y > H2 + 60;
+      p.balao.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(var(--zb,1))`;
+      p.balao.style.visibility = fora ? 'hidden' : '';
       if (p.flash && agora > p.flash.ate) { p.flash = null; p.chave = ''; pintarBalao(p); }
-      if (p.voa) p.voa.style.transform = `translate(${x}px,${y - 60}px) translate(-50%,-100%)`;
+      if (p.voa) p.voa.style.transform = `translate(${x}px,${y - 50}px) translate(-50%,-100%)`;
     });
     requestAnimationFrame(quadro);
   }
 
   /* =================== API para a página =================== */
-  let montado = '';
   function atualizar() {
-    const chave = api.andar() + ':' + robos().filter(r => r.andar === api.andar()).map(r => r.id).join();
-    if (chave !== montado && robos().length) { montado = chave; return montarAndar(); }
-    if (api.vista() === 'escritorio') { pintarTelao(); pintarPainel(); gente.forEach(pintarMesa); atualizarBaloes(); }
-    else pintarPredio();
-  }
-  function vista(v) {
-    escr.visible = v === 'escritorio'; predio.visible = v === 'predio';
-    gente.forEach(p => { p.chave = ''; p.balao.classList.toggle('oculto', v !== 'escritorio'); });
-    alvoT.set(0, v === 'predio' ? 6.6 : 0.9, v === 'predio' ? 0 : 0.2); alvoAz = v === 'predio' ? 0.5 : 0.72; alvoElv = v === 'predio' ? 0.22 : 0.58; alvoZoom = 1;
-    sol.shadow.camera.left = sol.shadow.camera.bottom = v === 'predio' ? -16 : -11; sol.shadow.camera.right = sol.shadow.camera.top = v === 'predio' ? 16 : 11; sol.shadow.camera.updateProjectionMatrix();
-    sol.position.set(-6, v === 'predio' ? 30 : 14, 9);
-    R.toneMappingExposure = v === 'predio' ? 1.25 : (TEMAS[ambAtual] || TEMAS[1]).exp; atualizar();
+    if (!api.estado()) return;
+    if (!montado) { montarEscritorio(); montarGente(); assar(estatico); montado = true; enquadrar(focoAtual, true); }
+    for (const n of Object.keys(paineis)) pintarPainel(+n);
+    pintarDan(); gente.forEach(pintarMesa); atualizarBaloes();
+    if (!tvT) pintarTV();
   }
   function marcar() { gente.forEach(p => { p.chave = ''; pintarBalao(p); }); }
-  function andar() { montado = ''; atualizar(); }
-  vista('escritorio'); requestAnimationFrame(quadro);
-  return { atualizar, atualizarBaloes, acao, marcar, vista, andar };
+  function focar(k) { enquadrar(k || 0); }
+  tamanho(); requestAnimationFrame(quadro);
+  return { atualizar, atualizarBaloes, acao, marcar, focar, nomes: () => Object.fromEntries(Object.entries(SALAS).map(([k]) => [k, (A().find(a => String(a.n) === k) || INFO[k])?.nome])) };
 }

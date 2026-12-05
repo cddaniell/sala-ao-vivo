@@ -10,24 +10,27 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
-<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
 <body>
 
 <header class="topo">
   <a class="marca" href="#" aria-label="Sala de Operações">
     <img src="img/icone.svg" alt="" width="34" height="34">
-    <span><b>Sala de Operações</b><small>15 operadores · dinheiro fictício</small></span>
+    <span><b>Sala de Operações</b><small id="subMarca">dinheiro fictício</small></span>
   </a>
   <div class="abas" role="tablist" aria-label="Visão">
-    <button role="tab" data-v="escritorio" aria-selected="true">Escritório</button>
-    <button role="tab" data-v="predio" aria-selected="false">Prédio</button>
+    <button role="tab" data-v="tudo" aria-selected="true">Visão geral</button>
+    <button role="tab" data-v="dan" aria-selected="false">Sala do Dan</button>
   </div>
   <span class="aovivo off" id="aovivo">conectando</span>
   <div class="cotacoes" id="cotacoes">
-    <div data-m="BTC"><small>Bitcoin</small><b class="num">—</b><canvas width="64" height="20"></canvas></div>
-    <div data-m="ETH"><small>Ethereum</small><b class="num">—</b><canvas width="64" height="20"></canvas></div>
-    <div data-m="XAU"><small>Ouro (XAUUSD)</small><b class="num">—</b><canvas width="64" height="20"></canvas></div>
+    <div data-m="BTC"><small>Bitcoin</small><b class="num">—</b><canvas width="56" height="18"></canvas></div>
+    <div data-m="ETH"><small>Ethereum</small><b class="num">—</b><canvas width="56" height="18"></canvas></div>
+    <div data-m="SOL"><small>Solana</small><b class="num">—</b><canvas width="56" height="18"></canvas></div>
+    <div data-m="DOGE"><small>Dogecoin</small><b class="num">—</b><canvas width="56" height="18"></canvas></div>
+    <div data-m="BNB"><small>BNB</small><b class="num">—</b><canvas width="56" height="18"></canvas></div>
+    <div data-m="XAU"><small>Ouro</small><b class="num">—</b><canvas width="56" height="18"></canvas></div>
   </div>
 </header>
 
@@ -40,12 +43,11 @@
     <p class="msg" id="msg">Conectando à sala...</p>
   </div>
   <div class="andarTag" id="andarTag">
-    <b id="andarNome">Andar 01</b><span id="andarInfo"></span>
-    <div class="andarSel" id="andarSel" role="group" aria-label="Escolher andar"></div>
+    <b id="andarNome">Escritório</b><span id="andarInfo"></span>
+    <div class="andarSel" id="andarSel" role="group" aria-label="Ir para a sala"></div>
   </div>
-  <nav class="lista-andares" id="listaAndares" aria-label="Andares do prédio"></nav>
-  <p class="dica">Arraste para girar · toque numa pessoa</p>
-  <div class="zoom"><button id="zMais" aria-label="Aproximar">+</button><button id="zMenos" aria-label="Afastar">−</button></div>
+  <p class="dica">Arraste para mover · Shift + arrastar para girar · toque numa sala ou pessoa</p>
+  <div class="zoom"><button id="zMais" aria-label="Aproximar">+</button><button id="zMenos" aria-label="Afastar">−</button><button id="zGirar" aria-label="Girar a vista">⟳</button></div>
   <div class="dias"><div class="t"><small>Resultado por dia</small><b class="num" id="diaHoje">—</b></div><div class="barras" id="barrasDias"></div></div>
   <div class="carregando" id="carregando"><i></i>Montando o escritório...</div>
 </section>
@@ -53,18 +55,23 @@
 <section class="kpis" id="kpis" aria-label="Resumo"></section>
 
 <nav class="secoes" aria-label="Seções">
-  <a href="#andares">Andares</a><a href="#placar">Placar</a><a href="#operador">Operador</a><a href="#conhecimento">Conhecimento</a><a href="#mercado">Mercado</a><a href="#biblioteca">Biblioteca</a><a href="#diario">Diário</a>
+  <a href="#andares">Salas</a><a href="#equipe">Equipe</a><a href="#placar">Placar</a><a href="#operador">Operador</a><a href="#conhecimento">Conhecimento</a><a href="#mercado">Mercado</a><a href="#biblioteca">Biblioteca</a><a href="#diario">Diário</a>
 </nav>
 
 <main>
   <section class="faixa" id="andares">
-    <h2>Andares <small>toque para entrar no andar</small></h2>
+    <h2>Salas <small>toque para ir até a sala</small></h2>
     <div class="andares" id="cardsAndares"></div>
+  </section>
+
+  <section class="faixa" id="equipe">
+    <h2>Equipe <small>cargos pelo desempenho: quem fechou menos de 5 operações ainda é estagiário</small></h2>
+    <div class="org" id="org"></div>
   </section>
 
   <section class="faixa" id="placar">
     <h2>Placar <small>toque numa linha para ver a ficha</small></h2>
-    <div class="tabela"><table class="empilha"><thead><tr><th>Operador</th><th>Andar</th><th>Estratégia</th><th>Situação</th><th>Patrimônio</th><th>Em aberto</th><th>Acerto</th><th>Expectativa</th><th>Versão</th></tr></thead><tbody id="placarCorpo"></tbody></table></div>
+    <div class="tabela"><table class="empilha"><thead><tr><th>Operador</th><th>Cargo</th><th>Sala</th><th>Estratégia</th><th>Situação</th><th>Patrimônio</th><th>Em aberto</th><th>Acerto</th><th>Expectativa</th><th>Versão</th></tr></thead><tbody id="placarCorpo"></tbody></table></div>
   </section>
 
   <section class="faixa grade" id="operador">
@@ -99,7 +106,7 @@
   </section>
 </main>
 
-<footer class="rodape">Dinheiro fictício (paper trading). Preços: Coinbase (ouro via PAXG, que acompanha o XAUUSD). Nenhuma ordem vai para corretora. Resultado de simulação não garante resultado real.</footer>
+<footer class="rodape">Dinheiro fictício (paper trading). Preços: Coinbase, com reserva nos dados públicos da Binance (ouro via PAXG, que acompanha o XAUUSD). Móveis 3D: Kenney Furniture Kit (CC0). Nenhuma ordem vai para corretora. Resultado de simulação não garante resultado real.</footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="js/app.js"></script>

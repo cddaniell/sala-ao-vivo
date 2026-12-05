@@ -1,20 +1,29 @@
 # Sala de Operações — ao vivo
 
-15 operadores virtuais (pessoas de terno num escritório 3D) negociam **Bitcoin, Ethereum e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada). Eles ficam em 4 andares de um prédio:
+24 operadores virtuais (pessoas de terno num escritório 3D) negociam **Bitcoin, Ethereum, Solana, Dogecoin, BNB e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada). Todo mundo fica num andar só, com uma sala grande para cada mercado:
 
-| Andar | Mesa | Operadores |
-|---|---|---|
-| 01 | Bitcoin | Turbo (tendência), Zen (paciente), Escudo (defesa), Pulso (scalper) |
-| 02 | Ethereum | Faísca (caça quedas), Rocha (lento), Vela (scalper), Âncora (defesa) |
-| 03 | Ouro (XAUUSD) | Midas (tendência), Garimpo (caça quedas), Cofre (defesa), Lingote (scalper) |
-| 04 | Laboratório | Nova, Atlas e Eco: podem trocar de mercado e de estratégia |
+| Sala | Operadores |
+|---|---|
+| ₿ Bitcoin | Léo, Manel, Lucas, Bia |
+| Ξ Ethereum | Carla, Bruno, Júlia, Diego |
+| ◎ Solana | Larissa, Caio, Nina |
+| Ð Dogecoin | Marcos, Duda, Enzo |
+| ◆ BNB | Paula, Gabriel, Yasmin |
+| Au Ouro (XAUUSD) | Helena, Otávio, Fernanda, Igor |
+| ⚗ Laboratório | Sofia, Rafael, Tiago: podem trocar de mercado e de estratégia |
+| ✉ Redação de Notícias | Vitória, Wesley, Kauã, Marina: leem as notícias e levam as importantes para a sala certa |
+
+Tem também o **lounge** (TV com o jornal, sofá, sinuca, bebedouro e café) e a **sala do Dan**, o fundador, com o telão de todas as salas.
+
+**Cargos** pelo desempenho: quem fechou menos de 5 operações é estagiário. Os outros são ordenados pelo patrimônio: diretor, gerentes, analistas sêniores e analistas. Na Redação, quem mais entregou notícias é o editor-chefe. Todos respondem ao Dan.
 
 Nenhuma ordem vai para corretora. É treino e estudo.
 
 ## O site
 
-- **Escritório**: o andar em 3D isométrico, com cada operador sentado à mesa (notebook e monitor com o gráfico do mercado dele). Em cima da cabeça de cada um fica um **balão com o lucro ou a perda da operação em aberto** (em US$ e %). Quando ele compra, o balão pisca em dourado. Quando fecha, mostra o resultado e a pessoa comemora ou lamenta. Também tem o telão do andar, o painel de mercado, a estante e a cidade pela janela.
-- **Prédio**: os 4 andares de vidro com a cobertura e a cidade em volta. Toque num andar para entrar.
+- **Escritório**: o andar inteiro em 3D isométrico (arraste para mover, Shift + arrastar para girar, roda ou pinça para zoom, toque numa sala para entrar nela). Cada sala tem o tapete com o símbolo da moeda e o painel na parede com o lucro e a perda do dia. Em cima de cada pessoa fica um balão pequeno com o nome, o cargo e o resultado da operação aberta.
+- Quando chega notícia, o repórter leva o jornal até a sala, e quem está sem operação aberta vai para o lounge ver a TV, jogar sinuca ou tomar café, e depois volta para a mesa.
+- Móveis do lounge e da sala do Dan: [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit) (CC0).
 - Resumo da sala, andares, placar, ficha de cada operador (regra atual, carteira, obras em que a regra se baseia), **cérebro** (o peso que ele dá a cada situação e o que aprendeu), últimas operações, lições, hall da fama, estratégias que vêm funcionando, calendário econômico, humor das notícias, **biblioteca** e diário.
 
 ## Como os operadores aprendem

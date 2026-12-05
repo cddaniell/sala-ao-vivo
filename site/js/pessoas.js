@@ -24,24 +24,31 @@ const PELES = [0xf1c7a5, 0xe0ac86, 0xc68a5f, 0x9c6644, 0x6f4a32, 0xf6d5bd];
 const CABELOS = [0x1d1612, 0x3b2a20, 0x6b4a2f, 0xa77b48, 0xd8b97a, 0x8a8a8a, 0x2a1d17];
 const TERNOS = [0x1f2a44, 0x2b2f38, 0x1b1d22, 0x3a3f4b, 0x24364f, 0x403a33, 0x2d2a3e];
 const CAMISAS = [0xf4f6fb, 0xdfe9f7, 0xf7efe6, 0xe8f2ec];
-const ESTILOS_CABELO = ['curto', 'lateral', 'coque', 'longo', 'curto', 'careca', 'lateral', 'longo'];
+const CABELO_M = ['curto', 'lateral', 'curto', 'careca', 'lateral', 'topete'];
+const CABELO_F = ['longo', 'coque', 'rabo', 'chanel', 'longo', 'rabo'];
 function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
-export function aparencia(id) {
-  const h = hash(id), p = (a, k) => a[(h >>> k) % a.length];
-  return { pele: p(PELES, 1), cabelo: p(CABELOS, 5), terno: p(TERNOS, 9), camisa: p(CAMISAS, 13), estilo: p(ESTILOS_CABELO, 17), oculos: (h >>> 21) % 4 === 0, barba: (h >>> 23) % 5 === 0 };
+export function aparencia(id, genero = 'm') {
+  const h = hash(id), p = (a, k) => a[(h >>> k) % a.length], f = genero === 'f';
+  return { pele: p(PELES, 1), cabelo: p(CABELOS, 5), terno: p(TERNOS, 9), camisa: p(CAMISAS, 13), estilo: p(f ? CABELO_F : CABELO_M, 17), oculos: (h >>> 21) % 4 === 0, barba: !f && (h >>> 23) % 4 === 0, f };
 }
 
-/* ---------- pessoa sentada ---------- */
-// Origem: chão, no centro da cadeira. A pessoa olha para +z (para a mesa).
-export function pessoa(id, corGravata) {
-  const ap = aparencia(id), g = new THREE.Group();
+/* ---------- pessoa ---------- */
+// Origem: chão, no centro da cadeira. A pessoa olha para +z. Pernas articuladas (quadril e joelho):
+// sentada, a coxa fica na horizontal; em pé, o corpo sobe ALTURA_EM_PE e as pernas ficam retas.
+export const COXA = 0.36, CANELA = 0.55, ALTURA_EM_PE = COXA;
+export function pessoa(id, corGravata, o = {}) {
+  const ap = aparencia(id, o.genero), g = new THREE.Group();
+  if (o.terno) ap.terno = o.terno;
   const terno = M(ap.terno, { roughness: 0.85 }), pele = M(ap.pele, { roughness: 0.6 }), calca = M(ap.terno, { roughness: 0.9 });
-  // pernas (coxas na horizontal, canelas na vertical) e sapatos
-  for (const s of [-1, 1]) {
-    const coxa = malha(g, capsula(0.075, 0.3), calca, s * 0.1, 0.55, 0.17); coxa.rotation.x = Math.PI / 2;
-    malha(g, capsula(0.065, 0.36), calca, s * 0.1, 0.3, 0.36);
-    malha(g, caixa(0.11, 0.07, 0.24), M(0x15120f, { roughness: 0.4 }), s * 0.1, 0.04, 0.42);
-  }
+  const sapato = M(o.sapato || 0x15120f, { roughness: 0.4 });
+  const pernas = [-1, 1].map(s => {
+    const quadril = new THREE.Group(); quadril.position.set(s * 0.1, 0.55, 0); quadril.rotation.x = -Math.PI / 2; g.add(quadril);
+    malha(quadril, capsula(0.075, 0.24), calca, 0, -COXA / 2, 0);
+    const joelho = new THREE.Group(); joelho.position.y = -COXA; joelho.rotation.x = Math.PI / 2; quadril.add(joelho);
+    malha(joelho, capsula(0.065, 0.36), calca, 0, -0.25, 0);
+    malha(joelho, caixa(0.11, 0.07, 0.24), sapato, 0, -CANELA + 0.035, 0.06);
+    return { quadril, joelho, s };
+  });
   // tronco: paletó, camisa e gravata
   const tronco = new THREE.Group(); tronco.position.set(0, 0.6, 0); g.add(tronco);
   const pal = malha(tronco, capsula(0.17, 0.3), terno, 0, 0.3, 0); pal.scale.set(1.25, 1, 0.78);
@@ -63,7 +70,11 @@ export function pessoa(id, corGravata) {
   if (ap.estilo !== 'careca') { const c = malha(cabeca, esfera(0.128, 0, Math.PI * 2, 0, Math.PI * 0.5), cab, 0, 0.012, -0.008); c.rotation.x = -0.25; c.scale.set(1, 1.15, 1.05); }
   if (ap.estilo === 'lateral') malha(cabeca, caixa(0.2, 0.04, 0.06), cab, 0.02, 0.1, 0.07).rotation.z = -0.2;
   if (ap.estilo === 'coque') malha(cabeca, esfera(0.055), cab, 0, 0.12, -0.1);
-  if (ap.estilo === 'longo') malha(cabeca, caixa(0.24, 0.24, 0.08), cab, 0, -0.06, -0.08);
+  if (ap.estilo === 'longo') { malha(cabeca, caixa(0.25, 0.3, 0.09), cab, 0, -0.09, -0.08); for (const s of [-1, 1]) malha(cabeca, caixa(0.04, 0.24, 0.1), cab, s * 0.115, -0.07, -0.02); }
+  if (ap.estilo === 'rabo') { const r = malha(cabeca, capsula(0.04, 0.16), cab, 0, -0.04, -0.15); r.rotation.x = 0.35; }
+  if (ap.estilo === 'chanel') { const c = malha(cabeca, esfera(0.135, 0, Math.PI * 2, 0, Math.PI * 0.62), cab, 0, 0.0, -0.01); c.scale.set(1.05, 1.05, 1.05); }
+  if (ap.estilo === 'topete') malha(cabeca, caixa(0.14, 0.06, 0.1), cab, 0, 0.13, 0.05).rotation.x = -0.3;
+  if (ap.f) for (const s of [-1, 1]) malha(cabeca, esfera(0.012), M(0xf5c542, { metalness: 0.9, roughness: 0.2 }), s * 0.122, -0.035, 0.01); // brincos
   if (ap.barba) { const b = malha(cabeca, esfera(0.105, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), cab, 0, -0.01, 0.01); b.scale.set(1, 1.1, 1.05); }
   if (ap.oculos) { const o = M(0x0d0d10, { metalness: 0.6, roughness: 0.3 }); for (const s of [-1, 1]) malha(cabeca, caixa(0.06, 0.035, 0.006), o, s * 0.045, 0.022, 0.12); malha(cabeca, caixa(0.03, 0.008, 0.006), o, 0, 0.03, 0.12); }
   // braços: ombro → cotovelo → mão (articulados para digitar e comemorar)
@@ -77,15 +88,34 @@ export function pessoa(id, corGravata) {
     const mao = malha(cot, esfera(0.045), pele, 0, -0.27, 0); mao.scale.set(1, 1.1, 0.8);
     return { ombro, cot, s };
   });
-  return { g, tronco, cabeca, bracos, ap };
+  // objetos na mão direita: papel (repórter), copo (bebedouro/café) e taco (sinuca)
+  const mao = bracos[0].cot, objetos = {
+    papel: malha(mao, caixa(0.2, 0.01, 0.26), M(0xf4f1e8, { roughness: 0.9 }), 0, -0.3, 0.08),
+    copo: malha(mao, cilindro(0.035, 0.028, 0.09), M(0xf3f1ea), 0, -0.3, 0.05),
+    taco: malha(mao, cilindro(0.012, 0.02, 1.5), M(0xc8a165, { roughness: 0.5 }), 0, -0.3, 0.45),
+  };
+  objetos.taco.rotation.x = Math.PI / 2; objetos.papel.rotation.x = 0.4;
+  for (const k in objetos) { objetos[k].visible = false; objetos[k].castShadow = false; }
+  if (o.fundador) { // Dan: abotoaduras e gravata dourada, broche
+    malha(tronco, esfera(0.022), M(0xf5c542, { metalness: 0.9, roughness: 0.2, emissive: 0x3a2a00 }), -0.11, 0.48, 0.12);
+  }
+  return { g, tronco, cabeca, bracos, pernas, objetos, ap };
 }
 
 // Poses: cada número é o ângulo alvo das articulações; a cena interpola suavemente.
+// mao: só a mão direita faz o gesto (a esquerda segue "resto"). em pé/sentado é decidido pela cena.
 export const POSES = {
   digitar: { ombro: -0.55, cot: -1.05, abre: 0.12, cabeca: 0.12, tronco: 0.1 },
   pensar: { ombro: -0.3, cot: -1.9, abre: 0.05, cabeca: 0.05, tronco: 0.02, mao: 1 },
   comemorar: { ombro: -2.9, cot: -0.2, abre: 0.35, cabeca: -0.25, tronco: -0.12 },
   lamentar: { ombro: -2.5, cot: -2.3, abre: 0.25, cabeca: 0.35, tronco: 0.3 },
+  andar: { ombro: 0, cot: -0.25, abre: 0.08, cabeca: 0.02, tronco: 0.04 },
+  carregar: { ombro: -0.9, cot: -0.9, abre: 0.08, cabeca: 0.08, tronco: 0.04, mao: 1, resto: { ombro: 0, cot: -0.25 } },
+  sofa: { ombro: -0.25, cot: -0.9, abre: 0.25, cabeca: -0.08, tronco: -0.22 },
+  tv: { ombro: -0.35, cot: -1.6, abre: 0.5, cabeca: -0.05, tronco: 0 },
+  beber: { ombro: -0.6, cot: -2.2, abre: 0.1, cabeca: -0.12, tronco: -0.02, mao: 1, resto: { ombro: 0.05, cot: -0.2 } },
+  sinuca: { ombro: -1.25, cot: -0.35, abre: 0.05, cabeca: 0.25, tronco: 0.75 },
+  entregar: { ombro: -1.3, cot: -0.4, abre: 0.05, cabeca: 0.05, tronco: 0.05, mao: 1, resto: { ombro: 0, cot: -0.25 } },
 };
 
 /* ---------- móveis ---------- */

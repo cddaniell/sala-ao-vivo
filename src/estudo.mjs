@@ -1,7 +1,7 @@
 // Estudo de hora em hora: cada operador testa variações da própria regra no histórico,
 // mistura ideias dos líderes e do "hall da fama", valida fora da amostra (walk-forward, Pardo 2008)
 // e treina o cérebro com as operações simuladas + as reais que já fez.
-import { CFG, MOEDAS, limitesDe } from './config.mjs';
+import { CFG, MOEDAS, limitesDe, artigo } from './config.mjs';
 import { S, diario, licao, salvar } from './estado.mjs';
 import { Indicadores, caracteristicas } from './indicadores.mjs';
 import { sinal, mutar, cruzar, aleatorio, descreve, diferencas, chaveGenoma, FAMILIAS } from './estrategias.mjs';
@@ -72,30 +72,34 @@ function contarFamilia(moeda, fam, ganhos, perdas, peso = 1) {
 }
 
 export async function estudar() {
-  if (!MOEDAS.every(m => S.velas[m].length >= CFG.minimoVelasEstudo)) return;
+  // estuda os mercados que já têm histórico suficiente (moedas recém-chegadas entram quando juntarem 5 h)
+  const prontas = MOEDAS.filter(m => S.velas[m].length >= CFG.minimoVelasEstudo);
+  if (!prontas.length) return;
   const t0 = Date.now();
   S.estudos++; S.ultimoEstudo = Date.now();
-  const I = Object.fromEntries(MOEDAS.map(m => [m, new Indicadores(S.velas[m].slice(-CFG.velasEstudo))]));
-  const horas = num(Math.min(...MOEDAS.map(m => I[m].n)) / 60, 0);
+  const I = Object.fromEntries(prontas.map(m => [m, new Indicadores(S.velas[m].slice(-CFG.velasEstudo))]));
+  const horas = num(Math.min(...prontas.map(m => I[m].n)) / 60, 0);
+  const robosProntos = S.robos.filter(r => I[r.genoma.moeda]);
+  const limDe = id => { const l = limitesDe(id); return { ...l, moedas: l.moedas.filter(m => I[m]) }; };
   // esquece aos poucos o placar antigo das famílias: o mercado muda (Lo 2017)
   for (const m of Object.keys(S.familias)) for (const f of Object.keys(S.familias[m])) { S.familias[m][f].g *= 0.85; S.familias[m][f].p *= 0.85; }
   // reavalia o hall da fama nos dados novos
-  for (const m of MOEDAS) { for (const e of S.elite[m]) { const r = avaliar(e.g, I[m]); e.nota = r.nota; e.acerto = r.acerto; } await pausa(); }
+  for (const m of prontas) { for (const e of S.elite[m]) { const r = avaliar(e.g, I[m]); e.nota = r.nota; e.acerto = r.acerto; } await pausa(); }
 
   const memDe = (r, m) => (S.memoria.robos[r.id] || []).filter(a => a.m === m && a.est === r.genoma.estrategia).map(a => ({ ...a, p: 3 }));
-  const at = {}; for (const r of S.robos) at[r.id] = avaliar(r.genoma, I[r.genoma.moeda], memDe(r, r.genoma.moeda));
+  const at = {}; for (const r of robosProntos) at[r.id] = avaliar(r.genoma, I[r.genoma.moeda], memDe(r, r.genoma.moeda));
   const melhorDe = lista => [...lista].sort((a, b) => at[b.id].nota - at[a.id].nota)[0];
-  const liderGeral = melhorDe(S.robos), mudaram = [];
+  const liderGeral = melhorDe(robosProntos), mudaram = [];
 
-  for (const r of S.robos) {
+  for (const r of robosProntos) {
     await pausa(); // deixa o site e os preços respirarem entre um operador e outro
-    const lim = limitesDe(r.id), lider = r.andar === 4 ? liderGeral : melhorDe(S.robos.filter(x => x.andar === r.andar));
+    const lim = limDe(r.id), lider = r.andar === 4 ? liderGeral : melhorDe(robosProntos.filter(x => x.andar === r.andar));
     let melhor = r.genoma, av = at[r.id], origem = '';
     const forca = r.id === 'nova' ? 0.35 : 0.2;
     for (let i = 0; i < CFG.tentativas; i++) {
       let c, fonte = '';
       const elite = lim.moedas.flatMap(m => S.elite[m] || []).filter(e => lim.familias.includes(e.g.estrategia));
-      if (i % 8 === 0 && lider.id !== r.id) { c = cruzar(melhor, lider.genoma, lim); fonte = (lider.id === 'faisca' || lider.id === 'nova' || lider.id === 'vela' ? 'da ' : 'do ') + lider.nome; }
+      if (i % 8 === 0 && lider.id !== r.id) { c = cruzar(melhor, lider.genoma, lim); fonte = artigo(lider.id) + ' ' + lider.nome; }
       else if (i % 8 === 4 && elite.length) { const e = sorteio(elite); c = cruzar(melhor, e.g, lim); fonte = 'do hall da fama'; }
       else if (i % 12 === 6) c = aleatorio(lim, sorteio(lim.moedas), escolherFamilia(lim, melhor.moeda), melhor);
       else c = mutar(melhor, lim, forca, () => escolherFamilia(lim, melhor.moeda));
@@ -128,13 +132,13 @@ export async function estudar() {
   }
 
   // hall da fama: guarda as melhores regras de cada mercado (sem repetidas)
-  for (const m of MOEDAS) {
+  for (const m of prontas) {
     const vistos = new Set();
     S.elite[m] = S.elite[m].sort((a, b) => b.nota - a.nota).filter(e => { const k = chaveGenoma(e.g); if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, CFG.elitePorMercado);
   }
-  const lider = melhorDe(S.robos);
-  S.ultimoRelatorio = { t: Date.now(), variacoes: S.robos.length * CFG.tentativas, horas: +horas, lider: lider.id, mudaram, segundos: Math.round((Date.now() - t0) / 100) / 10 };
-  diario('', `Estudo ${S.estudos} concluído (${horas} h de dados, ${S.robos.length * CFG.tentativas} variações testadas em ${S.ultimoRelatorio.segundos} s). Melhor no histórico: ${lider.nome} com ${FAMILIAS[lider.genoma.estrategia].nome.split(' (')[0]}. ${mudaram.length ? 'Evoluíram: ' + mudaram.join(', ') + '.' : 'Ninguém mudou de regra.'}`);
+  const lider = melhorDe(robosProntos);
+  S.ultimoRelatorio = { t: Date.now(), variacoes: robosProntos.length * CFG.tentativas, horas: +horas, lider: lider.id, mudaram, segundos: Math.round((Date.now() - t0) / 100) / 10 };
+  diario('', `Estudo ${S.estudos} concluído (${horas} h de dados, ${robosProntos.length * CFG.tentativas} variações testadas em ${S.ultimoRelatorio.segundos} s). Melhor no histórico: ${lider.nome} com ${FAMILIAS[lider.genoma.estrategia].nome.split(' (')[0]}. ${mudaram.length ? 'Evoluíram: ' + mudaram.join(', ') + '.' : 'Ninguém mudou de regra.'}`);
   log(`Estudo ${S.estudos} em ${S.ultimoRelatorio.segundos} s. Evoluíram: ${mudaram.join(', ') || 'ninguém'}`);
   salvar();
 }

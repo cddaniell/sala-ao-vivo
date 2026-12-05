@@ -1,7 +1,7 @@
 // Interface da sala: recebe o estado ao vivo do servidor (SSE) e desenha cada seção.
-import { $, el, T, usd, sgn, pct, cls, num, ago, hora, NM, precoFmt, iniciais, sparkline } from './formato.js';
+import { $, el, T, usd, sgn, pct, cls, num, ago, hora, NM, NOME_LONGO, precoFmt, iniciais, sparkline } from './formato.js';
 
-let S = null, modo = 'ambas', vista = 'escritorio', andar = 1, sel = null, ultimoSinal = 0, cena = null, bib = null, areaBib = 'todas', mercadoElite = 'BTC';
+let S = null, modo = 'ambas', foco = 0, sel = null, ultimoSinal = 0, cena = null, bib = null, areaBib = 'todas', mercadoElite = 'BTC';
 const robos = () => Array.isArray(S?.robos) ? S.robos : [];
 const rb = id => robos().find(r => r.id === id);
 const COR_AREA = { classicos: '#f5c542', tecnica: '#60a5fa', quant: '#a78bfa', risco: '#fb7185', ia: '#34d399', psicologia: '#f472b6', macro: '#fbbf24', cripto: '#22d3ee' };
@@ -58,45 +58,62 @@ function kpis() {
   for (const [a, b, c, k] of itens) { const d = el('div', 'kpi'); d.append(el('small', '', a), el('b', 'num ' + k, b), el('span', '', c)); K.append(d); }
 }
 
-/* ---------- andares ---------- */
-const COR_ANDAR = { 1: '#f7931a', 2: '#8b8cf8', 3: '#f5c542', 4: '#34d399' };
+/* ---------- salas ---------- */
+const sala = n => (S?.andares || []).find(a => a.n === n);
+const nomeSala = n => n === 'lounge' ? 'Lounge' : n === 'dan' ? 'Sala do Fundador' : sala(n)?.nome || '';
+const contagem = a => a.noticias ? `${a.reporteres} repórteres lendo notícias` : `${a.operando} operando · ${a.analisando || 0} analisando · ${a.vendoNoticias || 0} nas notícias · ${a.aguardando} aguardando${a.semSinal ? ' · ' + a.semSinal + ' sem sinal' : ''}`;
 function andaresUI() {
   const A = S?.andares || [];
   const C = $('cardsAndares'); C.textContent = '';
   A.forEach(a => {
-    const b = el('button', 'andar'), v = a.hoje + a.aberto; b.style.setProperty('--ac', COR_ANDAR[a.n]);
-    const ro = el('div', 'rostos'); robos().filter(r => r.andar === a.n).forEach(r => { const i = el('i', '', iniciais(r.nome)); i.style.setProperty('--c', r.cor); i.title = r.nome; ro.append(i); });
-    b.append(el('div', 'n', 'ANDAR 0' + a.n), el('h3', '', a.nome), el('div', 'v num ' + cls(v), sgn(v)), el('p', '', `${a.operando} operando · ${a.analisando || 0} analisando · ${a.aguardando} aguardando${a.semSinal ? ' · ' + a.semSinal + ' sem sinal' : ''}`), ro);
-    b.onclick = () => { irAndar(a.n); scrollTo({ top: 0, behavior: 'smooth' }); }; C.append(b);
+    const b = el('button', 'andar'), v = a.hoje + a.aberto; b.style.setProperty('--ac', a.cor);
+    const ro = el('div', 'rostos'); [...robos(), ...(S.reporteres || [])].filter(r => r.andar === a.n).forEach(r => { const i = el('i', '', iniciais(r.nome)); i.style.setProperty('--c', r.cor); i.title = `${r.nome} · ${r.cargo || ''}`; ro.append(i); });
+    b.append(el('div', 'n', `${a.simbolo}  ${a.moeda ? NOME_LONGO[a.moeda] : a.noticias ? 'NOTÍCIAS' : 'TODOS OS MERCADOS'}`), el('h3', '', a.nome), el('div', 'v num ' + (a.noticias ? '' : cls(v)), a.noticias ? `${(S.reporteres || []).reduce((s, r) => s + r.enviadas, 0)} entregas` : sgn(v)), el('p', '', contagem(a)), ro);
+    b.onclick = () => { focar(a.n); scrollTo({ top: 0, behavior: 'smooth' }); }; C.append(b);
   });
-  const L = $('listaAndares'); L.textContent = '';
-  [...A].reverse().forEach(a => {
-    const b = el('button'), v = a.hoje + a.aberto; b.append(el('em', '', '0' + a.n), el('strong', '', a.nome), el('span', 'v num ' + cls(v), sgn(v)));
-    const s = el('small'); [['var(--up)', a.operando, 'operando'], ['#60a5fa', a.analisando || 0, 'analisando'], ['var(--aviso)', a.aguardando, 'aguardando']].forEach(([c, q, n]) => { const d = el('span', 'ponto'); d.style.background = c; s.append(d, `${q} ${n} `); });
-    b.append(s); b.onclick = () => irAndar(a.n); L.append(b);
-  });
-  const fs = $('andarSel'); if (!fs.childElementCount) A.forEach(a => { const b = el('button', '', '0' + a.n); b.dataset.n = a.n; b.onclick = () => irAndar(a.n); fs.append(b); });
-  fs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === andar));
-  const a = A.find(x => x.n === andar); if (a) { $('andarNome').textContent = `Andar 0${a.n} · ${a.nome}`; $('andarInfo').textContent = `${a.operando} operando · ${a.analisando || 0} analisando · ${a.aguardando} aguardando`; }
+  const fs = $('andarSel');
+  if (!fs.childElementCount) [[0, '⌂', 'Tudo'], ...A.map(a => [a.n, a.simbolo, a.nome]), ['lounge', '☕', 'Lounge'], ['dan', '♛', 'Sala do Fundador']].forEach(([n, sb, nome]) => {
+    const b = el('button', '', sb); b.dataset.n = n; b.title = nome; b.setAttribute('aria-label', nome); const a = sala(n); if (a) b.style.setProperty('--ac', a.cor); b.onclick = () => focar(n); fs.append(b); });
+  fs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.n) === String(foco)));
+  const a = sala(foco);
+  $('andarNome').textContent = foco ? nomeSala(foco) : 'Escritório';
+  $('andarInfo').textContent = a ? contagem(a) : foco === 'dan' ? `Dan · Fundador · ${S.fundador?.equipe || 0} pessoas na equipe` : foco === 'lounge' ? `${robos().filter(r => r.atividade === 'noticias' && !(r.qtd > 0)).length} vendo notícias agora` : `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · 1 fundador`;
+  document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === (foco === 'dan' ? 'dan' : foco ? '' : 'tudo')));
+}
+
+/* ---------- equipe (organograma) ---------- */
+function equipe() {
+  const O = $('org'); O.textContent = '';
+  const cartao = (nome, cargo, cor, extra, id) => { const d = el(id ? 'button' : 'div', 'pessoa'); d.style.setProperty('--c', cor); const av = el('span', 'av', iniciais(nome)); av.style.setProperty('--c', cor);
+    const t = el('span'); t.append(el('b', '', nome), el('small', '', cargo)); d.append(av, t); if (extra) d.append(el('em', 'num ' + (extra.k || ''), extra.t)); if (id) d.onclick = () => escolher(id, true); return d; };
+  const d = S.fundador, topo = el('div', 'nivel topo'); const vd = (d?.hoje || 0) + (d?.aberto || 0);
+  topo.append(cartao('Dan', 'Fundador · todos respondem a ele', '#f5c542', { t: sgn(vd), k: cls(vd) })); O.append(topo);
+  const grupos = [['Diretoria', [0]], ['Gerência', [1]], ['Analistas Sênior', [2]], ['Analistas', [3]], ['Estagiários (começando)', [4]]];
+  for (const [nome, nv] of grupos) {
+    const rs = robos().filter(r => nv.includes(r.nivel)).sort((a, b) => b.patrimonio - a.patrimonio); if (!rs.length) continue;
+    const g = el('div', 'nivel'); g.append(el('div', 'k', nome));
+    const l = el('div', 'linha'); rs.forEach(r => { const res = r.patrimonio - (S.inicial || 1000); l.append(cartao(r.nome, `${r.cargo} · ${sala(r.andar)?.simbolo || ''} ${sala(r.andar)?.nome.replace('Sala ', '') || ''}`, r.cor, { t: sgn(res), k: cls(res) }, r.id)); }); g.append(l); O.append(g);
+  }
+  const rp = S.reporteres || []; if (rp.length) { const g = el('div', 'nivel'); g.append(el('div', 'k', 'Redação de Notícias')); const l = el('div', 'linha'); rp.forEach(r => l.append(cartao(r.nome, `${r.cargo} · ${r.temas.map(t => NM[t] || 'economia').join(', ')}`, r.cor, { t: `${r.enviadas} ${r.enviadas === 1 ? 'entrega' : 'entregas'}` }))); g.append(l); O.append(g); }
 }
 
 /* ---------- placar ---------- */
-const SIT = { operando: ['op', 'operando'], analisando: ['an', 'analisando'], aguardando: ['ag', 'aguardando'], 'sem sinal': ['ss', 'sem sinal'] };
+const SIT = { operando: ['op', 'operando'], analisando: ['an', 'analisando'], noticias: ['nt', 'vendo notícias'], aguardando: ['ag', 'aguardando'], 'sem sinal': ['ss', 'sem sinal'] };
 function placar() {
   const tb = $('placarCorpo'); tb.textContent = '';
-  const hs = ['Operador', 'Andar', 'Estratégia', 'Situação', 'Patrimônio', 'Em aberto', 'Acerto', 'Expectativa', 'Versão'];
+  const hs = ['Operador', 'Cargo', 'Sala', 'Estratégia', 'Situação', 'Patrimônio', 'Em aberto', 'Acerto', 'Expectativa', 'Versão'];
   [...robos()].sort((a, b) => b.patrimonio - a.patrimonio).forEach(r => {
     const tr = el('tr', r.id === sel ? 'sel' : ''), res = r.patrimonio - (S.inicial || 1000);
-    const cel = [null, '0' + r.andar, r.estrategia.split(' (')[0], null, usd(r.patrimonio), r.qtd > 0 ? sgn(r.aberto) : '—', r.taxaAcerto == null ? '—' : Math.round(r.taxaAcerto * 100) + '%', r.expectativa == null ? '—' : sgn(r.expectativa), 'v' + r.versao];
+    const cel = [null, r.cargo || '', `${sala(r.andar)?.simbolo || ''} ${(sala(r.andar)?.nome || '').replace('Sala ', '')}`, r.estrategia.split(' (')[0], null, usd(r.patrimonio), r.qtd > 0 ? sgn(r.aberto) : '—', r.taxaAcerto == null ? '—' : Math.round(r.taxaAcerto * 100) + '%', r.expectativa == null ? '—' : sgn(r.expectativa), 'v' + r.versao];
     cel.forEach((v, i) => {
-      const td = el('td', i > 3 ? 'num' : ''); td.dataset.l = hs[i];
+      const td = el('td', i > 4 ? 'num' : ''); td.dataset.l = hs[i];
       if (i === 0) { const a = el('span', 'av', iniciais(r.nome)); a.style.setProperty('--c', r.cor); td.append(a, el('b', '', r.nome)); }
-      else if (i === 3) { const [k, t] = SIT[r.situacao] || SIT.aguardando; td.append(el('span', 'etq ' + k, r.qtd > 0 ? `${t} · ${NM[r.moedaPos]}` : t)); }
+      else if (i === 4) { const [k, t] = SIT[r.situacao] || SIT.aguardando; td.append(el('span', 'etq ' + k, r.qtd > 0 ? `${t} · ${NM[r.moedaPos]}` : t)); }
       else td.textContent = v;
-      if (i === 2) td.classList.add('fraco');
-      if (i === 4 && cls(res)) td.classList.add(cls(res));
-      if (i === 5 && r.qtd > 0 && cls(r.aberto)) td.classList.add(cls(r.aberto));
-      if (i === 7 && r.expectativa != null && cls(r.expectativa)) td.classList.add(cls(r.expectativa));
+      if (i === 3 || i === 1) td.classList.add('fraco');
+      if (i === 5 && cls(res)) td.classList.add(cls(res));
+      if (i === 6 && r.qtd > 0 && cls(r.aberto)) td.classList.add(cls(r.aberto));
+      if (i === 8 && r.expectativa != null && cls(r.expectativa)) td.classList.add(cls(r.expectativa));
       tr.append(td);
     });
     tr.onclick = () => escolher(r.id, true); tb.append(tr);
@@ -117,12 +134,12 @@ function ficha() {
   for (const x of [F, C, H, L]) { x.style.setProperty('--c', r.cor); x.textContent = ''; }
   const av = el('span', 'av', iniciais(r.nome)); av.style.setProperty('--c', r.cor);
   const h3 = el('h3'); h3.append(av, `${r.nome} · v${r.versao}`);
-  F.append(h3, el('p', 'sub', `Andar 0${r.andar} · ${r.perfil}`));
+  F.append(h3, el('p', 'sub', `${r.cargo || ''} · ${sala(r.andar)?.nome || ''} · ${r.perfil}`));
   if (r.fala) F.append(el('p', 'fala', '"' + r.fala + '"'));
   const mini = el('div', 'mini');
   [['Patrimônio', usd(r.patrimonio), cls(r.patrimonio - (S.inicial || 1000))], ['Em aberto', r.qtd > 0 ? sgn(r.aberto) : '—', cls(r.aberto)], ['Acerto', r.taxaAcerto == null ? '—' : Math.round(r.taxaAcerto * 100) + '%', ''], ['Expectativa', r.expectativa == null ? '—' : sgn(r.expectativa), cls(r.expectativa || 0)]]
     .forEach(([a, b, k]) => { const d = el('div'); d.append(el('small', '', a), el('b', 'num ' + k, b)); mini.append(d); });
-  F.append(mini, el('div', 'k', 'Agora'), el('p', '', T(r.status)));
+  F.append(mini, el('div', 'k', 'Agora'), el('p', '', T(r.atividadeDet ? `${SIT[r.situacao]?.[1] || r.situacao}: ${r.atividadeDet}` : r.status)));
   F.append(el('div', 'k', 'Regra atual'), el('p', '', T(r.regras)));
   const cart = r.qtd > 0 ? `${(+r.qtd).toFixed(6)} ${NM[r.moedaPos]} comprado a ${precoFmt(r.moedaPos, r.custo)} · em aberto ${sgn(r.aberto)} (${pct(r.abertoPct)}) · caixa ${usd(r.caixa)}` : `Sem posição aberta · caixa ${usd(r.caixa)}`;
   F.append(el('div', 'k', 'Carteira'), el('p', 'num', cart)); F.lastChild.style.whiteSpace = 'normal';
@@ -172,7 +189,7 @@ function ficha() {
 /* ---------- conhecimento: hall da fama e famílias ---------- */
 function conhecimento() {
   const es = $('eliteSel');
-  if (!es.childElementCount) [['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['XAU', 'Ouro']].forEach(([m, n]) => { const b = el('button', '', n); b.dataset.m = m; b.onclick = () => { mercadoElite = m; conhecimento(); }; es.append(b); });
+  if (!es.childElementCount) (S.moedas || ['BTC', 'ETH', 'XAU']).map(m => [m, NOME_LONGO[m].replace(' (XAUUSD)', '')]).forEach(([m, n]) => { const b = el('button', '', n); b.dataset.m = m; b.onclick = () => { mercadoElite = m; conhecimento(); }; es.append(b); });
   es.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mercadoElite));
   const E = $('elite'); E.textContent = '';
   const lista = S.elite?.[mercadoElite] || [];
@@ -181,7 +198,7 @@ function conhecimento() {
     const nome = el('span'); nome.append(el('b', '', e.estrategia.split(' (')[0]), el('span', 'fraco', ` · descoberta por ${r?.nome || e.robo}`));
     d.append(el('em', '', String(i + 1)), nome, el('b', 'num ' + cls(e.nota), pct(e.nota)), el('p', '', `${Math.round((e.acerto || 0) * 100)}% de acerto · ${e.regra}`)); E.append(d); });
   const F = $('familias'); F.textContent = '';
-  for (const [m, n] of [['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['XAU', 'Ouro']]) {
+  for (const [m, n] of (S.moedas || ['BTC', 'ETH', 'XAU']).map(m => [m, NOME_LONGO[m]])) {
     const fs = S.familias?.[m] || []; if (!fs.length) continue;
     const g = el('div', 'famgrupo'); g.append(el('div', 'k', n));
     [...fs].sort((a, b) => b.g / (b.g + b.p || 1) - a.g / (a.g + a.p || 1)).slice(0, 5).forEach(f => { const d = el('div', 'fam'), tot = f.g + f.p, taxa = tot ? f.g / tot : 0, br = el('div', 'barra'), i = el('i'); i.style.width = taxa * 100 + '%'; br.append(i);
@@ -210,7 +227,7 @@ function calendario() {
 }
 function noticias() {
   const H = $('humor'); H.textContent = '';
-  [['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['XAU', 'Ouro'], ['MACRO', 'Economia']].forEach(([k, n]) => {
+  [...(S?.moedas || ['BTC', 'ETH', 'XAU']), 'MACRO'].map(k => [k, NOME_LONGO[k].replace(' (XAUUSD)', '')]).forEach(([k, n]) => {
     const v = +(S?.humor?.[k]) || 0, c = el('div'), m = el('div', 'regua'), i = el('i');
     i.style.background = v >= 0 ? 'var(--up)' : 'var(--dn)'; i.style.left = v >= 0 ? '50%' : (50 + v * 50) + '%'; i.style.width = Math.abs(v) * 50 + '%'; m.append(i);
     c.append(el('small', '', n), el('b', 'num ' + (v > 0.1 ? 'up' : v < -0.1 ? 'dn' : ''), (v > 0 ? '+' : '') + num(v, 2)), m); H.append(c);
@@ -259,19 +276,16 @@ function biblioteca() {
 }
 
 /* ---------- navegação ---------- */
-function render() { hud(); cotacoes(); kpis(); andaresUI(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar(); }
+function render() { hud(); cotacoes(); kpis(); andaresUI(); equipe(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
+  $('subMarca').textContent = `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · dinheiro fictício`; }
 function escolher(id, rolar) {
-  sel = id; const r = rb(id); if (r && r.andar !== andar) irAndar(r.andar);
-  ficha(); placar(); cena?.marcar(id);
+  if (!rb(id)) { if (id === 'dan') focar('dan'); return; }
+  sel = id; ficha(); placar(); cena?.marcar(id);
   if (rolar) $('operador').scrollIntoView({ behavior: 'smooth' });
 }
-function trocarVista(v) {
-  vista = v; document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
-  $('listaAndares').classList.toggle('on', v === 'predio'); $('andarTag').style.display = v === 'predio' ? 'none' : ''; cena?.vista(v);
-}
-function irAndar(n) { andar = n; andaresUI(); trocarVista('escritorio'); cena?.andar(n); }
+function focar(n) { foco = n || 0; andaresUI(); cena?.focar(foco); }
 document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { modo = b.dataset.m; document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); hud(); });
-document.querySelectorAll('.abas button').forEach(b => b.onclick = () => trocarVista(b.dataset.v));
+document.querySelectorAll('.abas button').forEach(b => b.onclick = () => focar(b.dataset.v === 'dan' ? 'dan' : 0));
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 4200); }
 // destaca a seção visível na barra de navegação
 const links = [...document.querySelectorAll('.secoes a')];
@@ -291,11 +305,17 @@ function conectar() {
     const d = JSON.parse(e.data), r = rb(d.robo); cena?.acao(d);
     if (r && d.tipo === 'venda') toast(`${r.nome} fechou ${NM[d.moeda]}: ${sgn(d.res)} (${pct(d.pct)}) · ${d.motivo}`);
   });
+  es.addEventListener('alerta', e => { // um repórter levou notícia para uma sala
+    const d = JSON.parse(e.data), rp = (S?.reporteres || []).find(x => x.id === d.de); if (!rp) return;
+    rp.entrega = { sala: d.sala, nota: d.nota, t: Date.now() }; rp.atividade = 'entregando'; rp.atividadeDet = `levando para a ${nomeSala(d.sala)}: ${T(d.titulo).slice(0, 80)}`;
+    for (const r of robos()) if (r.andar === d.sala && !(r.qtd > 0)) { r.atividade = 'noticias'; r.atividadeDet = `${T(d.titulo).slice(0, 90)} (via ${rp.nome})`; }
+    toast(`${rp.nome} levou notícia para a ${nomeSala(d.sala)}: ${T(d.titulo).slice(0, 90)}`); cena?.atualizar();
+  });
   es.onerror = () => cotacoes();
 }
 conectar(); setInterval(cotacoes, 5000); carregarBiblioteca(); setInterval(carregarBiblioteca, 10 * 60000);
 
 /* ---------- cena 3D (carregada à parte: se falhar, o resto da página funciona) ---------- */
-const api = { estado: () => S, andar: () => andar, vista: () => vista, selecionado: () => sel, escolher: id => escolher(id, false), irAndar };
-import('./cena.js').then(m => { cena = m.criarCena($('palco'), api); $('carregando').classList.add('fora'); if (S) cena.atualizar(); })
+const api = { estado: () => S, selecionado: () => sel, escolher: id => escolher(id, false), focar };
+import('./cena.js').then(async m => { cena = await m.criarCena($('palco'), api); $('carregando').classList.add('fora'); if (S) cena.atualizar(); })
   .catch(err => { console.error(err); $('carregando').classList.add('fora'); $('palco').append(el('div', 'falha', 'Este aparelho não conseguiu abrir a cena 3D. O resto da página funciona normalmente.')); });

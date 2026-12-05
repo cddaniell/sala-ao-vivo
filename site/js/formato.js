@@ -9,8 +9,9 @@ export const cls = n => n > 0.005 ? 'up' : n < -0.005 ? 'dn' : '';
 export const num = (n, d = 1) => (+n || 0).toFixed(d).replace('.', ',');
 export const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return isNaN(m) ? '' : m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`; };
 export const hora = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }); };
-export const NM = { BTC: 'BTC', ETH: 'ETH', XAU: 'Ouro' };
-export const precoFmt = (m, v) => usd(v, m === 'BTC' ? 0 : 2);
+export const NM = { BTC: 'BTC', ETH: 'ETH', XAU: 'Ouro', SOL: 'SOL', DOGE: 'DOGE', BNB: 'BNB' };
+export const NOME_LONGO = { BTC: 'Bitcoin', ETH: 'Ethereum', XAU: 'Ouro (XAUUSD)', SOL: 'Solana', DOGE: 'Dogecoin', BNB: 'BNB', MACRO: 'Economia' };
+export const precoFmt = (m, v) => usd(v, m === 'BTC' ? 0 : m === 'DOGE' ? 4 : 2);
 export const iniciais = nome => T(nome).normalize('NFD').replace(/[̀-ͯ]/g, '').slice(0, 2).toUpperCase();
 export function sparkline(cv, dados, cor) {
   const g = cv.getContext('2d'), w = cv.width, h = cv.height; g.clearRect(0, 0, w, h);
