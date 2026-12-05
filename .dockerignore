@@ -1,0 +1,5 @@
+.git
+dados
+config.env
+*.tmp
+node_modules

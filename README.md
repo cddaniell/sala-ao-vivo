@@ -63,15 +63,13 @@ Qualquer VPS com Ubuntu, **1 núcleo e 1 GB de RAM** dá conta. O processo usa u
 
 ## Instalar na Hostinger (Docker, com o Agente ou o Gerenciador Docker)
 
-A ferramenta de implantação da Hostinger só aceita projetos **Docker Compose com imagens públicas**. O `docker-compose.yml` deste repositório usa só a imagem pública `node:22-alpine`, sem build:
+O repositório tem um `Dockerfile` e um `docker-compose.yml`. A imagem é construída com o próprio código do repositório (base pública `node:22-alpine`), sem baixar nada de fora ao ligar. Carteiras, memória e cérebros ficam no volume `dados` e sobrevivem a novas implantações.
 
-1. Ao ligar, o contêiner baixa o código deste repositório do GitHub (ramo `main`), confere se não há erro e liga a sala na porta 80.
-2. A cada 2 minutos ele confere o GitHub. Se houver versão nova, baixa, testa e reinicia sozinho.
-3. Carteiras, memória e cérebros ficam no volume `dados` e sobrevivem às atualizações.
+1. No painel da Hostinger: **VPS → Gerenciador Docker → Compose → implantar a partir da URL** `https://github.com/cddaniell/sala-ao-vivo`, ou peça ao Agente para implantar o `docker-compose.yml` deste repositório.
+2. Abra `http://IP-DA-VPS`.
+3. **Para atualizar** depois de subir uma versão nova no GitHub, clique em **Reimplantar/Atualizar** no projeto do Gerenciador Docker (ou peça ao Agente "reimplante o projeto sala-ao-vivo"). Os dados são mantidos.
 
-No painel da Hostinger: **VPS → Gerenciador Docker → Compose → Implantar a partir de URL** com `https://github.com/cddaniell/sala-ao-vivo` (ou peça ao Agente para implantar o `docker-compose.yml` deste repositório). Depois abra `http://IP-DA-VPS`. Para ligar a IA das notícias, preencha `GEMINI_API_KEY` no `docker-compose.yml` (ou nas variáveis do projeto no painel).
-
-Ver os logs: `docker logs -f sala-de-operacoes`.
+Para ligar a IA das notícias, preencha `GEMINI_API_KEY` no `docker-compose.yml` (ou nas variáveis do projeto no painel). Ver os logs: `docker logs -f sala-de-operacoes`.
 
 ## Instalar numa VPS sem Docker
 
