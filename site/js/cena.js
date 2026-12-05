@@ -340,6 +340,7 @@ export async function criarCena(palco, api) {
 
   /* =================== mesas e pessoas =================== */
   const VAGAS = [[-2.3, -2.3], [2.3, -2.3], [-2.3, 0.95], [2.3, 0.95]];
+  const VAGAS6 = [[-2.3, -2.6], [2.3, -2.6], [-2.3, -0.2], [2.3, -0.2], [-2.3, 2.2], [2.3, 2.2]]; // salas com 5 ou 6 pessoas
   const gente = new Map(); // id → pessoa na cena
   const robos = () => api.estado()?.robos || [];
   const reps = () => api.estado()?.reporteres || [];
@@ -360,7 +361,10 @@ export async function criarCena(palco, api) {
   }
   let montado = false;
   function montarGente() {
-    for (const n of [1, 2, 5, 6, 7, 3, 4]) robos().filter(r => r.andar === n).forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[n], VAGAS[i % 4]));
+    for (const n of [1, 2, 5, 6, 7, 3, 4]) {
+      const da = robos().filter(r => r.andar === n), muitos = da.length > 4;
+      da.forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[n], muitos ? VAGAS6[i % 6] : VAGAS[i % 4], muitos ? { esc: 1.05 } : {}));
+    }
     reps().forEach((r, i) => criarPosto(r.id, r.cor, r.genero, SALAS[8], VAGAS[i % 4], { jornal: true, tipo: 'rep' }));
     const d = api.estado()?.fundador; if (d) criarPosto('dan', d.cor || '#f5c542', 'm', SALAS.dan, [0, 0.2], { esc: 1.4, fundador: true, terno: 0x101014, tipo: 'dan' });
   }

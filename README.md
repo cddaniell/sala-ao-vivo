@@ -1,6 +1,6 @@
 # Sala de Operações — ao vivo
 
-24 operadores virtuais (pessoas de terno num escritório 3D) negociam **Bitcoin, Ethereum, Solana, Dogecoin, BNB e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada). Todo mundo fica num andar só, com uma sala grande para cada mercado:
+27 operadores virtuais (pessoas de terno num escritório 3D) negociam **Bitcoin, Ethereum, Solana, Dogecoin, BNB e ouro (XAUUSD)** com **dinheiro fictício** (US$ 1.000 cada). Todo mundo fica num andar só, com uma sala grande para cada mercado:
 
 | Sala | Operadores |
 |---|---|
@@ -10,7 +10,7 @@
 | Ð Dogecoin | Marcos, Duda, Enzo |
 | ◆ BNB | Paula, Gabriel, Yasmin |
 | Au Ouro (XAUUSD) | Helena, Otávio, Fernanda, Igor |
-| ⚗ Laboratório | Sofia, Rafael, Tiago: podem trocar de mercado e de estratégia |
+| ⚗ Laboratório | Sofia, Rafael, Tiago, Camila, Pedro, Lara: podem trocar de mercado e de estratégia |
 | ✉ Redação de Notícias | Vitória, Wesley, Kauã, Marina: leem as notícias e levam as importantes para a sala certa |
 
 Tem também o **lounge** (TV com o jornal, sofá, sinuca, bebedouro e café) e a **sala do Dan**, o fundador, com o telão de todas as salas.

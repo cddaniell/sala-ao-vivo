@@ -1,5 +1,5 @@
 // Sala dos Operadores — AO VIVO
-// 24 operadores virtuais negociam BTC, ETH, SOL, DOGE, BNB e ouro com dinheiro FICTÍCIO (paper trading),
+// 27 operadores virtuais negociam BTC, ETH, SOL, DOGE, BNB e ouro com dinheiro FICTÍCIO (paper trading),
 // numa sala por mercado, com uma Redação de Notícias e a sala do fundador, Dan.
 // Recebem o preço da Coinbase (ou da Binance) a cada segundo, leem notícias e o calendário econômico, decidem na hora,
 // estudam de hora em hora (algoritmo genético + validação fora da amostra) e aprendem com cada operação
