@@ -231,6 +231,22 @@ export function linhaDoTempo(t) {
     operacoesPerto: ops.filter(o => Math.abs(o.saida_t - t) <= 2 * H).slice(-40), limites: 'Reconstrução a partir do livro: operações fechadas, eventos de controle, risco, emergência e versões. Posições que ainda estavam abertas no momento aparecem com o resultado final que tiveram; o preço exato de mercado naquele segundo não é guardado.' });
 }
 
+/* ---------- diagnóstico em texto (para copiar e colar numa conversa) ---------- */
+export function diagnosticoTexto() {
+  const d = diagnosticoCompleto(), v = d.visao, P = x => x == null ? '—' : (x * 100).toFixed(1) + '%', U = x => x == null ? '—' : (x < 0 ? '-' : '') + 'US$ ' + Math.abs(x).toFixed(2);
+  const L = [`DIAGNÓSTICO ${new Date(d.geradoEm).toISOString()} · modo ${d.modo} · fonte ${d.fonte}`, `custo atual: taxa ${v.custoAtual.taxaPct}% + slippage ${v.custoAtual.slippagePct}% por lado (ida e volta ${v.custoAtual.idaEVoltaPct.toFixed(2)}%)`,
+    `VISÃO: robôs ${v.monitorados} | lucrativos ${v.lucrativos} | prejuízo ${v.prejuizo} | pausados ${v.suspensos} | degradando ${v.degradando} | operações ${v.operacoes} (24h ${v.operacoes24h}) | acerto ${P(v.acerto)} (24h ${P(v.acerto24h)}) | líquido ${U(v.liquido)} (24h ${U(v.liquido24h)}) | custos ${U(v.custos)} (24h ${U(v.custos24h)}) | maior sequência de perdas ${v.maiorSequencia}`,
+    'POR DIA: ' + v.porDia.map(x => `${x.dia} ${x.n}op ${U(x.resultado)} custos ${U(x.custos)}`).join(' | '), '', 'SUPERVISOR:', ...d.supervisor.map(n => `- [${n.classe}] ${n.texto}`), '', 'COLETIVO:', ...d.coletivo.conclusoes.map(n => `- [${n.classe}] ${n.texto}`),
+    '', 'MERCADO:', ...d.mercado.mudancas.map(n => `- ${n.texto}`), '', 'AUDITORIA TÉCNICA:', ...(d.auditoria.achados.length ? d.auditoria.achados.slice(0, 15).map(a => `- ${a.severidade}: ${a.descricao} — ${a.evidencia}`) : ['- nenhum achado']), '', 'ROBÔS (alvo/stop, acerto p/ empatar, situação, totais):'];
+  const eq = Object.fromEntries(d.equilibrio.map(e => [e.id, e]));
+  for (const r of [...d.robos].sort((a, b) => a.total.liquido - b.total.liquido)) {
+    const e = eq[r.id], x = d.detalhes[r.id], t = r.total;
+    L.push(`* ${r.nome} (${r.estrategia}) alvo ${e?.alvo}% stop ${e?.stop}% | empata com ${e?.atual == null ? 'impossível' : P(e.atual)} (sem slippage ${e?.semSlippage == null ? 'impossível' : P(e.semSlippage)}) | ${r.situacao} | ${t.n}op acerto ${P(t.acerto)} líquido ${U(t.liquido)} PF ${t.profitFactor === 'inf' ? '∞' : t.profitFactor?.toFixed?.(2) ?? '—'} custos ${U(t.taxas)} | motivos: ${x.porMotivo.map(g => `${g.chave} ${g.n}/${U(g.liquido)}`).join(', ')}`);
+    if (t.n >= 5) for (const q of x.perguntas.filter(q => ['execucao', 'excesso', 'timing', 'significancia', 'mercado'].includes(q.id))) L.push(`    ${q.id} [${q.classe}]: ${q.texto}`);
+  }
+  return L.join('\n');
+}
+
 /* ---------- rotas ---------- */
 export function rotasDiagnostico(p, q) {
   let m;

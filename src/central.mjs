@@ -9,7 +9,7 @@ import { P, fonte, tickMoeda } from './mercado.mjs';
 import { FAMILIAS, descreve } from './estrategias.mjs';
 import { pesosNomeados } from './cerebro.mjs';
 import { consultarOperacoes, obterOperacao, operacoesLeves, operacoesCompletas, iterarOperacoes, consultarEventos, motorLivro, contarOperacoes, registrarEvento } from './livro.mjs';
-import { rotasDiagnostico, acoesDiagnostico } from './central-diagnostico.mjs';
+import { rotasDiagnostico, acoesDiagnostico, diagnosticoTexto } from './central-diagnostico.mjs';
 import { resumir, agrupar, curva, porPeriodo, histograma, calibracao, notaConsistencia, AMOSTRA_MIN } from './metricas.mjs';
 import { padroesDeErro, regimesRuins, CATEGORIAS } from './analise.mjs';
 import { estadoDe, contaDe, alterarControle, alterarRisco, reiniciarCiclo, emergencia, RISCO_PADRAO, ESTADOS } from './risco.mjs';
@@ -299,6 +299,7 @@ export async function rotear(req, res, url) {
   if (p === '/api/central/relatorio.md') { relatorio(res, q); return true; }
   if ((m = p.match(/^\/api\/central\/operacoes\/([\w.:-]+)$/))) { const o = obterOperacao(m[1]); return o ? enviar(json({ ...o, salaNome: nomeSala(o.sala), estrategiaNome: nomeFam(o.estrategia) })) : enviar({ erro: 'operação não encontrada' }, 404); }
   if (p === '/api/central/eventos') return enviar(consultarEventos(q));
+  if (p === '/api/central/diagnostico.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(diagnosticoTexto()); return true; }
   if (p.startsWith('/api/central/diagnostico')) { const d = rotasDiagnostico(p, q); if (d) return d.status ? enviar({ erro: d.erro }, d.status) : enviar(d); }
   return false;
 }
