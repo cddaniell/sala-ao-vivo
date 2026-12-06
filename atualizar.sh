@@ -3,6 +3,8 @@
 # Os dados dos robôs (pasta dados/) e o config.env nunca são apagados.
 set -e
 cd "$(dirname "$0")"
+# HTTPS: instala/confere o Caddy (sai na hora se já estiver configurado; nunca impede a atualização)
+[ -f infra/https.sh ] && bash infra/https.sh || true
 git fetch --quiet origin
 RAMO=$(git rev-parse --abbrev-ref HEAD)
 if [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$RAMO")" ]; then exit 0; fi

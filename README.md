@@ -148,6 +148,8 @@ O serviço volta sozinho se a VPS reiniciar ou se o programa travar.
 
 ## Atualização automática
 
+HTTPS: a cada execução, o `atualizar.sh` chama `infra/https.sh`. Na primeira vez, ele instala o Caddy na frente do servidor e ativa `https://` para o domínio em `HTTPS_DOMINIO` (padrão `salaaovivo.duckdns.org`), com certificado grátis que se renova sozinho. Nas execuções seguintes, só confere se está ativo e sai. O endereço `http://` continua funcionando. O andamento fica em `dados/https-status.txt` e aparece em `/api/central/sistema`.
+
 A VPS confere o GitHub **a cada 2 minutos**. Quando aparece uma versão nova, ela baixa, confere se nenhum arquivo do servidor tem erro de sintaxe e reinicia. O histórico, as carteiras, a memória e os cérebros ficam em `dados/` e nunca são apagados por uma atualização, assim como o `config.env`. Estados da versão anterior são convertidos automaticamente, sem perder o que já foi aprendido.
 
 Comandos úteis no terminal da VPS:

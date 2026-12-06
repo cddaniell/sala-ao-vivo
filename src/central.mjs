@@ -35,7 +35,8 @@ export function prepararToken() {
 }
 const falhas = new Map(); // limite de tentativas erradas por IP
 function autorizado(req) {
-  const ip = req.socket.remoteAddress || '?', f = falhas.get(ip) || { n: 0, t: Date.now() };
+  // atrás do Caddy (HTTPS) a conexão vem de 127.0.0.1: aí vale o IP repassado no X-Forwarded-For
+  const local = /^(::ffff:)?127\.0\.0\.1$|^::1$/.test(req.socket.remoteAddress || ''), ip = (local && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?', f = falhas.get(ip) || { n: 0, t: Date.now() };
   if (Date.now() - f.t > 60000) { f.n = 0; f.t = Date.now(); }
   if (f.n >= 10) return { ok: false, codigo: 429, erro: 'muitas tentativas: espere 1 minuto' };
   const h = String(req.headers['x-admin-token'] || req.headers.authorization?.replace(/^Bearer\s+/i, '') || '');
@@ -225,10 +226,12 @@ function risco() {
   });
 }
 
+// últimas linhas do instalador do HTTPS (infra/https.sh), para acompanhar de longe
+function statusHttps() { try { return fs.readFileSync(path.join(CFG.dados, 'https-status.txt'), 'utf8').trim().split('\n').slice(-5); } catch { return null; } }
 function sistema() {
   return json({ modo: CFG.modo, modos: { simulacao: 'Preços simulados e capital virtual', paper: 'Preços reais, ordens simuladas com taxa e slippage', real: 'Indisponível: não existe integração com corretora' },
     livro: motorLivro(), operacoesNoLivro: contarOperacoes(), fonte: fonte.nome, ultimoTick: fonte.ultimoTick, ticks: tickMoeda, desde: inicio, node: process.version,
-    taxaPct: CFG.taxa * 100, slippagePct: CFG.slippage * 100, robos: S.robos.length, estados: ESTADOS, arquivoEstado: path.basename(CFG.arquivo), banco: path.basename(CFG.banco) });
+    taxaPct: CFG.taxa * 100, slippagePct: CFG.slippage * 100, robos: S.robos.length, estados: ESTADOS, arquivoEstado: path.basename(CFG.arquivo), banco: path.basename(CFG.banco), https: statusHttps() });
 }
 
 /* ---------- CSV ---------- */
