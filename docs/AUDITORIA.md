@@ -121,3 +121,28 @@ Feita (seção 1). Arquivos lidos: todo `src/`, `servidor.mjs` e `site/`.
 2. Volume nas velas (a Coinbase entrega volume no histórico REST) para filtros de liquidez e confirmação de rompimento.
 3. Avaliação dos sinais registrados no modo observação: medir o que teria acontecido.
 4. Operação real: só com uma corretora integrada, execução validada, reconciliação de posições e autorização explícita. Fica fora do escopo de propósito.
+
+
+## Central de Diagnóstico (06/12/2026)
+
+**Achado principal sobre os prejuízos desde 05/12.** A atualização de 05/12 passou a descontar slippage simulado de 0,05% por lado (`SLIPPAGE`). Com isso, o custo de ida e volta subiu de 0,20% para 0,30%. As regras dos robôs tinham sido otimizadas com o custo menor.
+
+O efeito é aritmético. Com alvo e stop fixos, o acerto mínimo para empatar sobe muito nos robôs de alvo pequeno:
+
+| Robô | Alvo / stop | Acerto para empatar antes | Acerto para empatar agora |
+|---|---|---|---|
+| Bia | 0,35% / 0,25% | 75% | 92% |
+| Otávio | 0,40% / 0,50% | 78% | 89% |
+| Júlia | 0,40% / 0,35% | 73% | 87% |
+| Igor | 0,15% / 0,10% | impossível | impossível |
+
+Isso é fato do código. Que seja a principal causa das perdas ainda é **hipótese**, a confirmar com os dados reais do VPS na aba Diagnóstico:
+
+- Pergunta "Há problemas de execução ou de custo?": quantas perdas virariam ganho sem o slippage.
+- Laboratório, experimento "Cenários de custo".
+
+O histórico antigo importado não tinha slippage, então comparar "antes e depois" exagera a piora.
+
+**Módulos.** `src/diagnostico.mjs` reúne as funções puras e testadas. `src/central-diagnostico.mjs` faz a coleta, o laboratório, as versões, o relatório e a linha do tempo, e serve as rotas `/api/central/diagnostico*` e `/api/admin/diagnostico/*`. Os testes estão em `testes/diagnostico.test.mjs`.
+
+**Limitações.** Não há corretora conectada, então ordens rejeitadas e falhas de API de execução não podem ser auditadas. Não há volume. A linha do tempo não guarda o preço de mercado de cada segundo.

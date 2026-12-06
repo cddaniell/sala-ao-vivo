@@ -15,9 +15,10 @@ const pausa = () => new Promise(r => setImmediate(r));
 const feat = (I, i) => (I.fx ||= [])[i] ||= caracteristicas(I, i);
 
 // Simula a regra entre as velas ini e fim. Com "modelo", o cérebro filtra as entradas.
-export function simular(g, I, ini, fim, modelo = null, coletar = false) {
-  const v = I.v, tx = CFG.taxa + CFG.slippage, usaCerebro = modelo && g.confianca > 0.01;
-  let caixa = CFG.inicial, qtd = 0, custo = 0, topo = 0, pico = CFG.inicial, queda = 0, trades = 0, ganhos = 0, xEnt = null;
+// tx = custo por lado (taxa + slippage); o laboratório da central passa outros valores para testar cenários de custo.
+export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG.taxa + CFG.slippage) {
+  const v = I.v, usaCerebro = modelo && g.confianca > 0.01;
+  let caixa = CFG.inicial, qtd = 0, custo = 0, topo = 0, pico = CFG.inicial, queda = 0, trades = 0, ganhos = 0, xEnt = null, somaG = 0, somaP = 0;
   const amostras = [];
   for (let i = Math.max(1, ini); i < fim; i++) {
     const p = v[i].c, s = sinal(g, I, i);
@@ -27,7 +28,7 @@ export function simular(g, I, ini, fim, modelo = null, coletar = false) {
       const sai = x >= g.alvo / 100 || x <= -g.stop / 100 || s === -1 || (g.trail > 0.01 && topo > custo && p <= topo * (1 - g.trail / 100));
       if (sai) {
         caixa += qtd * p * (1 - tx); const r = (p * (1 - tx) * (1 - tx)) / custo - 1;
-        trades++; if (r > 0) ganhos++;
+        trades++; if (r > 0) { ganhos++; somaG += r; } else somaP -= r;
         if (coletar && xEnt) amostras.push({ x: xEnt, y: r > 0 ? 1 : 0, r, t: v[i].t });
         qtd = 0;
       }
@@ -44,19 +45,20 @@ export function simular(g, I, ini, fim, modelo = null, coletar = false) {
   const acerto = trades ? ganhos / trades : 0;
   const nota = ret - queda * 0.5 - (trades === 0 ? 0.002 : trades < 3 ? 0.0005 * (3 - trades) : 0) + (trades ? CFG.pesoAcerto * (acerto - 0.5) * Math.min(1, trades / 8) : 0);
   const bh = v[fim - 1] && v[Math.max(1, ini)] ? v[fim - 1].c / v[Math.max(1, ini)].c - 1 : 0; // referência: comprar e segurar
-  return { ret, queda, trades, ganhos, nota, amostras, bh };
+  return { ret, queda, trades, ganhos, nota, amostras, bh, pf: somaP > 0 ? somaG / somaP : (somaG > 0 ? Infinity : null) };
 }
 
 // Walk-forward em 3 trechos: A (50%) treina o cérebro; B (25%) e C (25%) validam o que nunca foi visto.
-export function avaliar(g, I, memoria = []) {
+export function avaliar(g, I, memoria = [], tx = CFG.taxa + CFG.slippage) {
   const n = I.n, cA = Math.floor(n * 0.5), cB = Math.floor(n * 0.75);
-  const A = simular(g, I, 0, cA, null, g.confianca > 0.01);
+  const A = simular(g, I, 0, cA, null, g.confianca > 0.01, tx);
   let modelo = null;
   if (g.confianca > 0.01 && A.amostras.length + memoria.length >= 12) modelo = treinar([...A.amostras, ...memoria], null, { epocas: 4 });
-  const B = simular(g, I, cA, cB, modelo), C = simular(g, I, cB, n, modelo);
+  const B = simular(g, I, cA, cB, modelo, false, tx), C = simular(g, I, cB, n, modelo, false, tx);
   const trades = A.trades + B.trades + C.trades;
   return { a: A.nota, b: B.nota, c: C.nota, nota: (A.nota + B.nota + C.nota) / 3, trades, acerto: trades ? (A.ganhos + B.ganhos + C.ganhos) / trades : 0,
-    retB: B.ret, retC: C.ret, bhB: B.bh, bhC: C.bh, quedaMax: Math.max(A.queda, B.queda, C.queda), tradesFora: B.trades + C.trades };
+    retB: B.ret, retC: C.ret, bhB: B.bh, bhC: C.bh, quedaMax: Math.max(A.queda, B.queda, C.queda), tradesFora: B.trades + C.trades,
+    retA: A.ret, pfA: A.pf, pfB: B.pf, pfC: C.pf, ganhosFora: B.ganhos + C.ganhos };
 }
 const melhorQue = (n, o) => n.nota > o.nota + 0.0005 && n.b + 1e-4 >= o.b && n.c + 1e-4 >= o.c;
 

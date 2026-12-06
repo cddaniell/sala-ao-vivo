@@ -20,14 +20,21 @@ import { pesquisar } from './src/pesquisa.mjs';
 import { buscarDicas } from './src/internet.mjs';
 import { log } from './src/util.mjs';
 import { abrirLivro, registrarEvento } from './src/livro.mjs';
+import { garantirRelatorio } from './src/central-diagnostico.mjs';
+import { aoAlertar } from './src/risco.mjs';
+import fs from 'node:fs';
 import { prepararToken } from './src/central.mjs';
 
 const seguro = (nome, f) => async () => { try { await f(); } catch (e) { log(`Erro em ${nome}:`, e.stack || e.message); } };
 
 await abrirLivro();
+// commit em produção (para a auditoria saber qual código rodava em cada período)
+function versaoCodigo() {
+  try { const h = fs.readFileSync(new URL('./.git/HEAD', import.meta.url), 'utf8').trim(); return h.startsWith('ref:') ? fs.readFileSync(new URL('./.git/' + h.slice(5).trim(), import.meta.url), 'utf8').trim().slice(0, 10) : h.slice(0, 10); } catch { return null; }
+}
 await carregar();
 prepararToken();
-registrarEvento('servidor-iniciado', { resumo: `Servidor iniciado no modo ${CFG.modo}`, dados: { modo: CFG.modo, node: process.version } });
+registrarEvento('servidor-iniciado', { resumo: `Servidor iniciado no modo ${CFG.modo}`, dados: { modo: CFG.modo, node: process.version, taxa: CFG.taxa, slippage: CFG.slippage, versaoCodigo: versaoCodigo() } });
 await aquecer();
 conectar();
 seguro('notícias', buscarNoticias)(); seguro('calendário', buscarCalendario)();
@@ -48,6 +55,8 @@ setInterval(seguro('estudo', async () => {
 setInterval(() => emitir('precos', { ...P, t: Date.now() }), 1000);
 setInterval(seguro('estado', () => emitir('estado', resumo())), 5000);
 setInterval(salvar, 30000);
+aoAlertar(a => emitir('alerta', a));
+setInterval(seguro('relatorio', () => garantirRelatorio()), 15 * 60000); // relatório diário do dia anterior (uma vez por dia)
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { log('Salvando e desligando...'); registrarEvento('servidor-parado', { resumo: 'Servidor desligado (' + sig + ')' }); await salvar(); process.exit(0); });
 
 criarServidor().listen(CFG.porta, () => log(`Sala no ar: http://localhost:${CFG.porta}  (IA nas notícias: ${CFG.gemini ? 'ligada' : 'desligada, usando palavras-chave'}${CFG.simular ? ' · PREÇOS SIMULADOS' : ''})`));

@@ -34,6 +34,30 @@ Painel administrativo e analítico, ligado ao **livro de registros imutável** (
 
 Ações administrativas exigem o token (Configurações). Ele fica em `ADMIN_TOKEN` no config.env ou, se vazio, em `dados/admin-token.txt`. A auditoria completa e o diagnóstico técnico estão em [`docs/AUDITORIA.md`](docs/AUDITORIA.md). Testes: `node --test testes/*.test.mjs`.
 
+## Central de Diagnóstico (`/central.html#/diagnostico`)
+
+Departamento que investiga por que os robôs estão perdendo. Lê o livro de registros, as velas de preço e a auditoria; não altera nada sozinho.
+
+- **Visão geral**: robôs monitorados, lucrativos, no prejuízo, pausados e em piora; operações, acerto, resultado, drawdown, maior sequência de perdas, custos, estratégias em piora e problemas técnicos. Mostra também o acerto mínimo para empatar de cada robô com o custo atual.
+- **Diagnóstico por robô**: responde 9 perguntas com evidência e operações citadas.
+  - Cada resposta é marcada como *fato comprovado*, *evidência observada*, *hipótese* ou *informação insuficiente*.
+  - O início da piora é localizado com teste de permutação. A sequência de perdas é comparada com a chance de acontecer por acaso.
+  - Mostra o resultado por hora, ativo, estratégia, regime, motivo de saída e versão, e os custos (taxa e slippage).
+- **Correlação**: mapa de correlação do resultado horário entre os robôs, o que os robôs em piora têm em comum, início simultâneo, e se a falha é generalizada ou individual.
+- **Auditoria técnica**: velas duplicadas ou com buracos, cotação parada, operações duplicadas, resultado registrado comparado com o recalculado, custos ausentes, reinícios sem desligamento limpo e mudança do modelo de custo. Cada achado tem gravidade: Informativo, Atenção, Importante ou Crítico.
+- **Mercado**: tendência, lateralidade, volatilidade e choques, rompimentos falsos e correlação entre ativos, comparando as últimas 24 h com o período anterior. Não há volume, porque a fonte só fornece preço, e a tela diz isso.
+- **Laboratório**: experimentos isolados com versão identificável.
+  - Tipos: cenários de custo, alvo maior, menos operações e versão anterior.
+  - Cada um roda backtest com dois trechos fora da amostra e acompanhamento em dados novos (sombra).
+  - Para ir à produção, a versão precisa estar aprovada e a promoção exige token, motivo e a palavra `PROMOVER`.
+- **Versões**: comparador de rentabilidade, drawdown, acerto, profit factor, consistência, custos, fora da amostra e estabilidade. Restaurar cria uma nova versão com a regra antiga e exige token, motivo e a palavra `RESTAURAR`.
+- **Supervisor**: confronta as conclusões dos módulos. Exemplos: o regime não explica a perda se outros robôs lucram nele; uma causa comum vem antes de vários defeitos independentes; o histórico antigo sem slippage distorce a comparação.
+- **Relatório diário**: o Analista Executivo de Desempenho gera, uma vez por dia, o relatório do dia anterior e guarda no livro imutável.
+- **Linha do tempo**: escolha data e hora para reconstruir o estado do escritório naquele momento.
+- **Proteção nova**: `perdasSeguidasMax` (padrão 8) pausa o robô, e ele só volta com autorização. Alertas aparecem na central. Para recebê-los também por POST em outro serviço, defina `ALERTA_WEBHOOK`.
+
+Nenhuma recomendação aumenta risco, tamanho de posição ou frequência para recuperar prejuízo.
+
 ## O site
 
 - **Escritório**: os 2 andares em 3D isométrico (arraste para mover, Shift + arrastar para girar, roda ou pinça para zoom, toque numa sala para entrar nela; os botões **2º** e **T** mostram só o andar de cima ou o térreo). Cada sala tem o tapete com o símbolo da moeda e o painel na parede com o lucro e a perda do dia. Em cima de cada pessoa fica um balão pequeno com o nome, o cargo e o resultado da operação aberta. Os balões somem quando você afasta o zoom. Toque numa pessoa para selecionar; toque fora (ou nela de novo, ou aperte Esc) para tirar a seleção.

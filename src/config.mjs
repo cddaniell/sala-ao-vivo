@@ -32,6 +32,7 @@ export const CFG = {
   // paper continua em estado.json (compatível com os dados que já existem); a simulação fica em arquivo separado
   arquivo: path.join(DADOS, MODO === 'paper' ? 'estado.json' : 'estado-simulacao.json'),
   banco: path.join(DADOS, MODO === 'paper' ? 'livro.db' : 'livro-simulacao.db'),
+  alertaWebhook: process.env.ALERTA_WEBHOOK || '', // opcional: URL que recebe os alertas por POST (ex.: integração de chat)
   adminToken: process.env.ADMIN_TOKEN || '',   // sem token no config.env, o servidor cria um e guarda em dados/admin-token.txt
   slippage: process.env.SLIPPAGE !== undefined ? +process.env.SLIPPAGE : 0.0005, // 0,05% de deslizamento em cada execução
   inicial: 1000,            // US$ fictícios por robô

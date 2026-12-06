@@ -165,11 +165,22 @@ export function consultarEventos(f = {}) {
     if (f.tipo) { w.push('tipo = ?'); a.push(f.tipo); }
     if (f.op) { w.push('op = ?'); a.push(f.op); }
     if (f.de) { w.push('t >= ?'); a.push(+f.de); }
+    if (f.ate) { w.push('t < ?'); a.push(+f.ate); }
     const W = w.length ? 'WHERE ' + w.join(' AND ') : '';
     const total = db.prepare(`SELECT count(*) n FROM eventos ${W}`).get(...a).n;
     return { total, pagina, por, paginas: Math.max(1, Math.ceil(total / por)), itens: db.prepare(`SELECT * FROM eventos ${W} ORDER BY seq DESC LIMIT ? OFFSET ?`).all(...a, por, (pagina - 1) * por).map(lerDados) };
   }
-  const l = mem.evs.filter(e => (!f.robo || e.robo === f.robo) && (!f.tipo || e.tipo === f.tipo) && (!f.op || e.op === f.op) && (!f.de || e.t >= +f.de)).reverse();
+  const l = mem.evs.filter(e => (!f.robo || e.robo === f.robo) && (!f.tipo || e.tipo === f.tipo) && (!f.op || e.op === f.op) && (!f.de || e.t >= +f.de) && (!f.ate || e.t < +f.ate)).reverse();
   return { total: l.length, pagina, por, paginas: Math.max(1, Math.ceil(l.length / por)), itens: l.slice((pagina - 1) * por, pagina * por) };
+}
+// Eventos de um intervalo (vários tipos), em ordem cronológica, sem paginação (limitado). Usado pelo diagnóstico.
+export function eventosEntre({ de = 0, ate = Date.now() + 1, tipos = null, robo = null } = {}, limite = 20000) {
+  if (db) {
+    const w = ['t >= ?', 't < ?'], a = [+de, +ate];
+    if (tipos?.length) { w.push(`tipo IN (${tipos.map(() => '?').join(',')})`); a.push(...tipos); }
+    if (robo) { w.push('robo = ?'); a.push(robo); }
+    return db.prepare(`SELECT * FROM (SELECT * FROM eventos WHERE ${w.join(' AND ')} ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC`).all(...a, limite).map(lerDados);
+  }
+  return mem.evs.filter(e => e.t >= de && e.t < ate && (!tipos?.length || tipos.includes(e.tipo)) && (!robo || e.robo === robo)).slice(-limite);
 }
 export function contarOperacoes() { return db ? db.prepare('SELECT count(*) n FROM operacoes').get().n : mem?.ops.length || 0; }

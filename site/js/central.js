@@ -429,7 +429,7 @@ PAGINAS.risco = async () => {
     ['Posições abertas', String(d.posicoes), `limite ${d.limites.posicoesMax}`], ['Resultado do dia (sala)', sgn(d.totais.plDia || 0), `limite de perda ${d.limites.perdaDiariaTotalPct}%`, cls(d.totais.plDia || 0)], ['Resultado da semana', sgn(d.totais.plSemana || 0), `limite ${d.limites.perdaSemanalTotalPct}%`, cls(d.totais.plSemana || 0)], ['Alavancagem', '1×', 'só mercado à vista']]));
   p.append(cartao('Exposição por ativo', `limite por ativo: ${d.limites.exposicaoAtivoPct}% do patrimônio`, grafico(b => barras(b, Object.entries(d.exposicao).map(([k, v]) => ({ rotulo: ATIVOS[k] || k, valor: v, dica: pc(d.patrimonio ? v / d.patrimonio : 0) + ' do patrimônio' })), { fy: v => usd(v, 0), horizontal: true, cor: '#338ced' }))));
   const L = d.limites, f = el('div', 'form');
-  const ROT = { perdaPorOpPct: ['Perda máxima por operação (% do patrimônio do robô)', 'reduz o tamanho da ordem até caber'], perdaDiariaRoboPct: ['Perda diária por robô (%)', ''], perdaSemanalRoboPct: ['Perda semanal por robô (%)', ''], drawdownRoboPct: ['Drawdown máximo por robô (%)', 'pausa o robô ao atingir'], perdaDiariaTotalPct: ['Perda diária da plataforma (%)', ''], perdaSemanalTotalPct: ['Perda semanal da plataforma (%)', ''], exposicaoAtivoPct: ['Exposição máxima por ativo (%)', ''], exposicaoTotalPct: ['Exposição total máxima (%)', ''], posicoesMax: ['Posições simultâneas (máx.)', ''], stopMaxPct: ['Stop máximo (%)', 'ordem sem stop é sempre bloqueada'], alvoMinPct: ['Take profit mínimo (%)', ''] };
+  const ROT = { perdaPorOpPct: ['Perda máxima por operação (% do patrimônio do robô)', 'reduz o tamanho da ordem até caber'], perdaDiariaRoboPct: ['Perda diária por robô (%)', ''], perdaSemanalRoboPct: ['Perda semanal por robô (%)', ''], drawdownRoboPct: ['Drawdown máximo por robô (%)', 'pausa o robô ao atingir'], perdaDiariaTotalPct: ['Perda diária da plataforma (%)', ''], perdaSemanalTotalPct: ['Perda semanal da plataforma (%)', ''], exposicaoAtivoPct: ['Exposição máxima por ativo (%)', ''], exposicaoTotalPct: ['Exposição total máxima (%)', ''], posicoesMax: ['Posições simultâneas (máx.)', ''], stopMaxPct: ['Stop máximo (%)', 'ordem sem stop é sempre bloqueada'], alvoMinPct: ['Take profit mínimo (%)', ''], perdasSeguidasMax: ['Perdas seguidas (máx.)', 'pausa o robô; volta só com autorização'] };
   const ins = Object.entries(ROT).map(([k, [t, aj]]) => { const l = el('label'); l.append(document.createTextNode(t)); const i = el('input'); i.type = 'number'; i.step = 'any'; i.value = L[k]; i.dataset.k = k; i.disabled = trava; l.append(i); if (aj) l.append(el('span', '', aj)); f.append(l); return i; });
   const chk = ['bloquearAnormal', 'bloquearLiquidezBaixa'].map(k => { const l = el('label'); l.style.flexDirection = 'row'; const i = el('input'); i.type = 'checkbox'; i.checked = L[k]; i.dataset.k = k; i.disabled = trava; l.append(i, document.createTextNode(k === 'bloquearAnormal' ? ' Não abrir em condições anormais' : ' Não abrir com liquidez reduzida')); f.append(l); return i; });
   const sv = el('button', 'ouro', 'Salvar limites'); sv.disabled = trava; sv.onclick = async () => { const m = {}; ins.forEach(i => m[i.dataset.k] = +i.value); chk.forEach(i => m[i.dataset.k] = i.checked); await acao('risco', { mudancas: m }); toast('Limites salvos e registrados na auditoria.'); rota(); };
@@ -472,6 +472,194 @@ PAGINAS.config = async () => {
   p.append(cartao('Sistema', '', ficha([['Livro de registros', s.livro === 'sqlite' ? 'SQLite (índices, imutável)' : s.livro === 'jsonl' ? 'arquivos JSONL (Node antigo)' : s.livro], ['Operações no livro', s.operacoesNoLivro.toLocaleString('pt-BR')], ['Fonte de preços', s.fonte], ['Último preço', dataHora(s.ultimoTick)],
     ['Taxa simulada', num(s.taxaPct, 2) + '% por lado'], ['Slippage simulado', num(s.slippagePct, 3) + '% por lado'], ['Robôs', String(s.robos)], ['Node.js', s.node], ['No ar desde', dataHora(s.desde)]])));
   p.append(cartao('Auditoria completa', 'todos os eventos', await (async () => { const e = await api('eventos?por=40'); return listaEventos(e.itens); })()));
+};
+
+/* ================= Central de Diagnóstico ================= */
+const CLASSE = { fato: ['Fato comprovado', 'fato'], evidencia: ['Evidência observada', 'evid'], hipotese: ['Hipótese', 'hip'], insuficiente: ['Informação insuficiente', 'insuf'], recomendacao: ['Recomendação', 'rec'] };
+const SIT = { degradando: ['Degradando', 'neg'], atencao: ['Atenção', 'pausado'], estavel: ['Estável', 'ativo'], 'amostra-pequena': ['Amostra pequena', 'imp'], 'sem-dados': ['Sem dados', 'imp'] };
+const SEVC = { 'Crítico': 'sev3', 'Importante': 'sev2', 'Atenção': 'sev1', 'Informativo': 'sev0' };
+const classe = c => { const [t, k] = CLASSE[c] || [c, 'insuf']; return el('span', 'cls ' + k, t); };
+const ABAS = [['visao', 'Visão geral'], ['robos', 'Robôs'], ['coletivo', 'Correlação'], ['tecnico', 'Auditoria técnica'], ['mercado', 'Mercado'], ['laboratorio', 'Laboratório'], ['versoes', 'Versões'], ['supervisor', 'Supervisor'], ['relatorio', 'Relatório diário'], ['tempo', 'Linha do tempo']];
+function abasDiag(atual) {
+  const n = el('nav', 'abas'); n.setAttribute('aria-label', 'Seções do diagnóstico');
+  for (const [k, t] of ABAS) { const a = el('a', '', t); a.href = '#/diagnostico/' + k; if (k === atual) a.setAttribute('aria-current', 'page'); n.append(a); }
+  return n;
+}
+function afirmacao(x) {
+  const d = el('div', 'afirm ' + (CLASSE[x.classe]?.[1] || ''));
+  const h = el('div', 'afirmCab'); h.append(classe(x.classe)); if (x.pergunta) h.append(el('b', '', x.pergunta)); if (x.origem) h.append(el('small', '', x.origem + (x.questiona ? ' · questiona: ' + x.questiona : '')));
+  d.append(h, el('p', '', x.texto));
+  if (x.ops?.length) { const o = el('div', 'opsCit'); o.append(el('small', '', 'Operações citadas:')); for (const id of x.ops) { const a = el('a', '', id.length > 26 ? '…' + id.slice(-24) : id); a.href = '#/op/' + encodeURIComponent(id); o.append(a); } d.append(o); }
+  return d;
+}
+let DIAG = null;
+async function diag(forcar) { if (!DIAG || forcar || Date.now() - DIAG._t > 55000) { DIAG = await api('diagnostico'); DIAG._t = Date.now(); } return DIAG; }
+
+PAGINAS.diagnostico = async (arg) => {
+  const [aba, id] = (arg || 'visao').split(':'), p = P(); p.textContent = '';
+  const atualizar = el('button', '', 'Atualizar'); atualizar.onclick = async () => { await diag(true); rota(); };
+  p.append(cab('Central de Diagnóstico', 'Por que os robôs estão perdendo: análise das operações registradas no livro, com evidências, testes estatísticos e a classe de cada afirmação. Só lê: nenhuma estratégia é alterada daqui sem autorização.', atualizar));
+  p.append(abasDiag(aba === 'robo' ? 'robos' : aba));
+  const leg = el('div', 'legenda'); for (const k of ['fato', 'evidencia', 'hipotese', 'insuficiente']) leg.append(classe(k)); p.append(leg);
+  const f = DIAGS[aba] || DIAGS.visao; await f(p, id);
+};
+const DIAGS = {};
+DIAGS.visao = async p => {
+  const d = await diag(), v = d.visao;
+  p.append(kpis([
+    ['Robôs monitorados', String(v.monitorados), `${v.suspensos} suspensos/pausados`], ['Lucrativos', String(v.lucrativos), 'no histórico do livro', 'up'], ['No prejuízo', String(v.prejuizo), 'no histórico do livro', v.prejuizo ? 'dn' : ''],
+    ['Degradando', String(v.degradando), 'piora estatisticamente significativa', v.degradando ? 'dn' : ''], ['Operações analisadas', v.operacoes.toLocaleString('pt-BR'), `${v.operacoes24h} nas últimas 24 h`],
+    ['Taxa de acerto', pc(v.acerto), `24 h: ${pc(v.acerto24h)}`], ['Resultado líquido', sgn(v.liquido), `24 h: ${sgn(v.liquido24h)}`, cls(v.liquido)], ['Drawdown atual', pc(v.drawdownAtual), 'patrimônio × pico (soma dos robôs)'],
+    ['Maior sequência de perdas', String(v.maiorSequencia), 'entre todos os robôs'], ['Custo operacional', usd(v.custos), `24 h: ${usd(v.custos24h)}`, 'dn'], ['Estratégias degradando', String(v.estrategiasDegradando.length), v.estrategiasDegradando.map(x => x.nome).join(', ') || 'nenhuma'],
+    ['Problemas técnicos', String(v.problemasTecnicos), 'importantes ou críticos', v.problemasTecnicos ? 'dn' : ''],
+  ]));
+  const geral = n => n.origem !== 'diagnóstico individual';
+  const top = [...d.supervisor.filter(n => geral(n) && !/martingale|Ainda não há conflitos/.test(n.texto)), ...d.supervisor.filter(n => !geral(n))].slice(0, 5);
+  if (top.length) p.append(cartao('Principais conclusões do supervisor', 'confrontadas entre os módulos', ...top.map(afirmacao)));
+  const g = el('div', 'grade');
+  g.append(cartao('Resultado e custos por dia', 'barras: resultado líquido · dica: custos pagos', grafico(b => barras(b, v.porDia.map(x => ({ rotulo: x.dia.slice(5).split('-').reverse().join('/'), rotuloLongo: x.dia, valor: x.resultado, dica: `${x.n} operações · custos ${usd(x.custos)}` })), { fy: v => sgn(v), polaridade: true }))));
+  const c = v.custoAtual;
+  g.append(cartao('Acerto mínimo para empatar, por robô', `custo atual de ida e volta: ${num(c.idaEVoltaPct, 2)}% (taxa ${num(c.taxaPct, 2)}% + slippage ${num(c.slippagePct, 3)}% por lado)`,
+    el('p', 'sub', 'Fato aritmético a partir do alvo e do stop configurados: com custo fixo por operação, alvos pequenos exigem taxa de acerto muito alta só para empatar.'),
+    tabela([{ t: 'Robô', v: x => linkDiag(x.id, x.nome) }, { t: 'Alvo / stop', v: x => `${num(x.alvo, 2)}% / ${num(x.stop, 2)}%`, dir: 1 }, { t: 'Sem slippage', v: x => x.semSlippage == null ? 'impossível' : pc(x.semSlippage, 0), dir: 1 }, { t: 'Custo atual', v: x => x.atual == null ? 'impossível' : pc(x.atual, 0), c: x => x.atual == null || x.atual > 0.75 ? 'dn' : '', dir: 1 }],
+      [...d.equilibrio].sort((a, b) => (b.atual ?? 2) - (a.atual ?? 2)))));
+  p.append(g);
+  p.append(cartao('Situação de cada robô', 'clique para o diagnóstico completo', tabelaRobosDiag(d.robos)));
+  p.append(el('p', 'sub', `Gerado em ${dataHora(d.geradoEm)} em ${d.ms} ms · modo ${d.modo} · fonte de preços ${d.fonte}.`));
+};
+const linkDiag = (id, nome) => { const a = el('a', '', nome); a.href = '#/diagnostico/robo:' + id; a.onclick = e => e.stopPropagation(); return a; };
+function tabelaRobosDiag(rs) {
+  const ord = { degradando: 0, atencao: 1, estavel: 2, 'amostra-pequena': 3, 'sem-dados': 4 };
+  return tabela([{ t: 'Robô', v: r => bolaNome(r.nome, r.cor) }, { t: 'Situação', v: r => selo(SIT[r.situacao][1], SIT[r.situacao][0]) }, { t: 'Estratégia', v: r => r.estrategia }, { t: 'Piora desde', v: r => r.inicioPiora ? dataHora(r.inicioPiora) : '—' },
+    { t: 'Recente', v: r => `${r.recente.n} op. · ${sgn(r.recente.liquido)}`, c: r => cls(r.recente.liquido), dir: 1 }, { t: 'Total', v: r => `${r.total.n} op. · ${sgn(r.total.liquido)}`, c: r => cls(r.total.liquido), dir: 1 },
+    { t: 'Recomendação', v: r => r.recomendacao ? r.recomendacao.nome : '—' }], [...rs].sort((a, b) => ord[a.situacao] - ord[b.situacao] || a.recente.liquido - b.recente.liquido), r => location.hash = '#/diagnostico/robo:' + r.id);
+}
+DIAGS.robos = async p => { const d = await diag(); p.append(cartao('Diagnóstico individual', 'ordenado pela gravidade', tabelaRobosDiag(d.robos))); };
+DIAGS.robo = async (p, id) => {
+  const d = await api('diagnostico/robo/' + id), m = d.metricas;
+  const mig = el('div', 'migalha'); const a = el('a', '', 'Robôs'); a.href = '#/diagnostico/robos'; mig.append(a, document.createTextNode(' / ' + d.nome)); p.append(mig);
+  const h = el('div', 'filtros'); h.append(el('h2', '', d.nome), selo(SIT[d.situacao][1], SIT[d.situacao][0])); const lr = el('a', 'fraco', 'abrir página do robô ↗'); lr.href = '#/robos/' + id; h.append(lr); p.append(h);
+  p.append(kpis([['Operações', String(m.total.n), `${m.recente.n} na janela recente`], ['Resultado total', sgn(m.total.liquido), '', cls(m.total.liquido)], [`Resultado (${d.janela})`, sgn(m.recente.liquido), `antes: ${sgn(m.anterior.liquido)}`, cls(m.recente.liquido)],
+    ['Acerto', pc(m.total.acerto), `recente ${pc(m.recente.acerto)} · antes ${pc(m.anterior.acerto)}`], ['Profit factor', pf(m.total.profitFactor), `recente ${pf(m.recente.profitFactor)}`], ['Expectativa', sgn(m.total.expectativa), 'por operação', cls(m.total.expectativa)],
+    ['Payoff', num(m.total.payoff), 'ganho médio / perda média'], ['Drawdown máximo', pc(m.total.ddMax), usd(m.total.ddMaxUsd)], ['Perdas seguidas', `${d.seqAtual} agora`, `máximo ${m.total.perdasSeguidas}`], ['Duração média', dur(m.total.duracaoMedia), ''],
+    ['Custos pagos', usd(m.total.taxas), d.custos?.slippage != null ? `slippage ${usd(d.custos.slippage)} (7 dias)` : ''], ['Sharpe', m.total.sharpe == null ? '30+ op.' : num(m.total.sharpe), 'por operação']]));
+  p.append(cartao('As 9 perguntas', 'respostas automáticas com evidência — hipótese nunca aparece como fato', ...d.perguntas.map(afirmacao)));
+  const recs = el('div', 'recs');
+  for (const r of d.recomendacoes || []) {
+    const c = el('div', 'rec'); const t = el('div', 'afirmCab'); t.append(classe('recomendacao'), el('b', '', r.nome), el('small', '', 'confiança ' + r.confianca + (r.exigeAutorizacao ? ' · exige autorização' : '')));
+    c.append(t, ficha([['Problema', r.problema], ['Evidência', r.evidencia], ['Causa provável', r.causa], ['Ação recomendada', r.acao], ['Riscos', r.riscos], ['Como validar', r.validacao]])); recs.append(c);
+  }
+  p.append(cartao('Recomendações', 'nenhuma aumenta risco; aplicar é decisão da administração (controles do robô ou laboratório)', recs));
+  const g = el('div', 'grade');
+  const bar = (l, rot) => grafico(b => barras(b, l.map(x => ({ rotulo: rot ? rot(x) : String(x.rotulo ?? x.chave), valor: x.liquido, dica: `${x.n} op. · acerto ${pc(x.acerto, 0)} · custos ${usd(x.custos)}` })), { fy: v => sgn(v), polaridade: true, horizontal: l.length > 0 && l.length <= 12 }));
+  g.append(cartao('Resultado por hora (Brasília)', 'hora da entrada', grafico(b => barras(b, d.porHora.map(x => ({ rotulo: x.rotulo, valor: x.liquido, dica: `${x.n} op. · acerto ${pc(x.acerto, 0)}` })), { fy: v => sgn(v), polaridade: true }))));
+  g.append(cartao('Resultado por ativo', '', bar(d.porAtivo)), cartao('Resultado por estratégia', '', bar(d.porEstrategia)), cartao('Resultado por regime de mercado', 'regime na entrada', bar(d.porRegime)), cartao('Resultado por motivo de saída', '', bar(d.porMotivo)), cartao('Resultado por versão', '', bar(d.porVersao, x => 'v' + x.chave)));
+  p.append(g);
+};
+DIAGS.coletivo = async p => {
+  const d = await diag(), c = d.coletivo;
+  p.append(cartao('Conclusões coletivas', `${Math.round(c.fracaoPiorou * 100)}% dos robôs com amostra pioraram`, ...c.conclusoes.map(afirmacao)));
+  const box = el('div', 'mapa');
+  if (c.ids.length < 2 || !c.matriz.length) box.append(el('p', 'gVazio', 'Ainda não há robôs com operações nas mesmas horas suficientes (6+) para medir correlação.'));
+  else {
+    const ids = c.ids.filter(id => c.matriz.some(m => m.a === id || m.b === id)), t = el('table', 'calor'), hd = el('tr'); hd.append(el('th'));
+    for (const id of ids) { const th = el('th', '', c.nomes[id]); th.title = c.nomes[id]; hd.append(th); }
+    const th = el('thead'); th.append(hd); t.append(th); const tb = el('tbody');
+    for (const a of ids) { const tr = el('tr'); tr.append(el('th', '', c.nomes[a])); for (const b of ids) { const m = c.matriz.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)); const td = el('td'); if (a === b) td.className = 'diag'; else if (m) { const v = m.r; td.style.background = v >= 0 ? `rgba(231,102,36,${Math.min(1, Math.abs(v)) * 0.85})` : `rgba(51,140,237,${Math.min(1, Math.abs(v)) * 0.85})`; td.textContent = v.toFixed(2).replace('.', ','); td.title = `${c.nomes[a]} × ${c.nomes[b]}: r = ${v.toFixed(2)} em ${m.n} horas (${m.ambos} com os dois operando)`; } tr.append(td); } tb.append(tr); }
+    t.append(tb); box.append(t);
+  }
+  p.append(cartao('Mapa de correlação dos robôs', 'correlação do resultado por hora, últimos 7 dias · laranja: ganham e perdem juntos · azul: movem ao contrário', box));
+  const g = el('div', 'grade3'), lst = (l, rot) => { const u = el('ul', 'lista'); if (!l.length) u.append(el('li', '', 'Nada em comum entre os robôs em piora.')); for (const x of l.slice(0, 8)) { const li = el('li', '', `${rot ? rot(x.chave) : x.chave}`); li.append(el('small', '', `${x.n} de ${x.de} robôs em piora`)); u.append(li); } return u; };
+  g.append(cartao('Estratégias em comum', '', lst(c.comum.estrategias)), cartao('Ativos em comum', '', lst(c.comum.ativos, k => ATIVOS[k] || k)), cartao('Horários com perda em comum', '', lst(c.comum.horas)));
+  p.append(g);
+  p.append(cartao('Início da piora', c.simultaneo.n >= 3 ? `${c.simultaneo.n} robôs na mesma janela de 6 h` : 'sem início simultâneo relevante', tabela([{ t: 'Robô', v: x => linkDiag(x.id, x.nome) }, { t: 'Piora detectada a partir de', v: x => dataHora(x.t) }], c.inicios)));
+};
+DIAGS.tecnico = async p => {
+  const d = await diag(), a = d.auditoria;
+  p.append(kpis(Object.entries(a.contagem).reverse().map(([k, n]) => [k, String(n), 'achados', n && (k === 'Crítico' || k === 'Importante') ? 'dn' : ''])));
+  p.append(cartao('Achados da auditoria técnica', 'data · robô · descrição · evidência · gravidade', tabela([{ t: 'Gravidade', v: x => el('span', 'sev ' + SEVC[x.severidade], x.severidade) }, { t: 'Data', v: x => dataHora(x.t) }, { t: 'Robô', v: x => x.robo || 'geral' }, { t: 'Descrição', v: x => x.descricao }, { t: 'Evidência', v: x => { const s = el('span', '', x.evidencia); if (x.ops?.length) { s.append(document.createTextNode(' ')); for (const id of x.ops) { const l = el('a', '', '↗'); l.href = '#/op/' + encodeURIComponent(id); l.title = id; s.append(l, document.createTextNode(' ')); } } return s; } }], a.achados)));
+  const g = el('div', 'grade'), ul = l => { const u = el('ul', 'lista'); for (const x of l) u.append(el('li', '', x)); return u; };
+  g.append(cartao('O que foi verificado', '', ul(a.verificados)), cartao('O que não dá para verificar aqui', 'sem integração real, nada é simulado', ul(a.naoVerificavel)));
+  p.append(g);
+};
+DIAGS.mercado = async p => {
+  const d = await diag(), m = d.mercado;
+  p.append(cartao('Mudanças detectadas', 'últimas 24 h × período anterior disponível', ...m.mudancas.map(afirmacao), el('p', 'sub', 'Volume: ' + m.volume)));
+  const g = el('div', 'grade');
+  for (const [k, a] of Object.entries(m.ativos)) {
+    if (!a.suficiente) { g.append(cartao(ATIVOS[k] || k, '', el('p', 'gVazio', `Só ${a.n} velas: insuficiente para medir o regime.`))); continue; }
+    const tab = tabela([{ t: 'Bloco de 4 h', v: b => dataHora(b.t) }, { t: 'Regime', v: b => b.rotulo + (b.choque ? ' · choque de volatilidade' : '') }, { t: 'Retorno', v: b => pct(b.ret), c: b => cls(b.ret), dir: 1 }, { t: 'Vol. 1 min', v: b => pc(b.vol, 3), dir: 1 }, { t: 'Romp. falsos', v: b => `${b.falsos}/${b.rompimentos}`, dir: 1 }], [...a.blocos].reverse().slice(0, 12));
+    g.append(cartao(ATIVOS[k] || k, `${a.blocos.length} blocos de 4 h · ${dataHora(a.de)} a ${dataHora(a.ate)}`, grafico(b => linha(b, a.blocos.map(x => ({ x: x.t, y: x.vol * 100 })), { fy: v => num(v, 3) + '%', rotulo: 'volatilidade por bloco' })), tab));
+  }
+  p.append(g);
+  p.append(cartao('Correlação entre ativos', 'retornos de 5 min', tabela([{ t: 'Par', v: c => `${c.a} × ${c.b}` }, { t: 'Antes', v: c => c.anterior == null ? '—' : num(c.anterior), dir: 1 }, { t: 'Últimas 24 h', v: c => c.recente == null ? '—' : num(c.recente), dir: 1 }, { t: '', v: c => c.mudou ? 'mudou' : '', c: c => c.mudou ? 'dn' : '' }], m.correlacao)));
+};
+DIAGS.laboratorio = async p => {
+  const d = await api('diagnostico/laboratorio'), dg = await diag(), trava = !token();
+  const f = el('div', 'form'), lr = el('label'), sr = el('select'); lr.append(document.createTextNode('Robô'), sr);
+  for (const r of [...dg.robos].sort((a, b) => ({ degradando: 0, atencao: 1 }[a.situacao] ?? 2) - ({ degradando: 0, atencao: 1 }[b.situacao] ?? 2))) { const o = el('option', '', `${r.nome} — ${SIT[r.situacao][0]}`); o.value = r.id; sr.append(o); }
+  const lt = el('label'), st = el('select'); lt.append(document.createTextNode('Experimento'), st); for (const [k, t] of Object.entries(d.tipos)) { const o = el('option', '', t.nome); o.value = k; o.title = t.justificativa; st.append(o); }
+  const just = el('span'); lt.append(just); const upd = () => just.textContent = d.tipos[st.value].justificativa; st.onchange = upd; upd();
+  f.append(lr, lt);
+  const b = el('button', 'ouro', 'Rodar experimento isolado'); b.disabled = trava; b.onclick = async () => { b.disabled = true; b.textContent = 'Rodando backtest…'; try { const r = await acao('diagnostico/experimento', { robo: sr.value, tipo: st.value }); toast(`${r.id} concluído.`); rota(); } finally { b.disabled = false; b.textContent = 'Rodar experimento isolado'; } };
+  const ac = el('div', 'acoes'); ac.append(b); if (trava) ac.append(el('span', 'trava', 'Informe o token em Configurações para rodar experimentos.'));
+  p.append(cartao('Laboratório de recuperação', 'isolado da produção: a regra em uso pelo robô não muda', el('p', 'sub', 'Cada variante ganha uma versão identificável. Backtest com o custo atual, validação em dois trechos fora da amostra e, se aprovada, acompanhamento em dados novos (sombra) antes de qualquer promoção — que exige autorização e fica registrada.'), f, ac));
+  if (!d.experimentos.length) p.append(el('p', 'gVazio', 'Nenhum experimento rodado ainda.'));
+  for (const e of d.experimentos) {
+    const rows = [{ versao: `original v${e.original.versao}`, mudanca: '—', ...e.antes, custo: e.dados.custoPorLado }, ...e.variantes.map(v => ({ versao: v.versao, mudanca: v.mudanca, ...v.depois, custo: v.custoPorLado, aprovada: v.aprovada, conclusao: v.conclusao, v }))];
+    const tab = tabela([{ t: 'Versão', v: x => x.versao }, { t: 'Mudança', v: x => x.mudanca }, { t: 'Custo/lado', v: x => pc(x.custo, 2), dir: 1 }, { t: 'Treino', v: x => pct(x.retTreino), c: x => cls(x.retTreino), dir: 1 }, { t: 'Fora B', v: x => pct(x.retForaB), c: x => cls(x.retForaB), dir: 1 }, { t: 'Fora C', v: x => pct(x.retForaC), c: x => cls(x.retForaC), dir: 1 },
+      { t: 'Operações', v: x => `${x.trades} (${x.tradesFora} fora)`, dir: 1 }, { t: 'Acerto', v: x => pc(x.acerto, 0), dir: 1 }, { t: 'PF fora', v: x => `${pf(x.pfForaB)} / ${pf(x.pfForaC)}`, dir: 1 }, { t: 'Queda máx.', v: x => pc(x.quedaMax), dir: 1 }], rows);
+    const concl = el('ul', 'lista'); for (const v of e.variantes) { const li = el('li', '', `${v.versao}: ${v.conclusao}`); if (v.aprovada && !trava) { const bp = el('button', '', 'Promover para produção…'); bp.onclick = async () => { const mot = prompt('Motivo da promoção (fica na auditoria). Depois digite PROMOVER na próxima caixa.'); if (!mot) return; if (prompt('Digite PROMOVER para confirmar') !== 'PROMOVER') return; await acao('diagnostico/promover', { experimento: e.id, versao: v.versao, motivo: mot, confirmar: 'PROMOVER' }); toast('Versão promovida e registrada.'); rota(); }; li.append(document.createTextNode(' '), bp); } concl.append(li); }
+    const som = el('ul', 'lista'); for (const s of e.acompanhamento || []) som.append(el('li', '', s.pronto ? `${s.versao} em sombra há ${s.minutos} min: experimental ${pct(s.experimental.ret)} (${s.experimental.trades} op.) × original ${pct(s.original.ret)} (${s.original.trades} op.)` : `${s.versao}: ${s.texto}`));
+    const cui = el('details'); cui.append(el('summary', '', 'Dados, período e cuidados (sobreajuste, custos, qualidade dos dados)')); const ul = el('ul', 'lista'); for (const x of [`Ativo ${e.dados.ativo}, ${e.dados.velas} velas de 1 min, de ${dataHora(e.dados.de)} a ${dataHora(e.dados.ate)}. ${e.dados.metodo}.`, `Regra original: ${e.original.regra}`, ...e.cuidados]) ul.append(el('li', '', x)); cui.append(ul);
+    p.append(cartao(`${e.id} · ${e.nome} · ${e.roboNome}`, `${dataHora(e.criadoEm)} · ${e.justificativa}`, tab, concl, (e.acompanhamento || []).length ? som : el('span'), cui));
+  }
+};
+DIAGS.versoes = async (p, id) => {
+  const dg = await diag(); id ||= dg.robos.find(r => r.situacao === 'degradando')?.id || dg.robos[0]?.id;
+  const s = el('select'); for (const r of dg.robos) { const o = el('option', '', r.nome); o.value = r.id; if (r.id === id) o.selected = true; s.append(o); } s.onchange = () => location.hash = '#/diagnostico/versoes:' + s.value;
+  const d = await api('diagnostico/versoes/' + id), trava = !token();
+  const linhas = d.versoes.map(v => ({ ...v, m: v.metricas }));
+  p.append(cartao(`Comparador de versões — ${d.nome}`, `versão atual v${d.atual}: ${d.regra || ''}`, s, tabela([
+    { t: 'Versão', v: v => `v${v.versao}${v.atual ? ' (atual)' : ''}` }, { t: 'Operações', v: v => String(v.m.n), dir: 1 }, { t: 'Resultado', v: v => sgn(v.m.liquido), c: v => cls(v.m.liquido), dir: 1 }, { t: 'Rentab.', v: v => pct(v.m.liquido / 1000), dir: 1 },
+    { t: 'Acerto', v: v => pc(v.m.acerto, 0), dir: 1 }, { t: 'PF', v: v => pf(v.m.profitFactor), dir: 1 }, { t: 'DD máx.', v: v => pc(v.m.ddMax), dir: 1 }, { t: 'Consistência (t)', v: v => num(v.m.tstat), dir: 1 }, { t: 'Custos', v: v => usd(v.m.taxas), dir: 1 },
+    { t: 'Fora da amostra (backtest)', v: v => v.backtest ? `${pct(v.backtest.retB)} / ${pct(v.backtest.retC)}` : '—', dir: 1 }, { t: 'Estabilidade (1ª × 2ª metade)', v: v => v.estabilidade ? `${sgn(v.estabilidade.primeiraMetade)} → ${sgn(v.estabilidade.segundaMetade)}` : '—', dir: 1 },
+    { t: '', v: v => { if (v.atual || !v.temGenoma) return v.temGenoma ? '' : 'regra não registrada'; const b = el('button', '', 'Restaurar…'); b.disabled = trava; b.onclick = async () => { const mot = prompt(`Motivo para restaurar a v${v.versao} (fica na auditoria):`); if (!mot) return; if (prompt('Digite RESTAURAR para confirmar') !== 'RESTAURAR') return; await acao('diagnostico/restaurar', { robo: id, versao: v.versao, motivo: mot, confirmar: 'RESTAURAR' }); toast('Versão restaurada como nova versão e registrada.'); rota(); }; return b; } },
+  ], linhas), el('p', 'sub', 'Restaurar cria uma NOVA versão com a regra antiga (nada é apagado) e exige token, motivo e confirmação. O estudo de hora em hora continua podendo trocar a regra se achar uma melhor validada fora da amostra.')));
+  p.append(cartao('Registro de versões', '', listaEventos(d.eventos)));
+};
+DIAGS.supervisor = async p => {
+  const d = await diag();
+  p.append(cartao('Supervisor independente', 'cruza as conclusões dos módulos e questiona as que não se sustentam', ...d.supervisor.map(afirmacao)));
+};
+DIAGS.relatorio = async p => {
+  const hist = await api('diagnostico/relatorios'), s = el('select'), o0 = el('option', '', 'Hoje (parcial, não guardado)'); o0.value = ''; s.append(o0);
+  for (const e of hist.itens) { const o = el('option', '', 'Dia ' + e.dados.dia); o.value = e.dados.dia; s.append(o); }
+  const box = el('div'); p.append(cartao('Analista Executivo de Desempenho', 'relatório diário gerado só com dados verificáveis e guardado no livro imutável', s, box));
+  const mostrar = async () => {
+    box.textContent = ''; const r = s.value ? hist.itens.find(e => e.dados.dia === s.value).dados : await api('diagnostico/relatorio'), x = r.situacao;
+    box.append(el('p', 'sub', `${r.dia} · ${r.aviso}`), kpis([['Operações', String(x.operacoes)], ['Resultado', sgn(x.liquido), '', cls(x.liquido)], ['Acerto', pc(x.acerto)], ['Custos', usd(x.custos)], ['Profit factor', pf(x.profitFactor)], ['Drawdown', pc(x.drawdown)]]));
+    const lista = (t, l, f) => { const u = el('ul', 'lista'); if (!l?.length) u.append(el('li', 'fraco', 'Nada no período.')); for (const i of l || []) u.append(el('li', '', f(i))); return cartao(t, '', u); };
+    const g = el('div', 'grade3');
+    g.append(lista('Melhores robôs', r.melhores, i => `${i.nome}: ${sgn(i.liquido)} em ${i.n} op.`), lista('Piores robôs', r.piores, i => `${i.nome}: ${sgn(i.liquido)} em ${i.n} op.`), lista('Robôs degradando', r.degradando, i => `${i.nome}${i.desde ? ' desde ' + dataHora(i.desde) : ''}`),
+      lista('Estratégias degradando', r.estrategiasDegradando, i => `${i.nome}: ${sgn(i.antes)} → ${sgn(i.depois)} por operação`), lista('Problemas técnicos', r.problemasTecnicos, i => `${i.severidade}: ${i.descricao}`), lista('Mudanças de mercado', r.mercado, i => i.texto),
+      lista('Operações fora do padrão', r.atipicas, i => `${i.robo} ${i.ativo}: ${sgn(i.resultado)} (${pct(i.pct)})`), lista('Riscos', r.riscos, i => `${dataHora(i.t)} ${i.resumo}`), lista('Experimentos', r.experimentos, i => `${dataHora(i.t)} ${i.resumo}`),
+      lista('Melhorias aprovadas', r.aprovadas, i => `${dataHora(i.t)} ${i.resumo}`), lista('Melhorias reprovadas', r.reprovadas, i => `${dataHora(i.t)} ${i.resumo}`), lista('Recomendações', r.recomendacoes, i => `${i.robo}: ${i.nome} — ${i.problema}`));
+    box.append(g, cartao('Notas do supervisor', '', ...(r.supervisor || []).map(afirmacao)));
+  };
+  s.onchange = mostrar; await mostrar();
+};
+DIAGS.tempo = async (p, t) => {
+  const quando = t ? +t : Date.now() - 3600e3;
+  const i = el('input'); i.type = 'datetime-local'; const loc = new Date(quando - new Date(quando).getTimezoneOffset() * 60000); i.value = loc.toISOString().slice(0, 16);
+  const b = el('button', 'ouro', 'Reconstruir'); b.onclick = () => { const v = new Date(i.value).getTime(); if (v) location.hash = '#/diagnostico/tempo:' + v; };
+  const f = el('div', 'filtros'); f.append(i, b);
+  const d = await api('diagnostico/linha-do-tempo?t=' + quando);
+  p.append(cartao('Linha do tempo', `estado do escritório em ${dataHora(d.t)}`, f, el('p', 'sub', d.limites)));
+  p.append(kpis([['Operações fechadas até então', String(d.total.n)], ['Resultado acumulado', sgn(d.total.liquido), '', cls(d.total.liquido)], ['Acerto', pc(d.total.acerto)], ['Posições abertas no momento', String(d.robos.filter(r => r.posicao).length)], ['Emergência', d.emergencia.ativa ? 'ATIVA' : 'inativa', '', d.emergencia.ativa ? 'dn' : '']]));
+  p.append(cartao('Robôs naquele momento', '', tabela([{ t: 'Robô', v: r => bolaNome(r.nome, r.cor) }, { t: 'Estado', v: r => r.estado + (r.motivo ? ' — ' + r.motivo : '') }, { t: 'Versão', v: r => r.versao == null ? '—' : 'v' + r.versao }, { t: 'Acumulado', v: r => `${sgn(r.acumulado)} (${r.operacoes} op.)`, c: r => cls(r.acumulado), dir: 1 },
+    { t: 'Posição', v: r => r.posicao ? `${r.posicao.ativo} desde ${dataHora(r.posicao.desde)} (terminou ${sgn(r.posicao.resultadoFinal)})` : '—' }], d.robos)));
+  const g = el('div', 'grade'); g.append(cartao('Eventos nas 6 h anteriores', '', listaEventos(d.eventos)), cartao('Operações fechadas ±2 h', '', tabelaOps(d.operacoesPerto))); p.append(g);
 };
 
 /* ---------- roteador ---------- */

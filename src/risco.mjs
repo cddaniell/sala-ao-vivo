@@ -23,8 +23,9 @@ export const RISCO_PADRAO = {
   alvoMinPct: 0.1,           // take profit mínimo configurado
   bloquearAnormal: true,     // não abre posição em condições anormais de mercado
   bloquearLiquidezBaixa: true,
+  perdasSeguidasMax: 8,      // perdas seguidas que pausam o robô (só volta com autorização da administração)
 };
-const LIMITES_CAMPO = { perdaPorOpPct: [0.1, 10], perdaDiariaRoboPct: [0.5, 50], perdaSemanalRoboPct: [0.5, 80], drawdownRoboPct: [1, 90], perdaDiariaTotalPct: [0.2, 50], perdaSemanalTotalPct: [0.5, 80], exposicaoAtivoPct: [1, 100], exposicaoTotalPct: [1, 100], posicoesMax: [1, 100], stopMaxPct: [0.1, 20], alvoMinPct: [0.01, 5] };
+const LIMITES_CAMPO = { perdaPorOpPct: [0.1, 10], perdaDiariaRoboPct: [0.5, 50], perdaSemanalRoboPct: [0.5, 80], drawdownRoboPct: [1, 90], perdaDiariaTotalPct: [0.2, 50], perdaSemanalTotalPct: [0.5, 80], exposicaoAtivoPct: [1, 100], exposicaoTotalPct: [1, 100], posicoesMax: [1, 100], stopMaxPct: [0.1, 20], alvoMinPct: [0.01, 5], perdasSeguidasMax: [2, 100] };
 
 export const ESTADOS = ['ativo', 'pausado', 'desativado', 'observacao'];
 export const controlePadrao = () => ({ estado: 'ativo', pausaAte: 0, moedas: null, familias: null, capitalMax: null, maxOpsDia: null, intervaloSeg: null, perdaDiariaMax: null, metaLucroDia: null, motivoPausa: '' });
@@ -48,6 +49,13 @@ export function contaDe(id) {
 }
 export function registrarFechamento(r, resultado) {
   const c = contaDe(r.id); c.plDia = r2(c.plDia + resultado); c.plSemana = r2(c.plSemana + resultado);
+  c.seqPerdas = resultado < 0 ? (c.seqPerdas || 0) + 1 : 0;
+  const ctl = S.controle[r.id], lim = S.risco.perdasSeguidasMax;
+  if (lim && c.seqPerdas >= lim && ctl?.estado === 'ativo') {
+    ctl.estado = 'pausado'; ctl.pausaAte = 0; ctl.motivoPausa = `${c.seqPerdas} perdas seguidas (limite ${lim}); volta só com autorização`;
+    registrarEvento('risco-pausa', { ator: 'motor de risco', robo: r.id, resumo: `${r.nome} pausado: ${ctl.motivoPausa}`, dados: { perdasSeguidas: c.seqPerdas, limite: lim } });
+    alertar('importante', `${r.nome} pausado: ${ctl.motivoPausa}. Novas entradas bloqueadas; posições abertas seguem geridas pelas regras.`, r.id);
+  }
   const g = S.totais ||= {}, d = hojeBR(), sem = chavePeriodo(Date.now(), 'semana');
   if (g.dia !== d) { g.dia = d; g.plDia = 0; } if (g.semana !== sem) { g.semana = sem; g.plSemana = 0; }
   g.plDia = r2(g.plDia + resultado); g.plSemana = r2(g.plSemana + resultado);
@@ -63,6 +71,7 @@ export function atualizarPicos() {
     if (dd * 100 >= S.risco.drawdownRoboPct && ctl.estado === 'ativo') {
       ctl.estado = 'pausado'; ctl.pausaAte = 0; ctl.motivoPausa = `drawdown de ${(dd * 100).toFixed(1)}% (limite ${S.risco.drawdownRoboPct}%)`;
       registrarEvento('risco-pausa', { ator: 'motor de risco', robo: r.id, resumo: `${r.nome} pausado: ${ctl.motivoPausa}`, dados: { dd, pico: c.pico, patrimonio: pat } });
+      alertar('importante', `${r.nome} pausado por drawdown: ${ctl.motivoPausa}. Volta só com autorização.`, r.id);
     }
   }
 }
@@ -151,7 +160,7 @@ export function alterarControle(id, mud, ator) {
   const r = S.robos.find(x => x.id === id); if (!r) throw new Error('robô não encontrado');
   const c = S.controle[id], antes = { ...c }, base = ROBOS.find(b => b.id === id), lim = base.lim;
   for (const [k, v] of Object.entries(mud || {})) {
-    if (k === 'estado') { if (!ESTADOS.includes(v)) throw new Error('estado inválido'); c.estado = v; c.motivoPausa = v === 'pausado' ? (mud.motivo || 'pausa manual') : ''; if (v !== 'pausado') c.pausaAte = 0; }
+    if (k === 'estado') { if (!ESTADOS.includes(v)) throw new Error('estado inválido'); c.estado = v; c.motivoPausa = v === 'pausado' ? (mud.motivo || 'pausa manual') : ''; if (v !== 'pausado') c.pausaAte = 0; if (v === 'ativo') contaDe(id).seqPerdas = 0; }
     else if (k === 'pausarMin') { const m = num(v, [1, 7 * 1440]); c.estado = 'pausado'; c.pausaAte = Date.now() + m * 60000; c.motivoPausa = `pausa temporária de ${m} min`; }
     else if (k === 'moedas') c.moedas = v == null || !v.length ? null : v.filter(m => lim.moedas.includes(m));
     else if (k === 'familias') c.familias = v == null || !v.length ? null : v.filter(f => ESTILOS[base.estilo].familias.includes(f));
@@ -166,12 +175,26 @@ export function alterarControle(id, mud, ator) {
 export function reiniciarCiclo(id, ator) {
   const r = S.robos.find(x => x.id === id); if (!r) throw new Error('robô não encontrado');
   const conta = contaDe(id), antes = { ultimaOp: r.ultimaOp, opsDia: conta.opsDia, pico: conta.pico };
-  r.ultimaOp = 0; r.noticiaAte = 0; conta.opsDia = 0; conta.pico = patrimonio(r);
+  r.ultimaOp = 0; r.noticiaAte = 0; conta.opsDia = 0; conta.pico = patrimonio(r); conta.seqPerdas = 0;
   const c = S.controle[id]; if (c.estado === 'pausado') { c.estado = 'ativo'; c.pausaAte = 0; c.motivoPausa = ''; }
   registrarEvento('controle', { ator, robo: id, resumo: `Ciclo de ${r.nome} reiniciado (espera, contagem do dia e pico do drawdown zerados; histórico e saldo preservados)`, dados: { antes } });
 }
 export function emergencia(ativa, ator, motivo = '') {
+  alertar(ativa ? 'critico' : 'info', ativa ? `Emergência ativada por ${ator}: novas ordens suspensas` : `Emergência desativada por ${ator}`);
   S.emergencia = { ativa: !!ativa, desde: ativa ? Date.now() : 0, por: ativa ? ator : '', motivo: ativa ? motivo || 'acionada pela administração' : '' };
   registrarEvento(ativa ? 'emergencia-ativada' : 'emergencia-desativada', { ator, resumo: ativa ? 'Botão de emergência: novas ordens suspensas (posições abertas continuam sendo geridas)' : 'Emergência desativada: novas ordens liberadas', dados: { motivo } });
 }
 export const MOEDAS_OK = MOEDAS;
+
+/* ---------- alertas para a administração ---------- */
+// Ficam na central (lista + aviso ao vivo). Se ALERTA_WEBHOOK estiver configurado, também são enviados por POST (JSON).
+export function alertar(nivel, texto, robo = null) {
+  const a = { t: Date.now(), nivel, texto, robo, lido: false };
+  (S.alertas ||= []).push(a); if (S.alertas.length > 200) S.alertas.splice(0, S.alertas.length - 200);
+  try { emitirAlerta?.(a); } catch {}
+  if (CFG.alertaWebhook) fetch(CFG.alertaWebhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ origem: 'sala-ao-vivo', modo: CFG.modo, ...a }), signal: AbortSignal.timeout(8000) })
+    .catch(e => registrarEvento('erro', { ator: 'alertas', resumo: 'Falha ao enviar alerta para o webhook: ' + e.message }));
+  return a;
+}
+let emitirAlerta = null;
+export const aoAlertar = f => { emitirAlerta = f; };
