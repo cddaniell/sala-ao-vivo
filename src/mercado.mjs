@@ -46,6 +46,56 @@ export async function aquecer() {
   }));
 }
 
+// Memória longa: completa o histórico de velas de 1 min até CFG.velasGuardadas (7 dias), inclusive os buracos
+// de quando o servidor ficou desligado. Roda em segundo plano ao ligar e a cada 6 h, sem atrapalhar o ao vivo.
+const espera = ms => new Promise(r => setTimeout(r, ms));
+function mesclar(m, novas) {
+  if (!novas.length) return 0;
+  const mapa = new Map(S.velas[m].map(v => [v.t, v]));
+  let n = 0; for (const v of novas) if (!mapa.has(v.t)) { mapa.set(v.t, v); n++; }
+  const lista = [...mapa.values()].sort((a, b) => a.t - b.t);
+  S.velas[m] = lista.slice(-CFG.velasGuardadas);
+  return n;
+}
+function buracos(m, agora) {
+  const v = S.velas[m], ini = Math.floor(agora / 60000) * 60000 - CFG.velasGuardadas * 60000, out = [];
+  const primeiro = v.find(x => x.t >= ini)?.t;
+  if (primeiro == null) return [[ini, agora]];
+  if (primeiro - ini > 5 * 60000) out.push([ini, primeiro - 60000]);
+  for (let i = 1; i < v.length; i++) if (v[i].t >= ini && v[i].t - v[i - 1].t > 5 * 60000) out.push([v[i - 1].t + 60000, v[i].t - 60000]);
+  return out;
+}
+let completando = false;
+export async function completarHistorico() {
+  if (CFG.simular || completando) return; completando = true;
+  const t0 = Date.now(); let total = 0;
+  try {
+    for (const m of MOEDAS) {
+      let novas = 0;
+      for (const [a, b] of buracos(m, Date.now())) {
+        for (let fim = b; fim > a; fim -= 300 * 60000) {
+          const ini = Math.max(a, fim - 299 * 60000);
+          try {
+            let lote;
+            if (naCoinbase.has(m)) {
+              const d = await pegar(`https://api.exchange.coinbase.com/products/${PRODUTO[m]}/candles?granularity=60&start=${new Date(ini).toISOString()}&end=${new Date(fim).toISOString()}`);
+              lote = Array.isArray(d) ? d.map(x => ({ t: x[0] * 1000, b: +x[1], a: +x[2], o: +x[3], c: +x[4], hu: 0 })) : [];
+            } else {
+              const d = await binance(`/api/v3/klines?symbol=${BINANCE[m]}&interval=1m&startTime=${ini}&endTime=${fim}&limit=300`);
+              lote = d.map(x => ({ t: x[0], o: +x[1], a: +x[2], b: +x[3], c: +x[4], hu: 0 }));
+            }
+            novas += mesclar(m, lote);
+          } catch (e) { log(`Histórico longo ${m}: ${e.message}`); await espera(2000); }
+          await espera(150); // respeita o limite de consultas das corretoras
+        }
+      }
+      if (novas) log(`Memória longa ${m}: +${novas} velas (agora ${S.velas[m].length}, ~${(S.velas[m].length / 1440).toFixed(1)} dias).`);
+      total += novas;
+    }
+    if (total) log(`Memória longa completa em ${Math.round((Date.now() - t0) / 1000)} s.`);
+  } finally { completando = false; }
+}
+
 export function conectar() {
   if (CFG.simular) return simularAoVivo();
   // Binance por consulta, para as moedas fora da Coinbase

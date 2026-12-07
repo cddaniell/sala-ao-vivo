@@ -4,7 +4,7 @@
 import { CFG, MOEDAS, limitesDe, artigo } from './config.mjs';
 import { S, diario, licao, salvar } from './estado.mjs';
 import { Indicadores, caracteristicas } from './indicadores.mjs';
-import { sinal, mutar, cruzar, aleatorio, normalizar, descreve, diferencas, chaveGenoma, FAMILIAS } from './estrategias.mjs';
+import { sinal, gestaoEntrada, mutar, cruzar, aleatorio, normalizar, descreve, diferencas, chaveGenoma, FAMILIAS } from './estrategias.mjs';
 import { treinar, prever, acuracia, aprendizados } from './cerebro.mjs';
 import { pesoEvidencia } from './biblioteca.mjs';
 import { pct, num, gauss, sorteio, log } from './util.mjs';
@@ -18,14 +18,14 @@ const feat = (I, i) => (I.fx ||= [])[i] ||= caracteristicas(I, i);
 // tx = custo por lado (taxa + slippage); o laboratório da central passa outros valores para testar cenários de custo.
 export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG.taxa + CFG.slippage) {
   const v = I.v, usaCerebro = modelo && g.confianca > 0.01;
-  let caixa = CFG.inicial, qtd = 0, custo = 0, topo = 0, pico = CFG.inicial, queda = 0, trades = 0, ganhos = 0, xEnt = null, somaG = 0, somaP = 0;
+  let caixa = CFG.inicial, qtd = 0, custo = 0, topo = 0, sE = g.stop, aE = g.alvo, pico = CFG.inicial, queda = 0, trades = 0, ganhos = 0, xEnt = null, somaG = 0, somaP = 0;
   const amostras = [];
   for (let i = Math.max(1, ini); i < fim; i++) {
     const p = v[i].c, s = sinal(g, I, i);
     if (qtd > 0) {
       if (p > topo) topo = p;
       const x = p / custo - 1;
-      const sai = x >= g.alvo / 100 || x <= -g.stop / 100 || s === -1 || (g.trail > 0.01 && topo > custo && p <= topo * (1 - g.trail / 100));
+      const sai = x >= aE / 100 || x <= -sE / 100 || s === -1 || (g.trail > 0.01 && topo > custo && p <= topo * (1 - g.trail / 100));
       if (sai) {
         caixa += qtd * p * (1 - tx); const r = (p * (1 - tx) * (1 - tx)) / custo - 1;
         trades++; if (r > 0) { ganhos++; somaG += r; } else somaP -= r;
@@ -35,6 +35,7 @@ export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG
     } else if (s === 1) {
       const x = coletar || usaCerebro ? feat(I, i) : null;
       if (!usaCerebro || prever(modelo, x) >= g.confianca) {
+        const ge = gestaoEntrada(g, I, i); sE = ge.stop; aE = ge.alvo;
         const val = caixa * g.tamanho / 100; caixa -= val; qtd = val * (1 - tx) / p; custo = p; topo = p; xEnt = x;
       }
     }

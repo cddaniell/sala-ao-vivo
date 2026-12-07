@@ -8,7 +8,7 @@ import { P } from './mercado.mjs';
 import { humorPara } from './noticias.mjs';
 import { eventoForte } from './calendario.mjs';
 import { Indicadores, caracteristicas, CARACTERISTICAS } from './indicadores.mjs';
-import { sinal, leitura, FAMILIAS } from './estrategias.mjs';
+import { sinal, leitura, FAMILIAS, gestaoEntrada } from './estrategias.mjs';
 import { prever, aprenderOnline, aprendizados, diagnostico } from './cerebro.mjs';
 import { registrarErro } from './pesquisa.mjs';
 import { regimeEm, hipotese } from './regime.mjs';
@@ -57,7 +57,7 @@ export function vender(r, p, motivo) {
     resultado: r2(res), resultado_pct: Math.round(x * 1e6) / 1e6, taxas: r2(taxaEnt + taxaSai + slip), duracao_s: base.duracaoS, motivo, categoria: an.tipo === 'negativa' ? an.categoria : null, regime: e.regime?.chave || null,
     dados: {
       entrada: { t: e.t, precoMercado: pMerc, precoExecutado: r.custo, slippagePct: CFG.slippage, qtd: r.qtd, capital: e.valor, valorPedido: e.valorPedido, estrategia: { familia: fam, nome: FAMILIAS[fam]?.nome, params: g.p }, versao: e.versao ?? r.versao,
-        gestao: { alvoPct: g.alvo, stopPct: g.stop, trailPct: g.trail, tamanhoPct: g.tamanho, confiancaMin: g.confianca }, stopPreco: e.stopPreco, alvoPreco: e.alvoPreco,
+        gestao: { alvoPct: e.gestao?.alvo ?? g.alvo, stopPct: e.gestao?.stop ?? g.stop, modoStop: e.gestao?.modo || 'fixo', atrMult: g.atr || 0, alvoSobreStop: g.rr || null, volatilidade15: e.gestao?.vol ?? null, trailPct: g.trail, tamanhoPct: g.tamanho, confiancaMin: g.confianca }, stopPreco: e.stopPreco, alvoPreco: e.alvoPreco,
         justificativa: e.justificativa || [], hipotese: e.hipotese, regime: e.regime, cerebro: { pontuacao: e.chance ?? null, treinado: e.chance != null, contribuicoes: e.contribuicoes || [], aviso: 'pontuação do cérebro, não é probabilidade calibrada' },
         risco: e.risco || null, humor: e.humor },
       saida: { t: agora, precoMercado: p, precoExecutado: fill, motivo, regime: regS },
@@ -69,7 +69,7 @@ export function vender(r, p, motivo) {
   });
   registrarEvento('ordem-executada', { ator: r.id, robo: r.id, op: id, resumo: `VENDA ${NOME_MOEDA[m]} a ${fill.toFixed(6)} (${motivo}) · ${res >= 0 ? '+' : ''}${r2(res)}`, dados: { lado: 'venda', precoMercado: p, precoExecutado: fill, qtd: r.qtd, motivo, resultado: r2(res) } });
   // acompanhamento pós-saída: o que o preço fez 15 e 60 min depois (entra como evento novo, sem alterar o registro)
-  (S.posSaida ||= []).push({ op: id, robo: r.id, m, saida: p, entrada: pMerc, alvo: g.alvo, stop: g.stop, motivoStop: motivo === 'stop', t: agora, feitos: [] });
+  (S.posSaida ||= []).push({ op: id, robo: r.id, m, saida: p, entrada: pMerc, alvo: e.gestao?.alvo ?? g.alvo, stop: e.gestao?.stop ?? g.stop, motivoStop: motivo === 'stop', t: agora, feitos: [] });
 
   // memória + aprendizado online: o cérebro corrige os pesos com o resultado real
   if (e.x) {
@@ -147,8 +147,9 @@ export function decidir() {
       ativ(r, 'operando', '');
       if (agora - r.ultimaOp < CFG.esperaEntreOps * 1000) { r.status = `segurando ${NOME_MOEDA[m]} (${pct(p / r.custo - 1)})`; continue; }
       const x = p / r.custo - 1, s = sinal(g, I[m], I[m].n - 1);
-      if (x >= g.alvo / 100) vender(r, p, 'alvo');
-      else if (x <= -g.stop / 100) vender(r, p, 'stop');
+      const gs = r.entrada?.gestao || { stop: g.stop, alvo: g.alvo };   // stop/alvo definidos na entrada (fixos ou pelo ATR)
+      if (x >= gs.alvo / 100) vender(r, p, 'alvo');
+      else if (x <= -gs.stop / 100) vender(r, p, 'stop');
       else if (g.trail > 0.01 && r.topo > r.custo && p <= r.topo * (1 - g.trail / 100)) vender(r, p, 'stop móvel');
       else if (humorPara(m) < g.veto) vender(r, p, 'notícia ruim');
       else if (g.pausa >= 0.5 && ev) vender(r, p, 'evento do calendário');
@@ -194,7 +195,9 @@ export function decidir() {
       avisar('obs' + r.id, 5 * 60000, () => registrarEvento('sinal-observado', { ator: r.id, robo: r.id, resumo: `${r.nome} (observação) compraria ${usd(valorPedido)} de ${NOME_MOEDA[m]} a ${p}`, dados: { preco: p, valor: valorPedido, justificativa, regime: reg } }));
       ativ(r, 'analisando', `observação: compraria ${NOME_MOEDA[m]} agora`); continue;
     }
-    const ok = autorizar(r, { moeda: m, valor: valorPedido, preco: p, stopPct: g.stop, alvoPct: g.alvo, familia: g.estrategia, regime: reg });
+    const ge = gestaoEntrada(g, I[m], i);
+    if (ge.modo === 'atr') justificativa.push(`Stop pelo ATR: ${num(ge.stop, 2)}% (${num(g.atr, 1)} × ATR de 15 min de ${num(ge.vol, 2)}%), alvo ${num(ge.alvo, 2)}%`);
+    const ok = autorizar(r, { moeda: m, valor: valorPedido, preco: p, stopPct: ge.stop, alvoPct: ge.alvo, familia: g.estrategia, regime: reg });
     if (!ok.ok) {
       ativ(r, 'aguardando', `risco bloqueou: ${ok.motivos[0]}`);
       avisar('blq' + r.id + ok.motivos[0], 10 * 60000, () => registrarEvento('ordem-bloqueada', { ator: 'motor de risco', robo: r.id, resumo: `Compra de ${NOME_MOEDA[m]} por ${r.nome} bloqueada: ${ok.motivos.join('; ')}`, dados: { moeda: m, valorPedido, motivos: ok.motivos, regime: reg.rotulo } }));
@@ -205,7 +208,7 @@ export function decidir() {
     registrarAbertura(r);
     const id = `${CFG.modo}-${r.id}-${agora}`;
     r.entrada = { id, t: agora, x, chance, humor: h, valor: val, valorPedido, precoMercado: p, versao: r.versao, familia: g.estrategia, genoma: { ...g, p: { ...g.p } },
-      stopPreco: fill * (1 - g.stop / 100), alvoPreco: fill * (1 + g.alvo / 100), justificativa, hipotese: hipotese(g.estrategia, g), regime: reg,
+      gestao: ge, stopPreco: fill * (1 - ge.stop / 100), alvoPreco: fill * (1 + ge.alvo / 100), justificativa, hipotese: hipotese(g.estrategia, g), regime: reg,
       contribuicoes: contribuicoes(r.cerebro, x), risco: { ajustes: ok.ajustes, limites: { ...S.risco } }, evo: { mfe: 0, mae: 0 } };
     r.noticiaAte = 0;
     r.status = `comprou ${usd(val)} de ${NOME_MOEDA[m]}`; ativ(r, 'operando', '');

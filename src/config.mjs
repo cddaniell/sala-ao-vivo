@@ -50,8 +50,8 @@ export const CFG = {
   instagramPerfis: (process.env.INSTAGRAM_PERFIS || '').split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean),
   instagramHoras: +process.env.INSTAGRAM_HORAS || 6,
   minimoVelasEstudo: 300,   // precisa de 300 velas de 1 min para estudar
-  velasGuardadas: 6000,     // ~4 dias de velas de 1 min por mercado
-  velasEstudo: 4000,        // quantas velas entram em cada estudo
+  velasGuardadas: 10080,    // 7 dias de velas de 1 min por mercado (memória longa, completada ao ligar)
+  velasEstudo: +process.env.VELAS_ESTUDO || 10080, // 7 dias entram em cada estudo (walk-forward em 3 trechos)
   elitePorMercado: 16,      // tamanho do "hall da fama" de regras por mercado
   memoriaRobo: 600,         // operações (reais e simuladas) lembradas por robô
   memoriaMercado: 3000,     // operações lembradas por mercado (conhecimento coletivo)
@@ -87,12 +87,12 @@ export const FUNDADOR = { id: 'dan', nome: 'Dan', cargo: 'Fundador', cor: '#f5c5
 // jan = limite das janelas (minutos). alvo/stop/trail em %. tamanho = % do caixa por entrada.
 // confianca = limite mínimo de chance de acerto que o filtro de IA exige (0 = desligado).
 export const ESTILOS = {
-  tendencia: { familias: ['tendencia', 'cruzamento', 'donchian', 'momentum', 'keltner'], jan: [5, 480], alvo: [0.2, 6], stop: [0.15, 4], trail: [0, 3], tamanho: [10, 50], noticias: [0, 2], veto: [-1, -0.1], pausa: [0, 1], confianca: [0, 0.8] },
-  reversao: { familias: ['reversao', 'rsi', 'bollinger'], jan: [5, 480], alvo: [0.2, 6], stop: [0.3, 6], trail: [0, 2], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8] },
-  lento: { familias: ['tendencia', 'reversao', 'cruzamento', 'donchian', 'momentum', 'bollinger'], jan: [90, 1440], alvo: [0.8, 12], stop: [0.6, 8], trail: [0, 5], tamanho: [15, 40], noticias: [0, 1.5], veto: [-1, -0.2], pausa: [0, 1], confianca: [0, 0.8] },
-  defesa: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'keltner'], jan: [20, 720], alvo: [0.2, 3], stop: [0.15, 1.2], trail: [0, 1.5], tamanho: [5, 20], noticias: [0.5, 2], veto: [-0.5, 0.2], pausa: [1, 1], confianca: [0.45, 0.8] },
-  scalper: { familias: ['tendencia', 'reversao', 'rsi', 'bollinger', 'keltner', 'donchian'], jan: [3, 60], alvo: [0.1, 1.5], stop: [0.08, 1], trail: [0, 0.8], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8] },
-  livre: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'donchian', 'momentum', 'keltner'], jan: [3, 1440], alvo: [0.1, 10], stop: [0.08, 8], trail: [0, 4], tamanho: [10, 50], noticias: [0, 2], veto: [-1, 0.2], pausa: [0, 1], confianca: [0, 0.8] },
+  tendencia: { familias: ['tendencia', 'cruzamento', 'donchian', 'momentum', 'keltner'], jan: [5, 480], alvo: [0.2, 6], stop: [0.15, 4], trail: [0, 3], tamanho: [10, 50], noticias: [0, 2], veto: [-1, -0.1], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
+  reversao: { familias: ['reversao', 'rsi', 'bollinger'], jan: [5, 480], alvo: [0.2, 6], stop: [0.3, 6], trail: [0, 2], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
+  lento: { familias: ['tendencia', 'reversao', 'cruzamento', 'donchian', 'momentum', 'bollinger'], jan: [90, 1440], alvo: [0.8, 12], stop: [0.6, 8], trail: [0, 5], tamanho: [15, 40], noticias: [0, 1.5], veto: [-1, -0.2], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
+  defesa: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'keltner'], jan: [20, 720], alvo: [0.2, 3], stop: [0.15, 1.2], trail: [0, 1.5], tamanho: [5, 20], noticias: [0.5, 2], veto: [-0.5, 0.2], pausa: [1, 1], confianca: [0.45, 0.8], atr: [0, 3], rr: [1.2, 3] },
+  scalper: { familias: ['tendencia', 'reversao', 'rsi', 'bollinger', 'keltner', 'donchian'], jan: [3, 60], alvo: [0.1, 1.5], stop: [0.08, 1], trail: [0, 0.8], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
+  livre: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'donchian', 'momentum', 'keltner'], jan: [3, 1440], alvo: [0.1, 10], stop: [0.08, 8], trail: [0, 4], tamanho: [10, 50], noticias: [0, 2], veto: [-1, 0.2], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
 };
 
 // genoma inicial: moeda, estratégia, parâmetros da estratégia e gestão de risco
