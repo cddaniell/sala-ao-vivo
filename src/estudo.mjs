@@ -144,6 +144,13 @@ export async function estudar() {
     const ap = aprendizados(r.cerebro);
     if (ap.length) r.ultimoEstudo += ` Cérebro treinado com ${r.cerebro.n} operações (acerta ${num(r.cerebro.acerto * 100, 0)}% fora do treino). ${ap[0]}`;
     r.notaEstudo = av; at[r.id] = av;
+    // volta da observação automática: só quando a regra ganha nos DOIS trechos que o estudo nunca viu
+    const ctl = S.controle?.[r.id];
+    if (ctl?.auto && ctl.estado === 'observacao' && av.retB > 0 && av.retC > 0 && av.tradesFora >= 3) {
+      ctl.estado = 'ativo'; ctl.auto = false; ctl.motivoPausa = ''; ctl.liberadoEm = Date.now();
+      registrarEvento('controle', { ator: 'estudo', robo: r.id, resumo: `${r.nome} voltou a operar: a regra v${r.versao} ganhou fora da amostra (${pct(av.retB)} e ${pct(av.retC)} em ${av.tradesFora} operações)`, dados: { avaliacao: av } });
+      diario(r.id, `Voltei a operar: minha regra nova ganhou nos dois trechos de teste (${pct(av.retB)} e ${pct(av.retC)}).`);
+    }
     if (av.trades >= 3) S.elite[melhor.moeda].push({ g: melhor, nota: av.nota, acerto: av.acerto, robo: r.id, t: Date.now() });
   }
 

@@ -58,6 +58,35 @@ Departamento que investiga por que os robôs estão perdendo. Lê o livro de reg
 
 Nenhuma recomendação aumenta risco, tamanho de posição ou frequência para recuperar prejuízo.
 
+## Gerenciador (`/central.html#/gerenciador`)
+
+Onde você **configura** a sala, não só olha. Precisa do token de administração (está no `config.env` ou em `dados/admin-token.txt` na VPS); dá para informar direto na página. Toda mudança vai para a auditoria e vale na hora, inclusive nos estudos.
+
+- **Perfis prontos**: Conservador, Equilibrado (padrão) e Agressivo, num toque.
+- **Qualidade das entradas**: filtro de tendência maior, alvo e stop mínimos em múltiplos do custo, operações por dia, observação automática, peso do acerto no estudo, frequência do estudo e espera entre operações.
+- **Limites de risco**: todos os limites do motor de risco (por operação, por dia, perdas seguidas, semana, mês, queda do pico, exposição, posições).
+- **Cada robô**: estado (ativo, pausado, observação, desativado), capital máximo por ordem, operações por dia, perda máxima e meta de lucro do dia.
+
+## Gestão de risco e qualidade das entradas
+
+Em dezembro de 2026 a sala tinha 28% de acerto e −US$ 194 em 263 operações, dos quais **US$ 177 eram custos** (taxa + slippage). Antes dos custos estava quase no zero. As causas: alvos menores que o custo de ida e volta (0,30%), operar demais e comprar em mercado de queda (os robôs só compram). As regras abaixo atacam isso; todas valem igual no estudo (backtest) e no ao vivo:
+
+| Regra | Padrão | De onde vem |
+|---|---|---|
+| Só compra a favor da tendência maior (preço acima da média de 4 h e a média subindo) | ligado | filtro de tendência clássico; evita "comprar faca caindo" |
+| Alvo mínimo = 3× o custo da operação; stop mínimo = 1,5× | 0,90% / 0,45% | alvo menor que o custo perde mesmo acertando |
+| Stop pelo ATR (gene que o estudo pode ligar): stop = N × ATR de 15 min, alvo = R × stop | escolhido pelo estudo | J. Welles Wilder (ATR); alvo ≥ 2× o risco |
+| Perda máxima por operação | 1,5% do patrimônio | regra dos 1–2% (Alexander Elder) |
+| 3 perdas seguidas no dia → para até amanhã | 3 | freio de perdas seguidas das mesas proprietárias |
+| Perda diária / semanal por robô | 3% / 6% | limites diários das mesas proprietárias |
+| Perdas do mês + risco da nova ordem até 6% | 6% | regra dos 6% de Alexander Elder |
+| Operações por dia por robô | 12 | operar demais só paga taxa |
+| Observação automática: perde de forma consistente (t ≤ −1,5 em 20+ operações) → só observa e estuda; volta quando a regra ganha nos dois trechos de validação | ligado | — |
+
+**Memória longa**: cada mercado guarda 7 dias de velas de 1 minuto, completados sozinhos ao ligar (e os buracos de quando o servidor ficou desligado, a cada 6 h). O estudo usa os 7 dias.
+
+Teste com 7 dias de preços reais (as regras atuais dos 27 robôs, depois de uma rodada de estudo com as regras novas, medido nos trechos de validação): acerto de 36% → 66% e resultado médio de −0,87% → +0,25%, com 342 → 59 operações. É um teste do passado, não uma garantia: o mercado muda e as regras precisam continuar provando que funcionam.
+
 ## O site
 
 - **Escritório**: os 2 andares em 3D isométrico (arraste para mover, Shift + arrastar para girar, roda ou pinça para zoom, toque numa sala para entrar nela; os botões **2º** e **T** mostram só o andar de cima ou o térreo). Cada sala tem o tapete com o símbolo da moeda e o painel na parede com o lucro e a perda do dia. Em cima de cada pessoa fica um balão pequeno com o nome, o cargo e o resultado da operação aberta. Os balões somem quando você afasta o zoom. Toque numa pessoa para selecionar; toque fora (ou nela de novo, ou aperte Esc) para tirar a seleção.

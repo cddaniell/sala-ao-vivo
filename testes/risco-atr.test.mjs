@@ -93,3 +93,39 @@ test('risco: 3 perdas seguidas no dia param o robô até amanhã e a regra dos 6
   assert.equal(a.ok, false); assert.match(a.motivos.join(' '), /regra dos 6% do mês/);
   c.plMes = 0; alterarControle('turbo', { estado: 'ativo' }, 'teste');
 });
+
+test('inteligência: alvo e stop nunca menores que os custos, e filtro de tendência maior', async () => {
+  const { QUAL, custoIdaVoltaPct } = await import('../src/config.mjs');
+  const { sinal, tendenciaMaiorOk } = await import('../src/estrategias.mjs');
+  const c = custoIdaVoltaPct();
+  assert.ok(Math.abs(c - 0.3) < 1e-9, 'custo de ida e volta = 2 × (0,1% + 0,05%) = 0,30%');
+  const I = new Indicadores(velas(400));
+  const ge = gestaoEntrada({ stop: 0.1, alvo: 0.15, atr: 0 }, I, 399);
+  assert.ok(Math.abs(ge.alvo - QUAL.alvoMinCustos * c) < 1e-6 && ge.ajustado, 'alvo de 0,15% sobe para 3× o custo (0,9%)');
+  assert.ok(Math.abs(ge.stop - QUAL.stopMinCustos * c) < 1e-6, 'stop de 0,1% sobe para 1,5× o custo');
+  // mercado caindo: a regra de reversão quer comprar a queda, o filtro não deixa
+  const queda = Array.from({ length: 600 }, (_, i) => { const c2 = 100 * Math.exp(-0.0004 * i) * (1 + 0.003 * Math.sin(i / 7)); return { t: i * 60000, o: c2, a: c2 * 1.001, b: c2 * 0.999, c: c2, hu: 0 }; });
+  const Iq = new Indicadores(queda), g = { estrategia: 'reversao', p: { janela: 20, gatilho: 0.05 }, noticias: 0, veto: -1, pausa: 0 };
+  let compras = 0, semFiltro = 0;
+  for (let i = 300; i < 600; i++) { if (sinal(g, Iq, i) === 1) compras++; QUAL.filtroTendencia = false; if (sinal(g, Iq, i) === 1) semFiltro++; QUAL.filtroTendencia = true; }
+  assert.ok(semFiltro > 5, `sem filtro a regra compraria a queda (${semFiltro} sinais)`);
+  assert.equal(compras, 0, 'com o filtro de tendência não compra em mercado de queda');
+  assert.equal(tendenciaMaiorOk(Iq, 599), false);
+});
+
+test('inteligência: observação automática e gerenciador com limites', async () => {
+  const est = await import('../src/estado.mjs'); const S = est.S;
+  const { vigiarDesempenho, alterarQualidade, estadoDe, alterarControle } = await import('../src/risco.mjs');
+  const { QUAL } = await import('../src/config.mjs');
+  const r = S.robos.find(x => x.id === 'turbo'); alterarControle('turbo', { estado: 'ativo' }, 'teste');
+  r.historico = Array.from({ length: 25 }, (_, i) => ({ pct: i % 5 === 0 ? 0.004 : -0.005 - (i % 3) * 0.001, fechou: Date.now() + i }));
+  vigiarDesempenho(r);
+  assert.equal(estadoDe('turbo'), 'observacao', 'perde de forma consistente: vai observar');
+  assert.equal(S.controle.turbo.auto, true); assert.match(S.controle.turbo.motivoPausa, /perde de forma consistente/);
+  // gerenciador: valores fora da faixa são limitados; campo desconhecido é recusado
+  const q = alterarQualidade({ alvoMinCustos: 99, maxOpsDiaRobo: 5, filtroTendencia: false }, 'teste');
+  assert.equal(q.alvoMinCustos, 10); assert.equal(q.maxOpsDiaRobo, 5); assert.equal(QUAL.filtroTendencia, false);
+  assert.throws(() => alterarQualidade({ inventado: 1 }, 'teste'), /desconhecido/);
+  alterarQualidade({ alvoMinCustos: 3, maxOpsDiaRobo: 12, filtroTendencia: true }, 'teste');
+  alterarControle('turbo', { estado: 'ativo' }, 'teste');
+});

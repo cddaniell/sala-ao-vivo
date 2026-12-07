@@ -1,7 +1,7 @@
 // As 8 famílias de estratégia que os operadores podem usar, com parâmetros, sinal e descrição.
 // Sinal: 1 = entrar (comprar), -1 = sair, 0 = nada. Só compra (sem venda a descoberto), como no mercado à vista.
 import { clamp, gauss, sorteio, num } from './util.mjs';
-import { NOME_MOEDA } from './config.mjs';
+import { NOME_MOEDA, QUAL, custoIdaVoltaPct } from './config.mjs';
 import { BASE_FAMILIA } from './biblioteca.mjs';
 
 const fin = Number.isFinite;
@@ -82,7 +82,15 @@ export function sinal(g, I, i) {
   const d = clamp(g.noticias * h * 0.25, [-0.5, 0.5]);         // notícia boa deixa o operador mais disposto
   const s = FAMILIAS[g.estrategia].sinal(I, i, g.p, d);
   if (g.pausa >= 0.5 && x.e) return s === 1 ? 0 : -1;          // evento forte no calendário: fica de fora
+  if (s === 1 && QUAL.filtroTendencia && !tendenciaMaiorOk(I, i)) return 0; // só compra a favor da tendência maior
   return s;
+}
+// Tendência maior: preço acima da média longa e média subindo (comparada com 1/4 da janela atrás).
+// Como os robôs só compram, isto evita "comprar faca caindo" em mercado de queda.
+export function tendenciaMaiorOk(I, i) {
+  const n = QUAL.tendenciaJanela, m = I.get('ema', n), k = Math.max(5, Math.round(n / 4));
+  if (i < n || !fin(m[i]) || !fin(m[i - k])) return true;      // sem histórico suficiente: não bloqueia
+  return I.v[i].c > m[i] && m[i] > m[i - k];
 }
 
 const RISCO = ['alvo', 'stop', 'trail', 'tamanho', 'noticias', 'veto', 'pausa', 'confianca', 'atr', 'rr'];
@@ -97,11 +105,16 @@ export function volatilidade15(I, i) {
   return Number.isFinite(a) && c > 0 ? a / c * 100 * Math.sqrt(15) : null;
 }
 export function gestaoEntrada(g, I, i) {
-  if (!(g.atr >= 1)) return { stop: g.stop, alvo: g.alvo, modo: 'fixo' };
-  const v = volatilidade15(I, i);
-  if (!v) return { stop: g.stop, alvo: g.alvo, modo: 'fixo' };
-  const stop = Math.round(clamp(g.atr * v, [0.08, 8]) * 1000) / 1000;
-  return { stop, alvo: Math.round(stop * (g.rr || 2) * 1000) / 1000, modo: 'atr', vol: Math.round(v * 1000) / 1000 };
+  const v = g.atr >= 1 ? volatilidade15(I, i) : null;
+  let ge;
+  if (!v) ge = { stop: g.stop, alvo: g.alvo, modo: 'fixo' };
+  else { const stop = clamp(g.atr * v, [0.08, 8]); ge = { stop, alvo: stop * (g.rr || 2), modo: 'atr', vol: Math.round(v * 1000) / 1000 }; }
+  // nenhum alvo ou stop menor do que os custos permitem: alvo pequeno perde mesmo acertando
+  const c = custoIdaVoltaPct(), minS = QUAL.stopMinCustos * c, minA = QUAL.alvoMinCustos * c;
+  if (ge.stop < minS) { ge.stop = minS; ge.ajustado = true; }
+  if (ge.alvo < minA) { ge.alvo = minA; ge.ajustado = true; }
+  ge.stop = Math.round(Math.min(ge.stop, 8) * 1000) / 1000; ge.alvo = Math.round(ge.alvo * 1000) / 1000;
+  return ge;
 }
 const faixa = (fam, k, lim) => { const sp = FAMILIAS[fam].params[k]; return sp.t === J ? [Math.max(sp.f[0], lim.jan[0]), Math.min(sp.f[1], lim.jan[1])] : sp.f; };
 const arred = (k, v, fam) => FAMILIAS[fam].params[k]?.t === J ? Math.round(v) : Math.round(v * 100) / 100;

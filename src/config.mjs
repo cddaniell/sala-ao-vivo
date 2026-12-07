@@ -157,3 +157,29 @@ export const PESQUISADORES = [
 export const artigo = id => (ROBOS.find(b => b.id === id) || REPORTERES.find(b => b.id === id) || PESQUISADORES.find(b => b.id === id))?.genero === 'f' ? 'da' : 'do';
 for (const b of ROBOS) b.lim = { ...ESTILOS[b.estilo], moedas: b.andar === 4 ? MOEDAS : [b.gen.moeda] };
 export const limitesDe = id => ROBOS.find(b => b.id === id)?.lim;
+
+// ===== Qualidade das entradas (configurável pelo Gerenciador da Central; vale no estudo e no ao vivo) =====
+// Diagnóstico de dez/2026: com 0,30% de custo por ida e volta, alvos de 0,1–0,3% perdiam mesmo acertando,
+// e comprar em mercado de queda (só existe compra) derrubava o acerto para 28%. Estas regras atacam as duas causas.
+export const QUALIDADE_PADRAO = {
+  filtroTendencia: true,   // só compra se o preço estiver acima da média longa E a média estiver subindo
+  tendenciaJanela: 240,    // tamanho da média longa, em minutos (240 = 4 h)
+  alvoMinCustos: 3,        // alvo mínimo = 3× o custo de ida e volta (taxa + slippage nas duas pontas)
+  stopMinCustos: 1.5,      // stop mínimo = 1,5× o custo de ida e volta (stop menor que isso é só ruído)
+  maxOpsDiaRobo: 12,       // operações por dia por robô (operar demais paga taxa demais)
+  autoObservacao: true,    // robô que perde de forma consistente vai para observação sozinho
+  autoObsMinOps: 20,       // ...depois de pelo menos 20 operações
+  autoObsT: -1.5,          // ...com estatística t da expectativa abaixo disso (perde de forma consistente)
+  pesoAcerto: CFG.pesoAcerto, // quanto a taxa de acerto pesa na nota do estudo
+  estudoMin: CFG.estudoMin,
+  esperaEntreOps: CFG.esperaEntreOps,
+};
+export const LIMITES_QUALIDADE = { tendenciaJanela: [30, 1440], alvoMinCustos: [0, 10], stopMinCustos: [0, 10], maxOpsDiaRobo: [1, 500], autoObsMinOps: [5, 500], autoObsT: [-5, 0], pesoAcerto: [0, 0.05], estudoMin: [5, 1440], esperaEntreOps: [10, 3600] };
+export const QUAL = { ...QUALIDADE_PADRAO };
+export const custoIdaVoltaPct = () => 2 * (CFG.taxa + CFG.slippage) * 100;
+// aplica valores (vindos do estado salvo ou do Gerenciador) e espelha os que já existiam no CFG
+export function aplicarQualidade(v = {}) {
+  for (const k of Object.keys(QUALIDADE_PADRAO)) if (v[k] !== undefined) QUAL[k] = v[k];
+  CFG.pesoAcerto = QUAL.pesoAcerto; CFG.estudoMin = QUAL.estudoMin; CFG.esperaEntreOps = QUAL.esperaEntreOps;
+  return QUAL;
+}

@@ -163,3 +163,11 @@ table.calor tbody th{left:0;text-align:right;z-index:1}
 table.calor td{min-width:34px;height:28px;text-align:center;padding:0;border:0;border-radius:4px;background:var(--bg2);color:#fff;font-variant-numeric:tabular-nums}
 table.calor td.diag{background:var(--linha)}
 @keyframes surge{from{opacity:0;transform:translateY(4px)}}
+
+/* Gerenciador */
+.form label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--texto,#e6e8ef);grid-column:1/-1}
+.form label.chk input{width:20px;height:20px}
+.gerRobos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.gerRobo{border:1px solid var(--linha,#2a2c36);border-left:4px solid var(--c);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.gerRobo .form{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gerTopo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;cursor:pointer;list-style:none}.gerTopo::-webkit-details-marker{display:none}.gerTopo b{color:var(--c)}.gerTopo small{color:var(--fraco);width:100%}.gerTopo::after{content:'▸';margin-left:auto;color:var(--fraco)}details[open]>.gerTopo::after{content:'▾'}.gerRobo>a{font-size:12.5px;color:var(--fraco)}

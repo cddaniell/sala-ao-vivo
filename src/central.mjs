@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { CFG, ANDARES, ROBOS, ESTILOS, MOEDAS, NOME_MOEDA } from './config.mjs';
+import { CFG, ANDARES, ROBOS, ESTILOS, MOEDAS, NOME_MOEDA, QUAL, QUALIDADE_PADRAO, LIMITES_QUALIDADE, custoIdaVoltaPct } from './config.mjs';
 import { S } from './estado.mjs';
 import { P, fonte, tickMoeda } from './mercado.mjs';
 import { FAMILIAS, descreve } from './estrategias.mjs';
@@ -12,7 +12,7 @@ import { consultarOperacoes, obterOperacao, operacoesLeves, operacoesCompletas, 
 import { rotasDiagnostico, acoesDiagnostico, diagnosticoTexto } from './central-diagnostico.mjs';
 import { resumir, agrupar, curva, porPeriodo, histograma, calibracao, notaConsistencia, AMOSTRA_MIN } from './metricas.mjs';
 import { padroesDeErro, regimesRuins, CATEGORIAS } from './analise.mjs';
-import { estadoDe, contaDe, alterarControle, alterarRisco, reiniciarCiclo, emergencia, RISCO_PADRAO, ESTADOS } from './risco.mjs';
+import { estadoDe, contaDe, alterarControle, alterarRisco, alterarQualidade, reiniciarCiclo, emergencia, RISCO_PADRAO, ESTADOS } from './risco.mjs';
 import { encerrarTodas } from './operar.mjs';
 import { log, r2 } from './util.mjs';
 
@@ -257,6 +257,15 @@ function relatorio(res, q) {
   res.end(linhas.join('\n'));
 }
 
+/* ---------- gerenciador: tudo o que a administração pode configurar, num lugar só ---------- */
+function gerenciador() {
+  return {
+    qualidade: { ...QUAL }, qualidadePadrao: QUALIDADE_PADRAO, limitesQualidade: LIMITES_QUALIDADE,
+    risco: { ...S.risco }, riscoPadrao: RISCO_PADRAO, custoIdaVoltaPct: custoIdaVoltaPct(), taxa: CFG.taxa, slippage: CFG.slippage,
+    robos: S.robos.map(r => { const c = S.controle[r.id] || {}, conta = contaDe(r.id); return { id: r.id, nome: r.nome, cor: r.cor, sala: nomeSala(r.andar), estado: estadoDe(r.id), auto: !!c.auto, motivo: c.motivoPausa || '', capitalMax: c.capitalMax ?? null, maxOpsDia: c.maxOpsDia ?? null, perdaDiariaMax: c.perdaDiariaMax ?? null, metaLucroDia: c.metaLucroDia ?? null, opsHoje: conta.opsDia || 0, plHoje: r2(conta.plDia || 0), estrategia: nomeFam(r.genoma.estrategia), regras: r.regras }; }),
+  };
+}
+
 /* ---------- roteamento ---------- */
 async function corpo(req) {
   let s = ''; for await (const c of req) { s += c; if (s.length > 20000) throw new Error('corpo grande demais'); }
@@ -275,6 +284,7 @@ export async function rotear(req, res, url) {
       if ((m = p.match(/^\/api\/admin\/robos\/([\w-]+)\/controle$/))) return enviar({ ok: true, controle: alterarControle(m[1], b.mudancas || {}, ator) });
       if ((m = p.match(/^\/api\/admin\/robos\/([\w-]+)\/reiniciar$/))) { reiniciarCiclo(m[1], ator); return enviar({ ok: true }); }
       if (p === '/api/admin/risco') return enviar({ ok: true, limites: alterarRisco(b.mudancas || {}, ator) });
+      if (p === '/api/admin/qualidade') return enviar({ ok: true, qualidade: alterarQualidade(b.mudancas || {}, ator) });
       if (p === '/api/admin/emergencia') { emergencia(!!b.ativa, ator, b.motivo); return enviar({ ok: true, emergencia: S.emergencia }); }
       if (p === '/api/admin/encerrar-posicoes') {
         if (b.confirmar !== 'ENCERRAR') return enviar({ erro: 'confirme digitando ENCERRAR' }, 400);
@@ -296,6 +306,7 @@ export async function rotear(req, res, url) {
   if (p === '/api/central/estrategias') return enviar(estrategias(q));
   if (p === '/api/central/inteligencia') return enviar(inteligencia());
   if (p === '/api/central/risco') return enviar(risco());
+  if (p === '/api/central/gerenciador') return enviar(gerenciador());
   if (p === '/api/central/sistema') return enviar(sistema());
   if (p === '/api/central/operacoes') return enviar(consultarOperacoes(q));
   if (p === '/api/central/operacoes.csv') { csv(res, q); return true; }

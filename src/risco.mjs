@@ -1,7 +1,7 @@
 // Motor central de risco: independente dos robôs e com autoridade para BLOQUEAR ou REDUZIR qualquer ordem.
 // Os robôs não conseguem mudar estes limites (só a administração, pela API com token, e tudo vai para a auditoria).
 // Também guarda os controles de cada robô (ativo, pausado, observação, ativos e estratégias autorizados...).
-import { CFG, MOEDAS, ROBOS, ESTILOS } from './config.mjs';
+import { CFG, MOEDAS, ROBOS, ESTILOS, QUAL, QUALIDADE_PADRAO, LIMITES_QUALIDADE, aplicarQualidade } from './config.mjs';
 import { S } from './estado.mjs';
 import { P } from './mercado.mjs';
 import { registrarEvento } from './livro.mjs';
@@ -78,8 +78,24 @@ export function proximaMeiaNoiteBR(agora = Date.now()) {
   const br = new Date(agora - 3 * 3600e3); br.setUTCHours(24, 0, 0, 0); return br.getTime() + 3 * 3600e3;
 }
 const patrimonio = r => r.caixa + (r.qtd > 0 && P[r.moedaPos] ? r.qtd * P[r.moedaPos] : 0);
+// Robô que perde de forma consistente (estatística t da expectativa bem negativa) vai para OBSERVAÇÃO sozinho:
+// continua lendo o mercado e estudando, mas sem operar. Volta quando o estudo achar uma regra que ganha fora da amostra.
+export function vigiarDesempenho(r) {
+  if (!QUAL.autoObservacao) return;
+  const ctl = S.controle[r.id]; if (!ctl || ctl.estado !== 'ativo') return;
+  const ops = (r.historico || []).filter(o => (o.fechou || 0) > (ctl.liberadoEm || 0)).slice(-40);
+  if (ops.length < QUAL.autoObsMinOps) return;
+  const x = ops.map(o => o.pct || 0), n = x.length, med = x.reduce((a, b) => a + b, 0) / n;
+  const dp = Math.sqrt(x.reduce((a, b) => a + (b - med) ** 2, 0) / Math.max(1, n - 1)), t = dp > 0 ? med / (dp / Math.sqrt(n)) : 0;
+  if (t > QUAL.autoObsT) return;
+  const ac = x.filter(v => v > 0).length / n;
+  ctl.estado = 'observacao'; ctl.auto = true; ctl.motivoPausa = `perde de forma consistente: ${n} operações, acerto ${Math.round(ac * 100)}%, média ${(med * 100).toFixed(2)}% por operação (t = ${t.toFixed(2)}). Fica observando até o estudo achar uma regra que ganhe fora da amostra`;
+  registrarEvento('risco-pausa', { ator: 'motor de risco', robo: r.id, resumo: `${r.nome} foi para observação automática: ${ctl.motivoPausa}`, dados: { n, acerto: ac, media: med, t } });
+  alertar('importante', `${r.nome} parou de operar e ficou só observando: ${ctl.motivoPausa}.`, r.id);
+}
 export function atualizarPicos() {
   for (const r of S.robos) {
+    vigiarDesempenho(r);
     const c = contaDe(r.id), pat = patrimonio(r);
     if (pat > c.pico) c.pico = pat;
     const dd = c.pico > 0 ? 1 - pat / c.pico : 0, ctl = S.controle[r.id];
@@ -123,6 +139,7 @@ export function autorizar(r, ordem) {
   else if (ordem.stopPct > L.stopMaxPct) bloq(`stop de ${ordem.stopPct}% acima do máximo de ${L.stopMaxPct}%`);
   if (!(ordem.alvoPct >= L.alvoMinPct)) bloq(`take profit abaixo do mínimo de ${L.alvoMinPct}%`);
   if (c.maxOpsDia && conta.opsDia >= c.maxOpsDia) bloq(`limite de ${c.maxOpsDia} operações no dia atingido`);
+  else if (QUAL.maxOpsDiaRobo && conta.opsDia >= QUAL.maxOpsDiaRobo) bloq(`já fez ${conta.opsDia} operações hoje (limite geral ${QUAL.maxOpsDiaRobo}): operar demais só paga taxa`);
   const ini = CFG.inicial;
   if (-conta.plDia >= ini * L.perdaDiariaRoboPct / 100) bloq(`perda do dia do robô (${r2(-conta.plDia)}) no limite de ${L.perdaDiariaRoboPct}%`);
   if (c.perdaDiariaMax && -conta.plDia >= c.perdaDiariaMax) bloq(`perda do dia (${r2(-conta.plDia)}) no limite configurado de US$ ${c.perdaDiariaMax}`);
@@ -165,6 +182,17 @@ export function autorizar(r, ordem) {
 }
 
 /* ---------- alterações pela administração (sempre auditadas) ---------- */
+export function alterarQualidade(mud, ator) {
+  const antes = { ...QUAL }, novo = {};
+  for (const [k, v] of Object.entries(mud || {})) {
+    if (!(k in QUALIDADE_PADRAO)) throw new Error(`campo desconhecido: ${k}`);
+    if (typeof QUALIDADE_PADRAO[k] === 'boolean') novo[k] = !!v;
+    else { const x = +v; if (!Number.isFinite(x)) throw new Error(`valor inválido em ${k}`); const [a, b] = LIMITES_QUALIDADE[k]; novo[k] = Math.min(b, Math.max(a, x)); }
+  }
+  S.qualidade = { ...aplicarQualidade(novo) };
+  registrarEvento('qualidade-config', { ator, resumo: 'Configurações de qualidade das entradas alteradas', dados: { antes, depois: { ...QUAL } } });
+  return { ...QUAL };
+}
 const num = (v, [a, b]) => { const x = +v; if (!Number.isFinite(x)) throw new Error('valor inválido'); return Math.min(b, Math.max(a, x)); };
 export function alterarRisco(mud, ator) {
   const antes = { ...S.risco }, novo = { ...S.risco };
