@@ -197,3 +197,13 @@ Em `src/config.mjs` ficam o dinheiro inicial, a taxa, os tempos de decisão, not
 
 - O site fica aberto para quem tiver o endereço. Qualquer um pode ver os números; só quem tem o token de administração consegue mexer nos robôs pela Central. O site usa http (sem cadeado), então o token viaja sem criptografia: para proteger de verdade, coloque um domínio com HTTPS na frente.
 - Resultado em simulação não garante resultado real, e regras que funcionaram no passado podem parar de funcionar. Não ligue isso a dinheiro de verdade sem entender os riscos.
+
+## Rigor, escalação e treino (dezembro/2026)
+
+Auditoria com os dados reais mostrou sobreajuste: 200 trocas de versão em 19 h, cada uma apoiada em ~6 operações (3 fora da amostra), backtest acertando 70% e o ao vivo 38%. Mudanças:
+
+- **Rigor de aprovação** (`src/rigor.mjs`), igual para versões do estudo e ideias da pesquisa: 30+ operações no histórico, 12+ fora da amostra, lucro nos 2 trechos de validação, acerto fora da amostra acima de 50%, fator de lucro fora da amostra ≥ 1,2, melhora de nota ≥ 0,2 p.p. e no máximo 1 troca de versão a cada 6 h por robô (`RIGOR_MIN_TRADES`, `RIGOR_MIN_FORA`, `RIGOR_ESPERA_H`).
+- **Revisão das ideias aprovadas**: a cada hora toda ideia do quadro é reavaliada nos dados novos; a que deixou de passar é revogada (evento `ideia-revisada`).
+- **Escalação** (`src/escalacao.mjs`): só até 10 titulares (`TITULARES`, 0 desliga) operam com o dinheiro simulado. Titular = backtest aprovado no rigor + registro ao vivo da versão atual (reais + treino) com 10+ operações, acerto > 50% e expectativa positiva; ranking pela estatística t. Os demais fazem **treino** (operações virtuais com os mesmos sinais, saídas e custos, sem dinheiro; evento `treino-op`) até provar. Reavaliada a cada 10 min (evento `escalacao`). Posições abertas nunca são abandonadas.
+- APIs: `/api/central/diagnostico/escalacao`, `/api/central/diagnostico/aprovacoes`; o `diagnostico.txt` traz as duas seções.
+- 3D: barra lateral com todas as salas e valores; ★ titular / "treino" no balão; detalhe fino das pessoas quando a câmera chega perto (zoom até 9×).

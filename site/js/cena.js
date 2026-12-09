@@ -505,6 +505,7 @@ export async function criarCena(palco, api) {
   const VAGAS6 = [[-2.3, -2.6], [2.3, -2.6], [-2.3, -0.2], [2.3, -0.2], [-2.3, 2.2], [2.3, 2.2]]; // salas com 5 ou 6 pessoas
   const VAGAS8 = [[-6.3, -2.3], [-2.5, -2.3], [2.5, -2.3], [6.3, -2.3], [-6.3, 0.95], [-2.5, 0.95], [2.5, 0.95], [6.3, 0.95]]; // centro de pesquisa (sala dupla)
   const gente = new Map(); // id → pessoa na cena
+  let detalheLigado = false; // detalhe fino das pessoas (olhos, dedos, relógio...) só com a câmera perto
   const robos = () => api.estado()?.robos || [];
   const reps = () => api.estado()?.reporteres || [];
   const pesqs = () => api.estado()?.pesquisa?.pessoas || [];
@@ -518,6 +519,7 @@ export async function criarCena(palco, api) {
     const alvo = new THREE.Mesh(caixa(0.9, 1.7, 0.9), new THREE.MeshBasicMaterial({ visible: false })); alvo.position.set(base.x, s.y + 0.8, base.z + 0.5); alvo.userData.id = id; alvos.add(alvo);
     const corpo = pessoa(id, corNum(cor), { genero, fundador: o.fundador, terno: o.terno });
     base.y = s.y; // daqui em diante, posição no mundo (com a altura do andar)
+    for (const m of corpo.g.userData.detalhes || []) m.visible = detalheLigado;
     const h = new THREE.Group(); h.add(corpo.g); h.scale.setScalar(esc); h.position.copy(base); mundo.add(h);
     corpo.g.traverse(x => { x.userData.id = id; });
     const balao = el('button', 'balao esp'); balao.style.setProperty('--c', cor); balao.onclick = () => api.selecionado() === id ? api.limpar?.() : api.escolher(id); palco.append(balao);
@@ -720,10 +722,11 @@ export async function criarCena(palco, api) {
     else if (r.atividade === 'analisando') { estado = 'ana'; valor = 'analisando'; sub = r.atividadeDet || ''; }
     else if (r.atividade === 'noticias') { estado = 'tv'; valor = 'vendo notícias'; sub = r.atividadeDet || ''; }
     else { estado = 'esp'; valor = 'aguardando'; sub = r.atividadeDet || ''; }
-    const chave = [estado, valor, sub, sel, r.cargo].join('|'); if (chave === p.chave) return; p.chave = chave;
+    const esc = p.tipo === 'robo' && r.titular != null ? (r.titular ? 'tit' : 'res') : '';
+    const chave = [estado, valor, sub, sel, r.cargo, esc].join('|'); if (chave === p.chave) return; p.chave = chave;
     b.className = 'balao ' + estado + (sel ? ' sel' : '') + (p.tipo === 'dan' ? ' dan' : '');
     b.textContent = '';
-    const n = el('span', 'bn'); n.append(el('i'), r.nome); if (r.cargo) n.append(el('em', '', ABREV[r.cargo] || r.cargo));
+    const n = el('span', 'bn'); n.append(el('i'), r.nome); if (r.cargo) n.append(el('em', '', ABREV[r.cargo] || r.cargo)); if (esc) { const e = el('em', 'esc ' + esc, esc === 'tit' ? '★' : 'treino'); e.title = esc === 'tit' ? 'Titular: opera com o dinheiro simulado da conta' : 'Reserva: treina sem dinheiro até provar que acerta mais do que erra'; n.append(e); }
     const bv = el('span', 'bv' + (estado === 'up' || estado === 'dn' || estado === 'flash' ? ' num' : ''), valor); if (estado === 'ana' || estado === 'tv' || estado === 'ent' || estado === 'pq') bv.append(el('b', 'pts'));
     b.append(n, bv, el('span', 'bp', T(sub).slice(0, 60)));
     b.title = `${r.nome}${r.cargo ? ' · ' + r.cargo : ''}: ${valor}${sub ? ' · ' + sub : ''}`;
@@ -779,20 +782,23 @@ export async function criarCena(palco, api) {
     const pxu = palco.clientHeight / (2 * s); // pixels por metro na tela
     palco.style.setProperty('--zb', Math.max(0.72, Math.min(1.05, pxu / 45)).toFixed(3));
     palco.classList.toggle('longe', pxu < 40); palco.classList.toggle('muitolonge', pxu < 20);
+    const perto = pxu > 70;
+    if (perto !== detalheLigado) { detalheLigado = perto; gente.forEach(p => { for (const m of p.corpo.g.userData.detalhes || []) m.visible = perto; }); }
+    palco.classList.toggle('perto', perto);
   }
   new ResizeObserver(tamanho).observe(palco);
   // arrastar = mover a vista; Shift (ou botão direito) + arrastar = girar; roda ou pinça = zoom
   const toques = new Map(); let arraste = null, pinca = 0;
   palco.addEventListener('contextmenu', e => e.preventDefault());
   palco.addEventListener('pointerdown', e => {
-    if (e.target.closest('button,.hud,.balao,.andarTag,.dias,.zoom')) return;
+    if (e.target.closest('button,.hud,.balao,.andarTag,.dias,.zoom,.lado')) return;
     toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (toques.size === 2) { const [a, b] = [...toques.values()]; pinca = Math.hypot(a.x - b.x, a.y - b.y); arraste = null; return; }
     arraste = { x: e.clientX, y: e.clientY, m: 0, girar: e.shiftKey || e.button === 2, a: alvoAz, t: alvoT.clone() };
   });
   addEventListener('pointermove', e => {
     if (!toques.has(e.pointerId)) return; toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (toques.size === 2 && pinca) { const [a, b] = [...toques.values()], d = Math.hypot(a.x - b.x, a.y - b.y); alvoZoom = Math.max(0.7, Math.min(5, alvoZoom * d / pinca)); pinca = d; return; }
+    if (toques.size === 2 && pinca) { const [a, b] = [...toques.values()], d = Math.hypot(a.x - b.x, a.y - b.y); alvoZoom = Math.max(0.7, Math.min(9, alvoZoom * d / pinca)); pinca = d; return; }
     if (!arraste) return;
     const dx = e.clientX - arraste.x, dy = e.clientY - arraste.y; arraste.m = Math.max(arraste.m, Math.abs(dx) + Math.abs(dy));
     if (arraste.girar) { girouMao = true; alvoAz = Math.max(-0.3, Math.min(1.6, arraste.a - dx * 0.006)); return; }
@@ -802,8 +808,8 @@ export async function criarCena(palco, api) {
   });
   const soltar = e => { if (arraste && arraste.m < 6 && toques.size === 1) clique(e); toques.delete(e.pointerId); if (toques.size < 2) pinca = 0; if (!toques.size) arraste = null; };
   addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar);
-  palco.addEventListener('wheel', e => { e.preventDefault(); alvoZoom = Math.max(0.7, Math.min(5, alvoZoom * (e.deltaY > 0 ? 0.88 : 1.13))); }, { passive: false });
-  document.getElementById('zMais').onclick = () => alvoZoom = Math.min(5, alvoZoom * 1.25);
+  palco.addEventListener('wheel', e => { e.preventDefault(); alvoZoom = Math.max(0.7, Math.min(9, alvoZoom * (e.deltaY > 0 ? 0.88 : 1.13))); }, { passive: false });
+  document.getElementById('zMais').onclick = () => alvoZoom = Math.min(9, alvoZoom * 1.25);
   document.getElementById('zMenos').onclick = () => alvoZoom = Math.max(0.7, alvoZoom / 1.25);
   const zg = document.getElementById('zGirar'); if (zg) zg.onclick = () => { girouMao = true; alvoAz = alvoAz > 1.3 ? 0.2 : alvoAz + 0.35; };
   const ray = new THREE.Raycaster(), pt = new THREE.Vector2();

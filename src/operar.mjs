@@ -16,6 +16,7 @@ import { analisar, regimesRuins } from './analise.mjs';
 import { autorizar, estadoDe, intervaloDe, registrarFechamento, registrarAbertura, atualizarPicos } from './risco.mjs';
 import { registrarOperacao, registrarEvento, operacoesLeves } from './livro.mjs';
 import { r2, r6, usd, pct, num, hojeBR } from './util.mjs';
+import { escalar, ehTitular, treinoDe, abrirTreino, gerirTreino } from './escalacao.mjs';
 
 function registrarDia(r, res) {
   const d = S.dias[hojeBR()] ||= { pl: 0, trades: 0, ganhos: 0, andares: {} };
@@ -137,9 +138,12 @@ export function decidir() {
   const agora = Date.now(), ev = eventoForte();
   I = {};
   for (const m of MOEDAS) if (S.velas[m].length > 3) I[m] = new Indicadores(S.velas[m].slice(-1600));
-  atualizarPicos(); acompanharSaidas();
+  atualizarPicos(); acompanharSaidas(); escalar();
   for (const r of S.robos) {
     const g = r.genoma;
+    // treino virtual (sem dinheiro): a posição virtual é gerida a cada rodada, como uma real
+    const tv = treinoDe(r.id).pos;
+    if (tv && P[tv.m] && I[tv.m]) gerirTreino(r, P[tv.m], sinal(g, I[tv.m], I[tv.m].n - 1), agora);
     if (r.qtd > 0) { // gestão da posição: nunca bloqueada pelo risco (sair sempre é permitido)
       const m = r.moedaPos, p = P[m]; if (!p || !I[m]) continue;
       if (p > r.topo) r.topo = p;
@@ -158,7 +162,10 @@ export function decidir() {
       continue;
     }
     const estado = estadoDe(r.id);
-    if (estado === 'desativado' || estado === 'pausado') { ativ(r, 'aguardando', estado === 'desativado' ? 'desativado pela administração' : `pausado: ${S.controle[r.id].motivoPausa || 'pela administração'}`); r.status = estado; continue; }
+    if (estado === 'desativado') { ativ(r, 'aguardando', 'desativado pela administração'); r.status = estado; continue; }
+    // reserva (fora dos 10 titulares) ou pausado: não usa dinheiro, só treina com operações virtuais
+    const treino = estado === 'pausado' || !ehTitular(r.id);
+    if (treino && treinoDe(r.id).pos) { ativ(r, 'analisando', `treino: posição virtual em ${NOME_MOEDA[treinoDe(r.id).pos.m]}`); r.status = 'treino (sem dinheiro)'; continue; }
     const m = g.moeda, p = P[m];
     if (!p || !I[m]) { ativ(r, 'aguardando', 'sem preço do mercado'); continue; }
     const espera = intervaloDe(r.id) * 1000;
@@ -190,6 +197,11 @@ export function decidir() {
     const valorPedido = r2(r.caixa * g.tamanho / 100), h = humorPara(m);
     const justificativa = [`${nomeFam(g.estrategia)}: ${leitura(g, I[m], i) || 'sinal de compra da regra'}`, `Regime: ${reg.rotulo}`, `Humor das notícias: ${num(h, 2)}`];
     if (chance != null) justificativa.push(`Pontuação do cérebro: ${num(chance * 100, 0)} (mínimo exigido ${num(g.confianca * 100, 0)})`);
+    if (treino) {
+      abrirTreino(r, m, p, agora);
+      ativ(r, 'analisando', `treino: comprou ${NOME_MOEDA[m]} só no papel (${estado === 'pausado' ? 'pausado' : 'reserva'})`); r.status = 'treino (sem dinheiro)';
+      continue;
+    }
     if (estado === 'observacao') {
       avisar('obs' + r.id, 5 * 60000, () => registrarEvento('sinal-observado', { ator: r.id, robo: r.id, resumo: `${r.nome} (observação) compraria ${usd(valorPedido)} de ${NOME_MOEDA[m]} a ${p}`, dados: { preco: p, valor: valorPedido, justificativa, regime: reg } }));
       ativ(r, 'analisando', `observação: compraria ${NOME_MOEDA[m]} agora`); continue;

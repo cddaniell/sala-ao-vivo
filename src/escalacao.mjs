@@ -1,0 +1,102 @@
+// Escalação: só os até 10 robôs que comprovadamente acertam mais do que erram operam com o dinheiro simulado da conta.
+// Os outros seguem a mesma regra em TREINO (operações virtuais: mesmos sinais, mesmas saídas, mesmos custos, sem dinheiro)
+// e estudam até o próprio histórico provar que merecem voltar. A escalação é refeita a cada 10 min e cada mudança vai para o livro.
+//
+// Para ser TITULAR o robô precisa, na versão atual da regra:
+//  1) backtest aprovado no rigor (ver rigor.mjs: 30+ operações, 12+ fora da amostra, acerto fora > 50%, fator de lucro ≥ 1,2);
+//  2) registro ao vivo (reais + treino) com pelo menos 10 operações, acerto > 50% e expectativa líquida positiva.
+// Entre os que passam, ganham as vagas os de maior estatística t da expectativa (média ÷ erro padrão).
+import { CFG } from './config.mjs';
+import { S, diario } from './estado.mjs';
+import { aprovada, reprovacoes } from './rigor.mjs';
+import { registrarEvento, operacoesLeves } from './livro.mjs';
+import { alertar } from './risco.mjs';
+
+export const ESCALA = {
+  vagas: process.env.TITULARES !== undefined ? +process.env.TITULARES : 10, // 0 = desliga a escalação (todos operam)
+  minOps: 10, minAcerto: 0.5, janela: 30, reavaliarMin: 10,
+};
+
+const T = () => (S.treino ||= {});
+export const treinoDe = id => (T()[id] ||= { pos: null, ops: [] });
+export const ehTitular = id => ESCALA.vagas <= 0 || (S.escalacao?.titulares || []).includes(id);
+
+// operações reais (não importadas) por robô e versão, com cache de 2 min
+let cacheReais = { t: 0, por: {} };
+function reaisPorRobo() {
+  if (Date.now() - cacheReais.t > 120000) {
+    const por = {};
+    try { for (const o of operacoesLeves({ de: Date.now() - 30 * 864e5 })) if (!o.importada) (por[o.robo] ||= []).push({ pct: o.resultado_pct, t: o.saida_t, versao: o.versao, real: true }); } catch {}
+    cacheReais = { t: Date.now(), por };
+  }
+  return cacheReais.por;
+}
+
+export function registroAoVivo(r) {
+  const reais = (reaisPorRobo()[r.id] || []).filter(o => o.versao === r.versao);
+  const virt = treinoDe(r.id).ops.filter(o => o.versao === r.versao);
+  const ops = [...reais, ...virt].sort((a, b) => a.t - b.t).slice(-ESCALA.janela);
+  const n = ops.length, ganhos = ops.filter(o => o.pct > 0).length, media = n ? ops.reduce((s, o) => s + o.pct, 0) / n : 0;
+  const dp = n > 1 ? Math.sqrt(ops.reduce((s, o) => s + (o.pct - media) ** 2, 0) / (n - 1)) : 0;
+  return { n, reais: ops.filter(o => o.real).length, virtuais: ops.filter(o => !o.real).length, acerto: n ? ganhos / n : 0, media, t: dp > 0 ? media / (dp / Math.sqrt(n)) : 0 };
+}
+
+export function avaliarRobo(r) {
+  const vivo = registroAoVivo(r), motivos = [];
+  if (!r.notaEstudo) motivos.push('ainda sem estudo da versão atual');
+  else if (!aprovada(r.notaEstudo)) motivos.push('backtest: ' + reprovacoes(r.notaEstudo)[0]);
+  if (vivo.n < ESCALA.minOps) motivos.push(`ao vivo: só ${vivo.n} operações na versão ${r.versao} (mínimo ${ESCALA.minOps})`);
+  else {
+    if (vivo.acerto <= ESCALA.minAcerto) motivos.push(`ao vivo: acerto ${Math.round(vivo.acerto * 100)}% (precisa passar de ${ESCALA.minAcerto * 100}%)`);
+    if (vivo.media <= 0) motivos.push(`ao vivo: expectativa ${(vivo.media * 100).toFixed(3)}% por operação (precisa ser positiva)`);
+  }
+  return { id: r.id, nome: r.nome, versao: r.versao, apto: !motivos.length, motivos, vivo };
+}
+
+export function escalar(forcar = false) {
+  const e = (S.escalacao ||= { titulares: [], t: 0, avaliacao: [] });
+  if (!forcar && Date.now() - e.t < ESCALA.reavaliarMin * 60000) return e;
+  const av = S.robos.map(avaliarRobo);
+  const aptos = av.filter(a => a.apto && S.controle?.[a.id]?.estado !== 'desativado').sort((a, b) => b.vivo.t - a.vivo.t || b.vivo.acerto - a.vivo.acerto);
+  const novos = ESCALA.vagas > 0 ? aptos.slice(0, ESCALA.vagas).map(a => a.id) : S.robos.map(r => r.id);
+  const antes = new Set(e.titulares), entraram = novos.filter(id => !antes.has(id)), sairam = e.titulares.filter(id => !novos.includes(id));
+  Object.assign(e, { titulares: novos, t: Date.now(), avaliacao: av, vagas: ESCALA.vagas });
+  const nome = id => S.robos.find(r => r.id === id)?.nome || id;
+  if (entraram.length || sairam.length) {
+    const resumo = `Escalação: ${novos.length} titular(es)${entraram.length ? '; entraram ' + entraram.map(nome).join(', ') : ''}${sairam.length ? '; saíram ' + sairam.map(nome).join(', ') : ''}`;
+    registrarEvento('escalacao', { ator: 'escalação', resumo, dados: { titulares: novos, entraram, sairam, criterios: ESCALA, avaliacao: av.map(a => ({ id: a.id, versao: a.versao, apto: a.apto, motivos: a.motivos, vivo: a.vivo })) } });
+    alertar('info', resumo);
+    for (const id of entraram) diario(id, `Entrei para os titulares: meu registro ao vivo e o backtest passaram no rigor. Agora opero com o dinheiro simulado da conta.`);
+    for (const id of sairam) diario(id, `Saí dos titulares: ${av.find(a => a.id === id)?.motivos[0] || 'outro robô tem desempenho melhor'}. Volto ao treino até provar de novo.`);
+  }
+  return e;
+}
+
+// ---- treino virtual: mesma regra, mesmas saídas, mesmos custos, sem dinheiro ----
+const custoIda = () => CFG.slippage, custoTaxa = () => CFG.taxa;
+export function abrirTreino(r, m, p, agora = Date.now()) {
+  const t = treinoDe(r.id); if (t.pos) return false;
+  t.pos = { m, entrada: p * (1 + custoIda()), t: agora, topo: p, versao: r.versao, est: r.genoma.estrategia };
+  return true;
+}
+// devolve o motivo de saída (ou null) — mesmas regras de saída do operar.decidir
+export function gerirTreino(r, p, s, agora = Date.now()) {
+  const t = treinoDe(r.id), q = t.pos; if (!q || !p) return null;
+  if (p > q.topo) q.topo = p;
+  if (agora - q.t < CFG.esperaEntreOps * 1000) return null;
+  const g = r.genoma, x = p / q.entrada - 1;
+  const motivo = x >= g.alvo / 100 ? 'alvo' : x <= -g.stop / 100 ? 'stop' : g.trail > 0.01 && q.topo > q.entrada && p <= q.topo * (1 - g.trail / 100) ? 'stop móvel' : q.m !== g.moeda ? 'troca de mercado pelo estudo' : s === -1 ? 'sinal de saída' : null;
+  if (!motivo) return null;
+  const pct = p * (1 - custoIda()) * (1 - custoTaxa()) ** 2 / q.entrada - 1;
+  const op = { pct: Math.round(pct * 1e6) / 1e6, t: agora, abriu: q.t, versao: q.versao, m: q.m, motivo };
+  t.ops.push(op); if (t.ops.length > 80) t.ops.splice(0, t.ops.length - 80);
+  t.pos = null;
+  registrarEvento('treino-op', { ator: r.id, robo: r.id, resumo: `${r.nome} (treino, sem dinheiro): ${motivo} ${(pct * 100).toFixed(2)}%`, dados: op });
+  return op;
+}
+
+export function resumoEscalacao() {
+  const e = S.escalacao || { titulares: [], avaliacao: [] };
+  return { vagas: ESCALA.vagas, criterios: ESCALA, titulares: e.titulares, t: e.t,
+    robos: (e.avaliacao || []).map(a => ({ ...a, titular: e.titulares.includes(a.id), treinoAberto: !!S.treino?.[a.id]?.pos })) };
+}

@@ -10,6 +10,7 @@ import { pesoEvidencia } from './biblioteca.mjs';
 import { pct, num, gauss, sorteio, log } from './util.mjs';
 import { limitesAutorizados } from './risco.mjs';
 import { registrarEvento } from './livro.mjs';
+import { melhorQue, podeTrocar, aprovada, reprovacoes, descricaoRigor, acertoFora, RIGOR } from './rigor.mjs';
 
 const pausa = () => new Promise(r => setImmediate(r));
 const feat = (I, i) => (I.fx ||= [])[i] ||= caracteristicas(I, i);
@@ -60,7 +61,6 @@ export function avaliar(g, I, memoria = [], tx = CFG.taxa + CFG.slippage) {
     retB: B.ret, retC: C.ret, bhB: B.bh, bhC: C.bh, quedaMax: Math.max(A.queda, B.queda, C.queda), tradesFora: B.trades + C.trades,
     retA: A.ret, pfA: A.pf, pfB: B.pf, pfC: C.pf, ganhosFora: B.ganhos + C.ganhos };
 }
-const melhorQue = (n, o) => n.nota > o.nota + 0.0005 && n.b + 1e-4 >= o.b && n.c + 1e-4 >= o.c;
 
 // Sorteio de Thompson (1933): famílias que vêm acertando mais são exploradas com mais frequência,
 // e estudos novos da biblioteca dão um empurrão extra.
@@ -120,6 +120,9 @@ export async function estudar() {
       if (melhorQue(n, av)) { melhor = c; av = n; if (fonte) origem = fonte; ideiaUsada = ideia; }
     }
 
+    const trocaBloqueada = melhor !== r.genoma && !podeTrocar(r);
+    if (trocaBloqueada) { r.ultimoEstudo = `Estudo ${S.estudos}: achei uma variação aprovada no rigor, mas a última troca foi há menos de ${RIGOR.esperaTrocaH} h. Mantive a regra para juntar mais evidência ao vivo.`; melhor = r.genoma; av = at[r.id]; }
+
     // treina o cérebro com a regra escolhida: operações simuladas + reais deste operador (pesam 3x) + reais dos colegas do mesmo mercado
     const Im = I[melhor.moeda], sim = simular(melhor, Im, 0, Im.n, null, true).amostras;
     const reais = (S.memoria.robos[r.id] || []).filter(a => a.m === melhor.moeda).map(a => ({ ...a, p: 3 }));
@@ -133,17 +136,17 @@ export async function estudar() {
 
     if (melhor !== r.genoma) {
       const dif = diferencas(r.genoma, melhor), antes = at[r.id].nota;
-      r.genomaAnterior = r.genoma; r.genoma = melhor; r.regras = descreve(melhor); r.versao++;
+      r.genomaAnterior = r.genoma; r.genoma = melhor; r.regras = descreve(melhor); r.versao++; r.versaoEm = Date.now();
       r.ultimoEstudo = `Estudo ${S.estudos}: testei ${CFG.tentativas} variações em ${horas} h de preço, notícias e calendário${origem ? ', com ideias ' + origem : ''}. Mudei ${dif}. Nota (média dos 3 trechos): ${pct(antes)} → ${pct(av.nota)}.`;
       registrarEvento('versao-estrategia', { ator: 'estudo', robo: r.id, resumo: `${r.nome}: versão ${r.versao - 1} → ${r.versao} (${dif})`, dados: { versaoAntes: r.versao - 1, versaoDepois: r.versao, mudancas: dif, origem: origem || 'mutação própria', ideia: ideiaUsada?.titulo || null,
-        antes: { genoma: at[r.id] && r.genomaAnterior, avaliacao: at[r.id] }, depois: { genoma: melhor, avaliacao: av }, criterio: 'nota média maior e sem piorar nos dois trechos fora da amostra (walk-forward)', horas: +horas } });
+        antes: { genoma: at[r.id] && r.genomaAnterior, avaliacao: at[r.id] }, depois: { genoma: melhor, avaliacao: av }, criterio: descricaoRigor(), acertoFora: acertoFora(av), tradesFora: av.tradesFora, horas: +horas } });
       licao(r, r.ultimoEstudo); diario(r.id, `Virei a versão ${r.versao}: ${dif}.${ideiaUsada ? ` Usei a ideia "${ideiaUsada.titulo}" ${artigo(ideiaUsada.autor)} ${ideiaUsada.autorNome}.` : ''}`); mudaram.push(r.nome);
       if (ideiaUsada && !ideiaUsada.adotadas.includes(r.nome)) ideiaUsada.adotadas.push(r.nome);
-    } else r.ultimoEstudo = `Estudo ${S.estudos}: nenhuma das ${CFG.tentativas} variações foi melhor nos trechos de validação. Mantive a regra (nota ${pct(av.nota)}).`;
+    } else if (!trocaBloqueada) r.ultimoEstudo = `Estudo ${S.estudos}: nenhuma das ${CFG.tentativas} variações passou no rigor (${RIGOR.minTrades}+ operações, ${RIGOR.minFora}+ fora da amostra, acerto fora > ${RIGOR.minAcertoFora * 100}%). Mantive a regra (nota ${pct(av.nota)}${aprovada(av) ? '' : '; a regra atual também não passa: ' + reprovacoes(av)[0]}).`;
     const ap = aprendizados(r.cerebro);
     if (ap.length) r.ultimoEstudo += ` Cérebro treinado com ${r.cerebro.n} operações (acerta ${num(r.cerebro.acerto * 100, 0)}% fora do treino). ${ap[0]}`;
     r.notaEstudo = av; at[r.id] = av;
-    if (av.trades >= 3) S.elite[melhor.moeda].push({ g: melhor, nota: av.nota, acerto: av.acerto, robo: r.id, t: Date.now() });
+    if (aprovada(av)) S.elite[melhor.moeda].push({ g: melhor, nota: av.nota, acerto: av.acerto, robo: r.id, t: Date.now() });
   }
 
   // hall da fama: guarda as melhores regras de cada mercado (sem repetidas)

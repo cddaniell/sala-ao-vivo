@@ -11,6 +11,7 @@ import { avaliar } from './estudo.mjs';
 import { REFERENCIAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { pct, num, sorteio, agoraISO, log } from './util.mjs';
 import { registrarEvento } from './livro.mjs';
+import { reprovacoes, descricaoRigor, acertoFora } from './rigor.mjs';
 
 const LIVRE = { ...ESTILOS.livre, moedas: MOEDAS };
 const POR_VEZ = 2; // ideias ao mesmo tempo por pesquisador
@@ -123,18 +124,15 @@ function rodar(p, h, I) {
 
 function veredito(p, h) {
   const a = h.av, dica = h.dica != null ? P().dicas.find(d => d.id === h.dica) : null;
-  const motivos = [];
-  if (a.trades < 6) motivos.push(`só ${a.trades} operações no histórico`);
-  if (a.b <= 0) motivos.push(`perdeu no 1º trecho de validação (${pct(a.b)})`);
-  if (a.c <= 0) motivos.push(`perdeu no 2º trecho de validação (${pct(a.c)})`);
+  const motivos = reprovacoes(a);
   if (h.para && a.nota <= h.ref.nota) motivos.push('não superou a regra atual');
   const ok = !motivos.length;
-  const resumo = `acerto ${num(a.acerto * 100, 0)}%, nota ${pct(a.nota)}, ${a.trades} operações, ${h.rodada} testes (${h.melhorias} melhoraram)`;
+  const resumo = `acerto ${num(a.acerto * 100, 0)}% (fora da amostra ${num(acertoFora(a) * 100, 0)}% em ${a.tradesFora}), nota ${pct(a.nota)}, ${a.trades} operações, ${h.rodada} testes (${h.melhorias} melhoraram)`;
   if (dica) { dica.status = ok ? 'aprovada' : 'reprovada'; dica.resultado = ok ? resumo : motivos.join('; '); }
   // experimento registrado no livro: hipótese, versão de partida × versão final, resultados fora da amostra e benchmark
   registrarEvento('experimento', { ator: p.id, robo: h.para || null, resumo: `${ok ? 'APROVADA' : 'REPROVADA'}: ${h.titulo} (${p.nome})`, dados: { aprovada: ok, motivos, titulo: h.titulo, origem: h.origem, foco: h.foco, pesquisador: p.nome,
     moeda: h.g.moeda, estrategia: h.g.estrategia, rodadas: h.rodada, melhorias: h.melhorias, inicio: h.ref, final: a, regra: descreve(h.g), genoma: h.g,
-    criterios: 'mínimo de 6 operações, lucro nos 2 trechos fora da amostra e, se for para um robô, superar a regra atual' } });
+    criterios: descricaoRigor() + '; se for para um robô, superar a regra atual' } });
   if (!ok) {
     p.reprovadas++; P().reprovadas++;
     anotar(p, h, `Reprovada: ${motivos.join('; ')}. Guardei o que aprendi e vou para a próxima.`);
@@ -142,7 +140,7 @@ function veredito(p, h) {
   }
   p.aprovadas++; P().aprovadas++;
   const ideia = { bhB: a.bhB, bhC: a.bhC, retB: a.retB, retC: a.retC, quedaMax: a.quedaMax, id: h.id, titulo: h.titulo, origem: h.origem, autor: p.id, autorNome: p.nome, g: h.g, regra: descreve(h.g), estrategia: nomeFam(h.g.estrategia), moeda: h.g.moeda,
-    nota: a.nota, acerto: a.acerto, trades: a.trades, b: a.b, c: a.c, testes: h.rodada, para: h.para, adotadas: [], precisao: a.acerto >= CFG.metaAcerto, t: Date.now() };
+    nota: a.nota, acerto: a.acerto, trades: a.trades, tradesFora: a.tradesFora, acertoFora: acertoFora(a), b: a.b, c: a.c, testes: h.rodada, revisoes: [], para: h.para, adotadas: [], precisao: a.acerto >= CFG.metaAcerto, t: Date.now() };
   const k = chaveGenoma(h.g);
   P().ideias = [ideia, ...P().ideias.filter(x => chaveGenoma(x.g) !== k)].sort((x, y) => pontos(y, 'precisao') - pontos(x, 'precisao')).slice(0, 40);
   (S.elite[h.g.moeda] ||= []).push({ g: h.g, nota: a.nota, acerto: a.acerto, robo: p.id, t: Date.now() });
@@ -168,9 +166,31 @@ export async function pesquisar() {
       // terminou uma? já começa a próxima
       while (p.ativas.length < POR_VEZ) p.ativas.push(novaHipotese(p, I));
     }
+    revisarIdeias(I);
   } catch (e) { log('Erro na pesquisa:', e.stack || e.message); } finally { rodando = false; }
 }
 const P = () => S.pesquisa;
+
+// Revisão das ideias aprovadas: a cada hora cada ideia é reavaliada nos dados mais novos com o mesmo rigor.
+// Ideia que deixou de passar sai do quadro (fica registrada no livro com o motivo). Aprovação não é vitalícia.
+let ultimaRevisao = 0;
+export function revisarIdeias(I = indicadores(), forcar = false) {
+  if (!S.pesquisa || (!forcar && Date.now() - ultimaRevisao < 3600e3)) return null;
+  ultimaRevisao = Date.now();
+  const mantidas = [], revogadas = [];
+  for (const x of P().ideias) {
+    if (!I[x.g.moeda]) { mantidas.push(x); continue; }
+    const a = avaliar(x.g, I[x.g.moeda]), mot = reprovacoes(a);
+    const rev = { t: Date.now(), trades: a.trades, tradesFora: a.tradesFora, acertoFora: acertoFora(a), retB: a.retB, retC: a.retC, ok: !mot.length };
+    (x.revisoes ||= []).push(rev); x.revisoes = x.revisoes.slice(-12);
+    if (mot.length) revogadas.push({ x, mot, a }); else { Object.assign(x, { nota: a.nota, acerto: a.acerto, trades: a.trades, tradesFora: a.tradesFora, acertoFora: acertoFora(a), b: a.b, c: a.c }); mantidas.push(x); }
+  }
+  for (const { x, mot, a } of revogadas) registrarEvento('ideia-revisada', { ator: 'revisão', robo: x.para || null, resumo: `REVOGADA: ${x.titulo} — ${mot[0]}`, dados: { titulo: x.titulo, autor: x.autorNome, aprovadaEm: x.t, motivos: mot, avaliacao: a, criterios: descricaoRigor() } });
+  P().ideias = mantidas;
+  P().ultimaRevisao = { t: Date.now(), revisadas: mantidas.length + revogadas.length, mantidas: mantidas.length, revogadas: revogadas.length };
+  if (revogadas.length) log(`Revisão de ideias: ${revogadas.length} revogadas, ${mantidas.length} mantidas`);
+  return P().ultimaRevisao;
+}
 
 // Erro de um operador: vai para a fila da pesquisadora de erros.
 export function registrarErro(r, op, diag) {
@@ -196,5 +216,5 @@ export function resumoPesquisa() {
   for (const p of pessoas) p.cargo = p === chefe && p.aprovadas > 0 ? (p.genero === 'f' ? 'Pesquisadora-chefe' : 'Pesquisador-chefe') : (p.genero === 'f' ? 'Pesquisadora' : 'Pesquisador');
   return { testes: P.testes, aprovadas: P.aprovadas, reprovadas: P.reprovadas, pessoas,
     ideias: P.ideias.slice(0, 16).map(({ g, ...x }) => x), dicas: P.dicas.slice(-14).reverse().map(d => ({ fonte: d.fonte, texto: d.texto, familia: nomeFam(d.familia), moeda: d.moeda, status: d.status, resultado: d.resultado || '', por: d.por || '', link: d.link || '', t: d.t })),
-    errosNaFila: P.erros.length };
+    errosNaFila: P.erros.length, revisao: P.ultimaRevisao || null };
 }

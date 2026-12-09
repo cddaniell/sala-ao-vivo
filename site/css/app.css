@@ -285,3 +285,30 @@ tr.sel{background:rgba(245,197,66,.07)!important}
 /* de longe os balões somem (só fica o de quem está selecionado); chegue perto para ver */
 .palco.muitolonge .balao:not(.sel){opacity:0;pointer-events:none}
 .andarSel button[data-n="a1"],.andarSel button[data-n="a0"]{color:#e9d5ff;font-size:13px;background:rgba(88,28,135,.45)}
+
+/* ---------- barra lateral do 3D: salas e valores ---------- */
+.lado{position:absolute;left:max(3vw,14px);top:178px;bottom:104px;z-index:6;width:min(262px,46vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.lado>*{pointer-events:auto}
+.ladoBtn{align-self:flex-start;min-height:32px;padding:0 12px;font:600 13px var(--f-texto);background:rgba(0,0,0,.55);backdrop-filter:blur(6px)}
+.ladoCorpo{flex:1;min-height:0;overflow:auto;background:var(--vidro);border:1px solid var(--linha);border-radius:var(--raio);backdrop-filter:blur(10px);box-shadow:var(--sombra);padding:6px;scrollbar-width:thin}
+.lado.fechado .ladoCorpo{display:none}
+.ladoTopo{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:6px 8px 8px;border-bottom:1px solid var(--linha);margin-bottom:4px}
+.ladoTopo small{font-size:11.5px;color:var(--fraco)}.ladoTopo b{font:800 16px var(--f-titulo);grid-row:span 2;align-self:center}
+.ladoTopo span{font-size:11px;color:var(--fraco2);grid-column:1}
+.lado ul{list-style:none;margin:0;padding:0}
+.lado li button{display:grid;grid-template-columns:1fr auto;gap:1px 8px;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;border-radius:9px;padding:7px 8px;min-height:0}
+.lado li button:hover{background:rgba(255,255,255,.05)}
+.lado li button[aria-current=true]{background:rgba(255,255,255,.07);border-left-color:var(--ac)}
+.lado .nm{display:flex;gap:7px;align-items:center;min-width:0}
+.lado .nm i{font:800 14px var(--f-titulo);color:var(--ac);font-style:normal;width:1.3em;text-align:center}
+.lado .nm b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lado em{font:700 13px var(--f-titulo);font-style:normal;text-align:right}
+.lado li small{grid-column:1/-1;font-size:11px;color:var(--fraco);padding-left:calc(1.3em + 7px)}
+.balao em.esc{margin-left:4px;padding:0 5px;border-radius:5px;font-style:normal;font-size:10px}
+.balao em.esc.tit{color:#16120a;background:var(--ouro)}
+.balao em.esc.res{color:var(--fraco);border:1px solid var(--linha2)}
+@media(max-width:760px){
+  .lado{top:auto;bottom:150px;width:min(250px,70vw)}.ladoCorpo{flex:none;max-height:42vh}
+  .ladoBtn span{display:none}
+}
+.palco:has(.lado:not(.fechado)) .dica{display:none}

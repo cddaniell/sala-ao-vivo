@@ -13,7 +13,7 @@ const G = (k, f) => geos.get(k) || geos.set(k, f()).get(k);
 export const caixa = (w, h, d) => G(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
 const capsula = (r, l) => G(`c${r},${l}`, () => new THREE.CapsuleGeometry(r, l, 4, 10));
 const esfera = (r, ...a) => G(`s${r},${a}`, () => new THREE.SphereGeometry(r, 18, 14, ...a));
-const cilindro = (a, b, h, s = 14) => G(`y${a},${b},${h},${s}`, () => new THREE.CylinderGeometry(a, b, h, s));
+const cilindro = (a, b, h, s = 14, hs = 1, aberto = false) => G(`y${a},${b},${h},${s},${aberto}`, () => new THREE.CylinderGeometry(a, b, h, s, hs, aberto));
 
 export function malha(pai, geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; pai.add(m); return m;
@@ -96,6 +96,28 @@ export function pessoa(id, corGravata, o = {}) {
   };
   objetos.taco.rotation.x = Math.PI / 2; objetos.papel.rotation.x = 0.4;
   for (const k in objetos) { objetos[k].visible = false; objetos[k].castShadow = false; }
+  // detalhe fino (só aparece quando a câmera chega perto: a cena liga/desliga pelo zoom, para não pesar na visão geral)
+  const dets = [];
+  const d = (pai, geo, mat, x, y, z) => { const m = malha(pai, geo, mat, x, y, z); m.castShadow = false; dets.push(m); return m; };
+  const branco = M(0xf7f7f2, { roughness: 0.3 }), iris = M(ap.f ? 0x3d6b4a : 0x4a3424, { roughness: 0.25 }), brilho = M(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.6 });
+  for (const s of [-1, 1]) {
+    d(cabeca, esfera(0.021), branco, s * 0.042, 0.02, 0.1).scale.set(1.15, 0.8, 0.6);         // branco do olho
+    d(cabeca, esfera(0.011), iris, s * 0.042, 0.02, 0.117);                                     // íris
+    d(cabeca, esfera(0.004), brilho, s * 0.038, 0.026, 0.127);                                  // brilho no olho
+    const sob = d(cabeca, caixa(0.04, 0.009, 0.012), M(ap.cabelo, { roughness: 0.9 }), s * 0.044, 0.05, 0.112); sob.rotation.z = s * -0.12; // sobrancelha
+    d(tronco, esfera(0.01), M(0x1a1a1e, { metalness: 0.4, roughness: 0.4 }), 0, s > 0 ? 0.36 : 0.26, 0.142); // botões do paletó
+  }
+  const nariz = d(cabeca, cilindro(0.004, 0.02, 0.05, 8), pele, 0, -0.005, 0.12); nariz.rotation.x = Math.PI / 2 - 0.35;
+  for (const s of [-1, 1]) { const gola = d(tronco, caixa(0.06, 0.035, 0.012), M(ap.camisa), s * 0.035, 0.55, 0.122); gola.rotation.set(-0.3, 0, s * 0.6); } // colarinho
+  d(tronco, caixa(0.05, 0.02, 0.012), M(corGravata, { roughness: 0.4 }), -0.13, 0.42, 0.125);   // lenço no bolso, na cor do operador
+  const cinto = d(g, cilindro(0.2, 0.2, 0.035, 20, 1, true), M(0x15120f, { roughness: 0.35 }), 0, 0.62, 0); cinto.scale.set(1.05, 1, 0.75);
+  d(g, caixa(0.04, 0.028, 0.01), M(0xc9b27a, { metalness: 0.9, roughness: 0.25 }), 0, 0.62, 0.15); // fivela
+  // relógio no pulso esquerdo e dedos nas duas mãos
+  d(bracos[1].cot, cilindro(0.054, 0.054, 0.018, 16), M(0x2a2a30, { metalness: 0.7, roughness: 0.3 }), 0, -0.215, 0);
+  d(bracos[1].cot, cilindro(0.016, 0.016, 0.006, 16), M(0xd9e4f0, { metalness: 0.5, roughness: 0.15, emissive: 0x223344 }), 0.045, -0.215, 0).rotation.z = Math.PI / 2;
+  for (const b of bracos) for (let k = 0; k < 4; k++) d(b.cot, capsula(0.0095, 0.035), pele, (k - 1.5) * 0.019, -0.315, 0.012);
+  for (const pr of pernas) d(pr.joelho, caixa(0.115, 0.015, 0.25), M(0x3a2a1c, { roughness: 0.8 }), 0, -CANELA, 0.06); // sola
+  g.userData.detalhes = dets; for (const m of dets) m.visible = false;
   if (o.fundador) { // Dan: abotoaduras e gravata dourada, broche
     malha(tronco, esfera(0.022), M(0xf5c542, { metalness: 0.9, roughness: 0.2, emissive: 0x3a2a00 }), -0.11, 0.48, 0.12);
   }

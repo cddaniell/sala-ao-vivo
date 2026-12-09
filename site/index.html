@@ -50,6 +50,13 @@
   <p class="dica">Arraste para mover · Shift + arrastar para girar · toque numa sala ou pessoa</p>
   <div class="zoom"><button id="zMais" aria-label="Aproximar">+</button><button id="zMenos" aria-label="Afastar">−</button><button id="zGirar" aria-label="Girar a vista">⟳</button></div>
   <div class="dias"><div class="t"><small>Resultado por dia</small><b class="num" id="diaHoje">—</b></div><div class="barras" id="barrasDias"></div></div>
+  <aside class="lado" id="lado" aria-label="Salas e valores">
+    <button class="ladoBtn" id="ladoBtn" aria-expanded="true" aria-controls="ladoLista" title="Mostrar ou esconder a lista de salas">☰ <span>Salas</span></button>
+    <div class="ladoCorpo" id="ladoLista">
+      <div class="ladoTopo"><small>Escritório · hoje</small><b class="num" id="ladoTotal">—</b><span id="ladoEsc"></span></div>
+      <ul id="ladoSalas"></ul>
+    </div>
+  </aside>
   <div class="carregando" id="carregando"><i></i>Montando o escritório...</div>
 </section>
 

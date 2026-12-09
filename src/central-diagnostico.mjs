@@ -11,6 +11,37 @@ import { Indicadores } from './indicadores.mjs';
 import { avaliar, simular } from './estudo.mjs';
 import { descreve, diferencas, FAMILIAS } from './estrategias.mjs';
 import { hojeBR, r2 } from './util.mjs';
+import { aprovada, acertoFora, descricaoRigor } from './rigor.mjs';
+import { resumoEscalacao } from './escalacao.mjs';
+
+/* ---------- auditoria do processo de aprovação (versões e ideias) ---------- */
+const mediana = xs => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
+let cacheAprov = { t: 0, v: null };
+export function auditoriaAprovacoes(dias = 7) {
+  if (cacheAprov.v && Date.now() - cacheAprov.t < 300000) return cacheAprov.v;
+  const de = Date.now() - dias * 864e5;
+  const exps = eventosEntre({ de, tipos: ['experimento'] }, 60000).map(e => e.dados).filter(Boolean);
+  const vers = eventosEntre({ de, tipos: ['versao-estrategia'] }, 20000).map(e => e.dados).filter(Boolean);
+  const resumoDe = avs => ({
+    n: avs.length,
+    medianaOps: mediana(avs.map(a => a.trades || 0)), medianaFora: mediana(avs.map(a => a.tradesFora || 0)),
+    comMenosDe10Fora: avs.filter(a => (a.tradesFora || 0) < 10).length,
+    passariamNoRigor: avs.filter(a => aprovada(a)).length,
+    acertoBacktestMedio: avs.length ? avs.reduce((s, a) => s + (a.acerto || 0), 0) / avs.length : null,
+    acertoForaMedio: avs.length ? avs.reduce((s, a) => s + acertoFora(a), 0) / avs.length : null,
+  });
+  const aprov = exps.filter(d => d.aprovada).map(d => d.final);
+  const v = {
+    dias, criterioAtual: descricaoRigor(),
+    ideias: { testadas: exps.length, aprovadas: aprov.length, taxaAprovacao: exps.length ? aprov.length / exps.length : null, aprovadasResumo: resumoDe(aprov.filter(Boolean)),
+      testesPorIdeia: mediana(exps.map(d => d.rodadas || 0)) },
+    versoes: { trocas: vers.length, resumo: resumoDe(vers.map(d => d.depois?.avaliacao).filter(Boolean)) },
+    revisao: S.pesquisa?.ultimaRevisao || null,
+  };
+  cacheAprov = { t: Date.now(), v };
+  return v;
+}
+
 
 const H = 3600e3, DIA = 24 * H;
 const nomeFam = f => FAMILIAS[f]?.nome.split(' (')[0] || f || '—';
@@ -244,6 +275,12 @@ export function diagnosticoTexto() {
     L.push(`* ${r.nome} (${r.estrategia}) alvo ${e?.alvo}% stop ${e?.stop}% | empata com ${e?.atual == null ? 'impossível' : P(e.atual)} (sem slippage ${e?.semSlippage == null ? 'impossível' : P(e.semSlippage)}) | ${r.situacao} | ${t.n}op acerto ${P(t.acerto)} líquido ${U(t.liquido)} PF ${t.profitFactor === 'inf' ? '∞' : t.profitFactor?.toFixed?.(2) ?? '—'} custos ${U(t.taxas)} | motivos: ${x.porMotivo.map(g => `${g.chave} ${g.n}/${U(g.liquido)}`).join(', ')}`);
     if (t.n >= 5) for (const q of x.perguntas.filter(q => ['execucao', 'excesso', 'timing', 'significancia', 'mercado'].includes(q.id))) L.push(`    ${q.id} [${q.classe}]: ${q.texto}`);
   }
+  const esc = resumoEscalacao(), ap = auditoriaAprovacoes(), P0 = x => x == null ? '—' : Math.round(x * 100) + '%';
+  L.push('', `ESCALAÇÃO (${esc.titulares.length}/${esc.vagas} titulares operam com dinheiro simulado; o resto treina sem dinheiro):`);
+  for (const a of [...esc.robos].sort((x, y) => (y.titular - x.titular) || (y.vivo.t - x.vivo.t))) L.push(`${a.titular ? '★' : '-'} ${a.nome} v${a.versao}: ao vivo ${a.vivo.n}op (${a.vivo.reais} reais, ${a.vivo.virtuais} treino) acerto ${P0(a.vivo.acerto)} média ${(a.vivo.media * 100).toFixed(3)}% t=${a.vivo.t.toFixed(2)}${a.motivos.length ? ' | falta: ' + a.motivos.join('; ') : ''}`);
+  L.push('', `APROVAÇÕES (${ap.dias} dias) — critério atual: ${ap.criterioAtual}`,
+    `ideias: ${ap.ideias.testadas} testadas, ${ap.ideias.aprovadas} aprovadas; mediana de ${ap.ideias.aprovadasResumo.medianaOps} operações (${ap.ideias.aprovadasResumo.medianaFora} fora da amostra) por ideia aprovada; ${ap.ideias.aprovadasResumo.passariamNoRigor} passariam no critério atual`,
+    `versões: ${ap.versoes.trocas} trocas; mediana de ${ap.versoes.resumo.medianaOps} operações (${ap.versoes.resumo.medianaFora} fora da amostra); acerto backtest médio ${P0(ap.versoes.resumo.acertoBacktestMedio)}; ${ap.versoes.resumo.passariamNoRigor} passariam no critério atual`);
   return L.join('\n');
 }
 
@@ -257,6 +294,8 @@ export function rotasDiagnostico(p, q) {
   if (p === '/api/central/diagnostico/relatorio') return q.dia ? relatorioDiario(q.dia) : relatorioDiario(hojeBR());
   if (p === '/api/central/diagnostico/relatorios') return consultarEventos({ tipo: 'relatorio-diario', por: 30 });
   if (p === '/api/central/diagnostico/linha-do-tempo') return linhaDoTempo(q.t || Date.now());
+  if (p === '/api/central/diagnostico/escalacao') return resumoEscalacao();
+  if (p === '/api/central/diagnostico/aprovacoes') return auditoriaAprovacoes(+q.dias || 7);
   if (p === '/api/central/diagnostico/alertas') return { alertas: [...(S.alertas || [])].reverse() };
   return null;
 }

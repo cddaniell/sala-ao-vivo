@@ -13,6 +13,7 @@ import { REFERENCIAS, AREAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { r2, agoraISO, hojeBR } from './util.mjs';
 import { resumoPesquisa } from './pesquisa.mjs';
 import { rotear } from './central.mjs';
+import { ehTitular, registroAoVivo, resumoEscalacao } from './escalacao.mjs';
 
 const situacao = r => Date.now() - tickMoeda[r.moedaPos || r.genoma.moeda] > 120000 ? 'sem sinal' : r.qtd > 0 ? 'operando' : r.atividade === 'analisando' ? 'analisando' : r.atividade === 'noticias' ? 'noticias' : 'aguardando';
 // Cargos pelo desempenho: quem fechou menos de 5 operações ainda é estagiário; os demais sobem pelo resultado acumulado.
@@ -41,7 +42,7 @@ export function resumo() {
       ganhoMedio: r2(ganhoMedio), perdaMedia: r2(perdaMedia), situacao: situacao(r), atividade: r.qtd > 0 ? 'operando' : (r.atividade || 'aguardando'), atividadeDet: r.atividadeDet || '',
       licoes: r.licoes.slice(-10), ultimoEstudo: r.ultimoEstudo, historico: r.historico.slice(-15), ultimoResultado: r.ultimoResultado,
       entrada: r.entrada ? { t: r.entrada.t, chance: r.entrada.chance, valor: r.entrada.valor } : null,
-      nota: r.notaEstudo || null,
+      nota: r.notaEstudo || null, titular: ehTitular(r.id), aoVivo: registroAoVivo(r), treinoAberto: !!S.treino?.[r.id]?.pos,
       cerebro: { n: r.cerebro.n, acerto: r.cerebro.acerto, base: r.cerebro.base, reais: r.cerebro.reais, ultimaChance: r.cerebro.ultimaChance, pesos: pesosNomeados(r.cerebro), aprendizados: aprendizados(r.cerebro) },
     };
   });
@@ -78,6 +79,7 @@ export function resumo() {
     calendario: (S.calendario || []).filter(e => +new Date(e.t) > agora - 3 * 3600e3).slice(0, 16), calendarioOk, eventoAgora: eventoForte()?.titulo || '',
     diario: S.diario.slice(-60), noticias: S.noticias.slice(-30), ia: !!CFG.gemini, inicial: CFG.inicial,
     elite, familias, relatorio: S.ultimoRelatorio || null,
+    escalacao: (({ robos, ...x }) => x)(resumoEscalacao()),
     memoria: { operacoes: MOEDAS.reduce((s, m) => s + (S.memoria.mercados[m]?.length || 0), 0) },
   };
 }

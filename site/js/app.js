@@ -82,6 +82,25 @@ function andaresUI() {
   document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === (foco === 'dan' ? 'dan' : foco ? '' : 'tudo')));
 }
 
+/* ---------- barra lateral do 3D: todas as salas com nome e valores ---------- */
+function lado() {
+  const L = $('ladoSalas'); if (!L || !S) return;
+  const t = totais(), tot = $('ladoTotal'); tot.textContent = sgn(t.t); tot.className = 'num ' + cls(t.t);
+  const e = S.escalacao; $('ladoEsc').textContent = e ? (e.vagas > 0 ? `${e.titulares.length}/${e.vagas} titulares operando · ${robos().length - e.titulares.length} em treino` : 'todos operam') : '';
+  L.textContent = '';
+  const linha = (n, simbolo, nome, valor, k, sub, cor) => {
+    const li = el('li'), b = el('button'); b.style.setProperty('--ac', cor || 'var(--ouro)'); if (String(n) === String(foco)) b.setAttribute('aria-current', 'true');
+    const tt = el('span', 'nm'); tt.append(el('i', '', simbolo), el('b', '', nome)); b.append(tt, el('em', 'num ' + (k || ''), valor), el('small', '', sub));
+    b.onclick = () => focar(n); li.append(b); L.append(li);
+  };
+  for (const a of (S.andares || []).filter(a => a.moeda || a.n === 4)) {
+    const rs = robos().filter(r => r.andar === a.n), v = a.hoje + a.aberto, tit = rs.filter(r => r.titular).length;
+    linha(a.n, a.simbolo, a.nome.replace(/^Sala /, ''), sgn(v), cls(v), `${usd(a.patrimonio, 0)} · ${a.operando} em posição · ★ ${tit}/${rs.length}`, a.cor);
+  }
+  const d = S.fundador; if (d) { const v = (d.hoje || 0) + (d.aberto || 0); linha('dan', '♛', 'Fundador', sgn(v), cls(v), `${usd(d.patrimonio, 0)} na empresa`, '#f5c542'); }
+  for (const a of (S.andares || []).filter(a => !a.moeda && a.n !== 4)) linha(a.n, a.simbolo, a.nome.replace(/^Sala /, ''), a.pesquisa ? `${(S.pesquisa?.aprovadas || 0)} ideias` : `${(S.reporteres || []).reduce((s, r) => s + r.enviadas, 0)} entregas`, '', a.pesquisa ? `${(S.pesquisa?.testes || 0).toLocaleString('pt-BR')} testes` : `${(S.reporteres || []).length} repórteres`, a.cor);
+}
+
 /* ---------- equipe (organograma) ---------- */
 function equipe() {
   const O = $('org'); O.textContent = '';
@@ -305,7 +324,7 @@ function biblioteca() {
 }
 
 /* ---------- navegação ---------- */
-function render() { hud(); cotacoes(); kpis(); andaresUI(); equipe(); pesquisa(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
+function render() { hud(); cotacoes(); kpis(); andaresUI(); lado(); equipe(); pesquisa(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
   $('subMarca').textContent = `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · ${(S.pesquisa?.pessoas || []).length} pesquisadores · dinheiro fictício`; }
 function escolher(id, rolar) {
   if (!rb(id)) { if (id === 'dan') focar('dan'); return; }
@@ -314,7 +333,10 @@ function escolher(id, rolar) {
 }
 function limpar() { if (!sel) return; sel = null; cena?.marcar(); }
 addEventListener('keydown', e => { if (e.key === 'Escape') limpar(); });
-function focar(n) { foco = n || 0; andaresUI(); cena?.focar(foco); }
+function focar(n) { foco = n || 0; andaresUI(); lado(); cena?.focar(foco); }
+{ const lb = $('ladoBtn'), ld = $('lado'), abrir = v => { ld.classList.toggle('fechado', !v); lb.setAttribute('aria-expanded', String(v)); try { localStorage.setItem('ladoAberto', v ? '1' : '0'); } catch {} };
+  let ini = null; try { ini = localStorage.getItem('ladoAberto'); } catch {}
+  abrir(ini == null ? innerWidth >= 760 : ini === '1'); lb.onclick = () => abrir(ld.classList.contains('fechado')); }
 document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { modo = b.dataset.m; document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); hud(); });
 document.querySelectorAll('.abas button').forEach(b => b.onclick = () => focar(b.dataset.v === 'dan' ? 'dan' : 0));
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 4200); }
@@ -330,7 +352,7 @@ function conectar() {
   es.addEventListener('precos', e => {
     const d = JSON.parse(e.data); if (!S) return; Object.assign(S.precos, d); ultimoSinal = Date.now(); cotacoes();
     for (const r of robos()) if (r.qtd > 0 && S.precos[r.moedaPos]) { const p = S.precos[r.moedaPos]; r.aberto = r.qtd * p * 0.999 - r.qtd * r.custo / 0.999; r.abertoPct = p * 0.998001 / r.custo - 1; }
-    hud(); cena?.atualizarBaloes();
+    hud(); lado(); cena?.atualizarBaloes();
   });
   es.addEventListener('acao', e => {
     const d = JSON.parse(e.data), r = rb(d.robo); cena?.acao(d);
