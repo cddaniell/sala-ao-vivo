@@ -1,6 +1,7 @@
 // Pessoas de terno e móveis do escritório, feitos com formas simples (estilo low-poly).
 // Cada operador ganha aparência própria (pele, cabelo, terno) a partir do nome, e a gravata na cor dele.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const mats = new Map();
 export function M(cor, o = {}) {
@@ -124,6 +125,77 @@ export function pessoa(id, corGravata, o = {}) {
   return { g, tronco, cabeca, bracos, pernas, objetos, ap };
 }
 
+/* ---------- robô operador ---------- */
+// Robô "de brinquedo" feito no código: cabeçona arredondada com visor e olhos acesos, fones de ouvido, antena,
+// corpo na cor do operador. Usa as MESMAS articulações e medidas da pessoa (quadril, joelho, ombro, cotovelo),
+// por isso senta na cadeira, digita na mesa, anda e faz todas as poses na escala certa dos móveis e do prédio.
+const arred = (w, h, d, r) => G(`r${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 4, r));
+const TONS_ROBO = [0xeef0f4, 0xd9dde5, 0x2b2f3a, 0xf3efe6];
+export function robo(id, corOp, o = {}) {
+  const h = hash(id), g = new THREE.Group(), cor = new THREE.Color(corOp);
+  const casco = M(cor.getHex(), { roughness: 0.35, metalness: 0.15 });
+  const claro = M(TONS_ROBO[h % TONS_ROBO.length], { roughness: 0.4, metalness: 0.2 });
+  const junta = M(0x2a2d36, { roughness: 0.45, metalness: 0.6 });
+  const escuro = M(0x0b0d14, { roughness: 0.15, metalness: 0.4 });
+  const luz = M(0x7deeff, { emissive: 0x38d9ff, emissiveIntensity: 1.6, roughness: 0.3 });
+  const luzOp = M(cor.getHex(), { emissive: cor.getHex(), emissiveIntensity: 1.1, roughness: 0.3 });
+  // pernas: coxa e canela arredondadas, juntas escuras, pés grandes
+  const pernas = [-1, 1].map(s => {
+    const quadril = new THREE.Group(); quadril.position.set(s * 0.11, 0.55, 0); quadril.rotation.x = -Math.PI / 2; g.add(quadril);
+    malha(quadril, esfera(0.075), junta);
+    malha(quadril, arred(0.15, COXA - 0.04, 0.16, 0.05), claro, 0, -COXA / 2, 0);
+    const joelho = new THREE.Group(); joelho.position.y = -COXA; joelho.rotation.x = Math.PI / 2; quadril.add(joelho);
+    malha(joelho, esfera(0.068), junta);
+    malha(joelho, arred(0.14, 0.4, 0.15, 0.05), casco, 0, -0.25, 0);
+    malha(joelho, arred(0.17, 0.1, 0.28, 0.04), claro, 0, -CANELA + 0.05, 0.05);
+    return { quadril, joelho, s };
+  });
+  // tronco: barriga de junta, peito arredondado na cor do operador, painel com luzes
+  const tronco = new THREE.Group(); tronco.position.set(0, 0.6, 0); g.add(tronco);
+  malha(tronco, cilindro(0.15, 0.17, 0.14, 16), junta, 0, 0.06, 0);
+  malha(tronco, arred(0.46, 0.42, 0.32, 0.11), casco, 0, 0.33, 0);
+  malha(tronco, arred(0.26, 0.17, 0.03, 0.03), escuro, 0, 0.33, 0.16);
+  for (let i = 0; i < 3; i++) malha(tronco, esfera(0.022), i === 1 ? luzOp : luz, -0.07 + i * 0.07, 0.35, 0.177);
+  malha(tronco, caixa(0.18, 0.02, 0.012), luz, 0, 0.28, 0.176);
+  tronco.rotation.x = 0.08;
+  // cabeça: pescoço, cabeçona clara, visor escuro com olhos acesos, fones e antena
+  malha(tronco, cilindro(0.06, 0.08, 0.1, 12), junta, 0, 0.58, 0);
+  const cabeca = new THREE.Group(); cabeca.position.set(0, 0.79, 0.01); tronco.add(cabeca);
+  malha(cabeca, arred(0.5, 0.4, 0.42, 0.14), claro);
+  const visor = malha(cabeca, arred(0.4, 0.22, 0.06, 0.07), escuro, 0, 0.0, 0.195);
+  const olhos = [-1, 1].map(s => { const e = malha(cabeca, esfera(0.04), luz, s * 0.085, 0.01, 0.225); e.scale.set(1, 1.25, 0.4); e.castShadow = false; return e; });
+  malha(cabeca, caixa(0.07, 0.014, 0.01), luz, 0, -0.06, 0.226).castShadow = false; // sorriso
+  // fones de ouvido na cor do operador
+  const arco = malha(cabeca, new THREE.TorusGeometry(0.27, 0.025, 8, 24, Math.PI), junta, 0, 0.02, -0.02);
+  arco.rotation.z = 0;
+  for (const s of [-1, 1]) { const f = malha(cabeca, cilindro(0.11, 0.11, 0.08, 20), casco, s * 0.27, 0.0, 0); f.rotation.z = Math.PI / 2;
+    malha(cabeca, cilindro(0.06, 0.06, 0.02, 16), luzOp, s * 0.315, 0.0, 0).rotation.z = Math.PI / 2; }
+  const mic = malha(cabeca, cilindro(0.012, 0.012, 0.2, 6), junta, -0.25, -0.1, 0.1); mic.rotation.set(Math.PI / 2, 0, 0.5);
+  malha(cabeca, esfera(0.025), escuro, -0.2, -0.13, 0.19);
+  malha(cabeca, cilindro(0.01, 0.01, 0.14, 6), junta, 0.08, 0.26, -0.02);
+  const ponta = malha(cabeca, esfera(0.035), luzOp, 0.08, 0.34, -0.02); ponta.castShadow = false;
+  // braços: ombro redondo, antebraço na cor, mão-garra clara
+  const bracos = [-1, 1].map(s => {
+    const ombro = new THREE.Group(); ombro.position.set(s * 0.26, 0.47, 0); tronco.add(ombro);
+    malha(ombro, esfera(0.085), casco);
+    malha(ombro, arred(0.11, 0.24, 0.11, 0.045), claro, 0, -0.14, 0);
+    const cot = new THREE.Group(); cot.position.set(0, -0.28, 0); ombro.add(cot);
+    malha(cot, esfera(0.058), junta);
+    malha(cot, arred(0.12, 0.2, 0.12, 0.045), casco, 0, -0.12, 0);
+    const mao = malha(cot, esfera(0.06), claro, 0, -0.26, 0); mao.scale.set(1, 1.1, 0.85);
+    return { ombro, cot, s };
+  });
+  const mao = bracos[0].cot, objetos = {
+    papel: malha(mao, caixa(0.2, 0.01, 0.26), M(0xf4f1e8, { roughness: 0.9 }), 0, -0.3, 0.08),
+    copo: malha(mao, cilindro(0.035, 0.028, 0.09), M(0xf3f1ea), 0, -0.3, 0.05),
+    taco: malha(mao, cilindro(0.012, 0.02, 1.5), M(0xc8a165, { roughness: 0.5 }), 0, -0.3, 0.45),
+  };
+  objetos.taco.rotation.x = Math.PI / 2; objetos.papel.rotation.x = 0.4;
+  for (const k in objetos) { objetos[k].visible = false; objetos[k].castShadow = false; }
+  g.userData.detalhes = []; g.userData.olhos = olhos; g.userData.antena = ponta;
+  return { g, tronco, cabeca, bracos, pernas, objetos, robo: true };
+}
+
 // Poses: cada número é o ângulo alvo das articulações; a cena interpola suavemente.
 // mao: só a mão direita faz o gesto (a esquerda segue "resto"). em pé/sentado é decidido pela cena.
 export const POSES = {
@@ -137,6 +209,11 @@ export const POSES = {
   tv: { ombro: -0.35, cot: -1.6, abre: 0.5, cabeca: -0.05, tronco: 0 },
   beber: { ombro: -0.6, cot: -2.2, abre: 0.1, cabeca: -0.12, tronco: -0.02, mao: 1, resto: { ombro: 0.05, cot: -0.2 } },
   sinuca: { ombro: -1.25, cot: -0.35, abre: 0.05, cabeca: 0.25, tronco: 0.75 },
+  poquer: { ombro: -0.6, cot: -1.1, abre: 0.15, cabeca: 0.15, tronco: 0.12 },
+  pingue: { ombro: -0.9, cot: -0.9, abre: 0.3, cabeca: 0.1, tronco: 0.15, mao: 1, resto: { ombro: -0.2, cot: -0.6 } },
+  fliper: { ombro: -0.75, cot: -0.75, abre: 0.12, cabeca: 0.2, tronco: 0.12 },
+  deitar: { ombro: 0.1, cot: -1.6, abre: 0.5, cabeca: -0.3, tronco: -0.55 },
+  dancar: { ombro: -1.6, cot: -0.8, abre: 0.4, cabeca: -0.1, tronco: -0.05 },
   ler: { ombro: -0.8, cot: -1.25, abre: 0.06, cabeca: 0.3, tronco: 0.08, mao: 1, resto: { ombro: -0.6, cot: -1.2 } },
   entregar: { ombro: -1.3, cot: -0.4, abre: 0.05, cabeca: 0.05, tronco: 0.05, mao: 1, resto: { ombro: 0, cot: -0.25 } },
 };
@@ -159,7 +236,7 @@ export function textura(w, h) {
 }
 
 // Mesa com notebook, monitor lateral (tela visível para a câmera), caneca e luminária.
-export function mesa(pai, cor) {
+export function mesa(pai, cor, o = {}) {
   const g = new THREE.Group(); pai.add(g);
   const tampo = M(0x3a2c22, { roughness: 0.55 }), metal = M(0x1c1d22, { roughness: 0.4, metalness: 0.5 });
   malha(g, caixa(1.6, 0.05, 0.78), tampo, 0, 0.73, 0.62);
@@ -181,6 +258,7 @@ export function mesa(pai, cor) {
   const tl = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.4), new THREE.MeshBasicMaterial({ map: tela.t })); tl.position.z = 0.001; quadro.add(tl);
   // caneca e luminária
   malha(g, cilindro(0.035, 0.03, 0.09), M(0xf3f1ea), 0.48, 0.8, 0.5);
+  if (o.semLuminaria) return { g, tela, telaNb };
   malha(g, cilindro(0.06, 0.07, 0.02), metal, 0.62, 0.765, 0.85);
   const haste = malha(g, cilindro(0.01, 0.01, 0.4), metal, 0.62, 0.95, 0.85); haste.rotation.x = -0.3;
   malha(g, cilindro(0.03, 0.07, 0.08, 12), M(cor, { emissive: cor, emissiveIntensity: 0.5 }), 0.62, 1.12, 0.8);

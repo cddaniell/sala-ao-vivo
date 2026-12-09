@@ -360,3 +360,18 @@ tr.sel{background:rgba(245,197,66,.07)!important}
 .etLista{max-height:540px;overflow-y:auto;padding-right:2px}
 .etRobo{padding:6px 10px;margin-top:6px}
 @media(max-width:1320px) and (min-width:761px){.pausaBanner{top:auto;bottom:110px}}
+
+/* ---------- torre: legenda dos andares, linhas até o prédio e etiqueta da sala sob o mouse ---------- */
+.legendaTorre { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 4; pointer-events: auto; transition: opacity .3s; }
+.legendaTorre.fora { opacity: 0; pointer-events: none; }
+.legAndar { display: flex; align-items: center; gap: 8px; min-width: 210px; max-width: 260px; padding: 6px 10px 6px 6px; border-radius: 10px; border: 1px solid rgba(245, 197, 66, .28); background: rgba(10, 11, 22, .72); backdrop-filter: blur(6px); color: #eef0f6; font: 600 12.5px/1.25 "Inter Tight", sans-serif; text-align: left; cursor: pointer; }
+.legAndar:hover { border-color: #22e3ff; box-shadow: 0 0 0 1px #22e3ff55; }
+.legAndar b { flex: none; display: grid; place-items: center; width: 30px; height: 24px; border-radius: 6px; background: #f5c542; color: #16120a; font: 800 13px Sora, sans-serif; }
+.legAndar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legLinhas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.legLinhas polyline { fill: none; stroke: rgba(245, 197, 66, .55); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.dicaSala { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; opacity: 0; padding: 7px 10px; border-radius: 9px; background: rgba(6, 20, 28, .92); border: 1px solid #22e3ff; color: #eef0f6; font: 600 12.5px/1.35 "Inter Tight", sans-serif; display: flex; flex-direction: column; transition: opacity .15s; white-space: nowrap; }
+.dicaSala.on { opacity: 1; }
+.dicaSala b { font: 800 13px Sora, sans-serif; color: #7deeff; }
+@media (max-width: 1240px) { .legendaTorre, .legLinhas { display: none !important; } }
+@media (max-width: 760px) { .dicaSala { display: none; } }

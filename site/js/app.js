@@ -61,7 +61,7 @@ function kpis() {
 
 /* ---------- salas ---------- */
 const sala = n => (S?.andares || []).find(a => a.n === n);
-const nomeSala = n => n === 'a1' ? '2º andar · Operadores' : n === 'a0' ? 'Térreo · Pesquisa, notícias e descanso' : n === 'lounge' ? 'Lounge · Descanso' : n === 'reuniao' ? 'Sala de Reunião' : n === 'bib' ? 'Biblioteca' : n === 'dan' ? 'Sala do Fundador' : sala(n)?.nome || '';
+const nomeSala = n => n === 'a1' ? 'Andares 04 a 07 · Operadores' : n === 'a0' ? 'Andares 01 a 03 · Pesquisa, notícias e biblioteca' : n === 'lounge' ? 'Terraço · Descanso' : n === 'placar' ? 'Sala de Resultados' : n === 'reuniao' ? 'Sala de Reunião' : n === 'bib' ? 'Biblioteca' : n === 'dan' ? 'Sala do Fundador' : sala(n)?.nome || '';
 const contagem = a => a.pesquisa ? `${a.pesquisadores} pesquisadores · ${S.pesquisa?.aprovadas || 0} ideias aprovadas` : a.noticias ? `${a.reporteres} repórteres lendo notícias` : `${a.operando} operando · ${a.analisando || 0} analisando · ${a.vendoNoticias || 0} nas notícias · ${a.aguardando} aguardando${a.semSinal ? ' · ' + a.semSinal + ' sem sinal' : ''}`;
 function andaresUI() {
   const A = S?.andares || [];
@@ -73,12 +73,12 @@ function andaresUI() {
     b.onclick = () => { focar(a.n); scrollTo({ top: 0, behavior: 'smooth' }); }; C.append(b);
   });
   const fs = $('andarSel');
-  if (!fs.childElementCount) [[0, '⌂', 'Tudo'], ['a1', '2º', '2º andar: operadores'], ...A.filter(a => a.moeda || a.n === 4).map(a => [a.n, a.simbolo, a.nome]), ['dan', '♛', 'Sala do Fundador'], ['a0', 'T', 'Térreo: pesquisa, notícias e descanso'], ...A.filter(a => !a.moeda && a.n !== 4).map(a => [a.n, a.simbolo, a.nome]), ['bib', '❦', 'Biblioteca'], ['lounge', '☕', 'Lounge · Descanso'], ['reuniao', '▣', 'Sala de Reunião']].forEach(([n, sb, nome]) => {
+  if (!fs.childElementCount) [[0, '⌂', 'Torre inteira'], ['a1', '↑', 'Andares 04 a 07: operadores'], ...A.filter(a => a.moeda || a.n === 4).map(a => [a.n, a.simbolo, a.nome]), ['dan', '♛', 'Sala do Fundador'], ['placar', '▤', 'Sala de Resultados'], ['a0', '↓', 'Andares 01 a 03: pesquisa, notícias e biblioteca'], ...A.filter(a => !a.moeda && a.n !== 4).map(a => [a.n, a.simbolo, a.nome]), ['bib', '❦', 'Biblioteca'], ['lounge', '☕', 'Terraço · Descanso'], ['reuniao', '▣', 'Sala de Reunião']].forEach(([n, sb, nome]) => {
     const b = el('button', '', sb); b.dataset.n = n; b.title = nome; b.setAttribute('aria-label', nome); const a = sala(n); if (a) b.style.setProperty('--ac', a.cor); b.onclick = () => focar(n); fs.append(b); });
   fs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.n) === String(foco)));
   const a = sala(foco);
   $('andarNome').textContent = foco ? nomeSala(foco) : 'Escritório';
-  $('andarInfo').textContent = a ? contagem(a) : foco === 'dan' ? `Dan · Fundador · ${S.fundador?.equipe || 0} pessoas na equipe` : foco === 'lounge' ? `${robos().filter(r => r.atividade === 'noticias' && !(r.qtd > 0)).length} vendo notícias agora` : foco === 'a1' ? `${robos().length} operadores e a sala do Dan · escada rolante no átrio` : foco === 'a0' ? `${(S.pesquisa?.pessoas || []).length} pesquisadores · ${(S.reporteres || []).length} repórteres · lounge de descanso` : foco === 'reuniao' ? `meta: 90% de acerto · ${S.pesquisa?.aprovadas || 0} ideias aprovadas` : foco === 'bib' ? `${(S.pesquisa?.pessoas || []).filter(p => p.atividade === 'lendo').length} pesquisadores lendo agora` : `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · ${(S.pesquisa?.pessoas || []).length} pesquisadores · 1 fundador`;
+  $('andarInfo').textContent = a ? contagem(a) : foco === 'dan' ? `Dan · Fundador · ${S.fundador?.equipe || 0} pessoas na equipe` : foco === 'lounge' ? `${robos().filter(r => r.atividade === 'noticias' && !(r.qtd > 0)).length} vendo notícias agora` : foco === 'a1' ? `${robos().length} operadores · elevador no núcleo da torre` : foco === 'a0' ? `${(S.pesquisa?.pessoas || []).length} pesquisadores · ${(S.reporteres || []).length} repórteres · biblioteca e sala de reunião` : foco === 'placar' ? 'linha do dia de cada sala, no telão' : foco === 'reuniao' ? `meta: 90% de acerto · ${S.pesquisa?.aprovadas || 0} ideias aprovadas` : foco === 'bib' ? `${(S.pesquisa?.pessoas || []).filter(p => p.atividade === 'lendo').length} pesquisadores lendo agora` : `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · ${(S.pesquisa?.pessoas || []).length} pesquisadores · 1 fundador`;
   document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === (foco === 'dan' ? 'dan' : foco ? '' : 'tudo')));
 }
 

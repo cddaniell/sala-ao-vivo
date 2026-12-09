@@ -259,3 +259,29 @@ Especificação completa em `docs/PROMPT-PAINEL-OPERACIONAL.md`.
 - **Linha do dia**: tabela por sala com o fechado hoje, o em aberto, as operações e o acerto de hoje, os titulares e o total do escritório.
 - **Etapas**: Laboratório (sem backtest aprovado) → Reserva (provando ao vivo em treino) → Titular, além de Observação, Pausado e Desativado. No 3D, o selo do balão mostra a etapa. Os robôs continuam na sala do mercado deles.
 - **3D**: banner da pausa no palco (ativa, aviso prévio de até 60 min ou sem calendário). Os robôs pausados vão para a TV do lounge, e a TV mostra a faixa da pausa.
+
+## Cena 3D em torre (dezembro/2026)
+
+A cena virou uma torre noturna com 8 andares, vista de fora com a fachada aberta:
+
+| Andar | Salas |
+|---|---|
+| 01 | Sala de Reunião · Redação de Notícias |
+| 02 | Centro de Pesquisa |
+| 03 | Biblioteca · Laboratório |
+| 04 | Sala do Ouro · Sala BNB |
+| 05 | Sala Dogecoin · Sala Solana |
+| 06 | Sala Ethereum · Sala Bitcoin |
+| 07 | Sala do Fundador · Sala de Resultados (telão com a linha do dia de cada sala) |
+| 08 | Terraço · Descanso: piscina, bar, sinuca, pingue-pongue, pôquer, fliperamas, telão de notícias |
+
+- **Elevador:** fica no núcleo escuro à esquerda; quem muda de andar entra nele, em vez de usar a antiga escada rolante.
+- **Robôs:** os operadores são robôs feitos no código (`robo()` em `site/js/pessoas.js`), na cor de cada um, com visor, olhos acesos e fones. Usam as mesmas articulações das pessoas, por isso sentam na cadeira e cabem na mesa.
+- **Mesas:** cada mesa tem um monitor virado para a câmera com o realizado do dia (ou "sem posição aberta") e uma plaquinha de madeira com nome, estratégia e ativo.
+- **Navegação:**
+  - Na visão geral, a legenda dos andares à direita leva a cada sala.
+  - Passar o mouse sobre uma sala mostra o contorno ciano e uma etiqueta.
+  - Ao focar uma sala, os andares de cima somem.
+- **Em volta:** rua com carros, jardim com palmeiras e a cidade iluminada.
+- **Modelos de terceiros:** carros e árvores são CC0, dos kits Kenney e Quaternius (créditos em `site/modelos/LICENSE.txt`).
+- **Nada copiado:** nome, logotipo, personagens e marcas de terceiros não foram usados. O emblema do prédio é próprio.

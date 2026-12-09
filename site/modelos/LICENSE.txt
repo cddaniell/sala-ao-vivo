@@ -4,3 +4,8 @@ License: Creative Commons Zero (CC0 1.0 Universal - Public Domain Dedication)
 https://creativecommons.org/publicdomain/zero/1.0/
 
 You may use, modify, and redistribute these 3D models freely for personal or commercial projects without restriction.
+
+----------------------------------------------------------------------
+cidade/*.glb: cars and trees from Kenney (Car Kit, Nature Kit, City Kit)
+and Quaternius low-poly packs, as optimized in the @netforge/asset-library-files
+package. License: CC0 1.0 (public domain) — see cidade/CC0-1.0.txt.
