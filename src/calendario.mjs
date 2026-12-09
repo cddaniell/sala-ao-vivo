@@ -10,7 +10,7 @@ export async function buscarCalendario() {
     S.calendario = d.filter(e => ['USD', 'EUR', 'CNY', 'GBP', 'JPY', 'ALL'].includes(e.country) && ['High', 'Medium'].includes(e.impact))
       .map(e => ({ titulo: String(e.title || '').slice(0, 120), pais: e.country, t: new Date(e.date).toISOString(), impacto: e.impact === 'High' ? 'alto' : 'médio', previsao: e.forecast || '', anterior: e.previous || '' }))
       .filter(e => e.titulo && !isNaN(new Date(e.t)));
-    calendarioOk = true; log(`Calendário: ${S.calendario.length} eventos na semana.`);
+    S.calendarioT = Date.now(); calendarioOk = true; log(`Calendário: ${S.calendario.length} eventos na semana.`);
   } catch (e) { calendarioOk = false; log('Calendário falhou (sigo sem ele):', e.message); }
 }
 

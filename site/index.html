@@ -57,19 +57,26 @@
       <ul id="ladoSalas"></ul>
     </div>
   </aside>
+  <div class="pausaBanner" id="pausaBanner" role="status" aria-live="polite" hidden></div>
   <div class="carregando" id="carregando"><i></i>Montando o escritório...</div>
 </section>
 
 <section class="kpis" id="kpis" aria-label="Resumo"></section>
 
 <nav class="secoes" aria-label="Seções">
-  <a href="central.html">Central Ultra Max ▸</a><a href="#andares">Salas</a><a href="#equipe">Equipe</a><a href="#pesquisa">Pesquisa</a><a href="#placar">Placar</a><a href="#operador">Operador</a><a href="#conhecimento">Conhecimento</a><a href="#mercado">Mercado</a><a href="#biblioteca">Biblioteca</a><a href="#diario">Diário</a>
+  <a href="central.html">Central Ultra Max ▸</a><a href="#andares">Salas</a><a href="#etapas">Etapas</a><a href="#equipe">Equipe</a><a href="#pesquisa">Pesquisa</a><a href="#placar">Placar</a><a href="#operador">Operador</a><a href="#conhecimento">Conhecimento</a><a href="#mercado">Mercado</a><a href="#biblioteca">Biblioteca</a><a href="#diario">Diário</a>
 </nav>
 
 <main>
   <section class="faixa" id="andares">
     <h2>Salas <small>toque para ir até a sala</small></h2>
+    <div class="tabela linhaDia"><table><caption>Linha do dia <small id="linhaDiaSub"></small></caption><thead><tr><th>Sala</th><th>Fechado hoje</th><th>Em aberto</th><th>Hoje (total)</th><th>Operações hoje</th><th>Acerto hoje</th><th>Titulares</th></tr></thead><tbody id="linhaDia"></tbody><tfoot id="linhaDiaTotal"></tfoot></table></div>
     <div class="andares" id="cardsAndares"></div>
+  </section>
+
+  <section class="faixa" id="etapas">
+    <h2>Etapas <small>cada robô começa no laboratório e só vira titular quando passa no backtest e no registro ao vivo</small></h2>
+    <div class="etapas" id="etapasCols"></div>
   </section>
 
   <section class="faixa" id="equipe">
@@ -105,7 +112,7 @@
   </section>
 
   <section class="faixa grade" id="mercado">
-    <article class="cartao"><h3>Calendário econômico</h3><p class="sub">Quem tem "pausa no calendário" fica de fora de 10 min antes até 20 min depois dos eventos fortes dos EUA. Horário de Brasília.</p><div class="cal rolagem" id="calendario"></div></article>
+    <article class="cartao"><h3>Calendário econômico</h3><p class="sub">Pausa por notícia: em evento forte dos EUA, a sala inteira para as entradas novas de 10 min antes até 20 min depois (posições abertas seguem as próprias regras). Quem tem "pausa no calendário" no gene também fecha a posição. Horário de Brasília.</p><div class="cal rolagem" id="calendario"></div></article>
     <article class="cartao"><h3>Humor das notícias</h3><p class="sub">De −1 (pessimista) a +1 (otimista), pelas manchetes das últimas horas.</p><div class="humor" id="humor"></div><div class="noticias rolagem" id="noticias"></div></article>
   </section>
 

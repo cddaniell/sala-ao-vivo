@@ -13,7 +13,9 @@ import { REFERENCIAS, AREAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { r2, agoraISO, hojeBR } from './util.mjs';
 import { resumoPesquisa } from './pesquisa.mjs';
 import { rotear } from './central.mjs';
-import { ehTitular, registroAoVivo, resumoEscalacao } from './escalacao.mjs';
+import { ehTitular, registroAoVivo, resumoEscalacao, ESCALA } from './escalacao.mjs';
+import { estadoPausa } from './pausa.mjs';
+import { resultadosPorRobo, etapaDe, ETAPAS } from './painel.mjs';
 
 const situacao = r => Date.now() - tickMoeda[r.moedaPos || r.genoma.moeda] > 120000 ? 'sem sinal' : r.qtd > 0 ? 'operando' : r.atividade === 'analisando' ? 'analisando' : r.atividade === 'noticias' ? 'noticias' : 'aguardando';
 // Cargos pelo desempenho: quem fechou menos de 5 operações ainda é estagiário; os demais sobem pelo resultado acumulado.
@@ -28,8 +30,9 @@ const nomeFam = f => FAMILIAS[f]?.nome || f;
 
 import { contaDe } from './risco.mjs';
 export function resumo() {
-  const agora = Date.now(), hoje = hojeBR();
+  const agora = Date.now(), hoje = hojeBR(), res = resultadosPorRobo(agora), avs = S.escalacao?.avaliacao || [];
   const robos = S.robos.map(r => {
+    const av = avs.find(a => a.id === r.id), titular = ehTitular(r.id), mp = r.moedaPos || r.genoma.moeda;
     const pm = P[r.moedaPos], aberto = r.qtd > 0 && pm ? r2(r.qtd * pm * (1 - CFG.taxa) - r.qtd * r.custo / (1 - CFG.taxa)) : 0;
     const total = r.acertos + r.erros, ganhoMedio = r.acertos ? r.ganhos / r.acertos : 0, perdaMedia = r.erros ? r.perdas / r.erros : 0;
     return {
@@ -45,7 +48,11 @@ export function resumo() {
       freio: S.controle?.[r.id]?.estado === 'pausado' ? (S.controle[r.id].motivoPausa || 'pausado') : '', situacao: situacao(r), atividade: r.qtd > 0 ? 'operando' : (r.atividade || 'aguardando'), atividadeDet: r.atividadeDet || '',
       licoes: r.licoes.slice(-10), ultimoEstudo: r.ultimoEstudo, historico: r.historico.slice(-15), ultimoResultado: r.ultimoResultado,
       entrada: r.entrada ? { t: r.entrada.t, chance: r.entrada.chance, valor: r.entrada.valor } : null,
-      nota: r.notaEstudo || null, titular: ehTitular(r.id), aoVivo: registroAoVivo(r), treinoAberto: !!S.treino?.[r.id]?.pos,
+      resultados: { ...(res[r.id] || { dia: 0, semana: 0, mes: 0, n30: 0, acerto30: null, piorQueda30: 0 }), desdeInicio: r2(r.caixa + (r.qtd > 0 && pm ? r.qtd * pm : 0) - CFG.inicial) },
+      etapa: etapaDe({ titular, av, controle: S.controle?.[r.id], vagas: ESCALA.vagas }), faltaTitular: titular ? [] : (av?.motivos || ['aguardando a próxima escalação']).slice(0, 3),
+      atividadeT: r.atividadeT || null, precoIdadeS: tickMoeda[mp] ? Math.round((agora - tickMoeda[mp]) / 1000) : null,
+      porqueEntrou: r.qtd > 0 && r.entrada?.justificativa ? r.entrada.justificativa.slice(0, 4) : null,
+      nota: r.notaEstudo || null, titular, aoVivo: registroAoVivo(r), treinoAberto: !!S.treino?.[r.id]?.pos,
       cerebro: { n: r.cerebro.n, acerto: r.cerebro.acerto, base: r.cerebro.base, reais: r.cerebro.reais, ultimaChance: r.cerebro.ultimaChance, pesos: pesosNomeados(r.cerebro), aprendizados: aprendizados(r.cerebro) },
     };
   });
@@ -83,6 +90,7 @@ export function resumo() {
     diario: S.diario.slice(-60), noticias: S.noticias.slice(-30), ia: !!CFG.gemini, inicial: CFG.inicial,
     elite, familias, relatorio: S.ultimoRelatorio || null,
     escalacao: (({ robos, ...x }) => x)(resumoEscalacao()),
+    pausaNoticia: estadoPausa(agora), etapas: ETAPAS,
     memoria: { operacoes: MOEDAS.reduce((s, m) => s + (S.memoria.mercados[m]?.length || 0), 0) },
   };
 }

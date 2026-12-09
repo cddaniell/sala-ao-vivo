@@ -424,6 +424,17 @@ PAGINAS.risco = async () => {
   const bf = el('button', 'perigo', `Encerrar todas as posições abertas (${d.posicoes})`); bf.disabled = trava || !d.posicoes;
   bf.onclick = async () => { const c = prompt(`Isto vende a mercado (simulado) as ${d.posicoes} posições abertas. Digite ENCERRAR para confirmar:`); if (c !== 'ENCERRAR') return; const r = await acao('encerrar-posicoes', { confirmar: 'ENCERRAR' }); toast(`${r.encerradas} posições encerradas.`); rota(); };
   const ac = el('div', 'acoes'); ac.append(be, bf); if (trava) ac.append(el('span', 'trava', 'Informe o token em Configurações para usar os controles.'));
+  try {
+    const pz = await api('pausa-noticia'), hh = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+    const txt = !pz.ligada ? 'desligada (PAUSA_NOTICIA=0)' : pz.ativa ? `ATIVA: ${pz.evento.titulo} (EUA) até ${hh(pz.ate)}${pz.liberada ? ` · liberada por ${pz.liberada.ator}: ${pz.liberada.motivo}` : ''}` : !pz.calendario.ok ? 'calendário indisponível: a proteção não consegue agir' : pz.proxima ? `inativa · próxima: ${pz.proxima.titulo} às ${hh(pz.proxima.t)} (pausa começa em ${pz.proxima.emMin} min)` : 'inativa · nenhum evento forte dos EUA nas próximas 6 h';
+    const ap = el('div', 'acoes');
+    if (pz.ativa) {
+      const bl = el('button', pz.liberada ? 'ouro' : 'perigo', pz.liberada ? 'Reativar a pausa' : 'Liberar entradas durante esta pausa'); bl.disabled = trava;
+      bl.onclick = async () => { let motivo = ''; if (!pz.liberada) { motivo = prompt('Motivo da liberação (obrigatório, fica no livro). Vale só até o fim desta pausa:', ''); if (motivo === null) return; } await acao('pausa-noticia', { liberar: !pz.liberada, motivo }); toast(pz.liberada ? 'Pausa reativada.' : 'Entradas liberadas até o fim desta pausa.'); rota(); };
+      ap.append(bl);
+    }
+    p.append(cartao('Pausa por notícia', txt, el('p', 'sub', `Em evento forte dos EUA, a sala inteira para as entradas novas de ${pz.janela.antesMin} min antes até ${pz.janela.depoisMin} min depois. Posições abertas seguem as próprias regras. Calendário lido há ${pz.calendario.idadeMin ?? '—'} min.`), ap));
+  } catch {}
   p.append(cartao('Emergência', em.ativa ? `ATIVA desde ${dataHora(em.desde)} · ${em.motivo}` : 'inativa', el('p', 'sub', 'Suspender novas ordens NÃO fecha posições. Encerrar posições é uma ação separada e exige confirmação.'), ac));
   p.append(kpis([['Patrimônio total', usd(d.patrimonio), `capital inicial ${usd(d.capitalTotal, 0)}`], ['Exposição total', usd(d.exposicaoTotal), `${pc(d.exposicaoPct)} do patrimônio (limite ${d.limites.exposicaoTotalPct}%)`, d.exposicaoPct * 100 > d.limites.exposicaoTotalPct * 0.8 ? 'dn' : ''],
     ['Posições abertas', String(d.posicoes), `limite ${d.limites.posicoesMax}`], ['Resultado do dia (sala)', sgn(d.totais.plDia || 0), `limite de perda ${d.limites.perdaDiariaTotalPct}%`, cls(d.totais.plDia || 0)], ['Resultado da semana', sgn(d.totais.plSemana || 0), `limite ${d.limites.perdaSemanalTotalPct}%`, cls(d.totais.plSemana || 0)], ['Alavancagem', '1×', 'só mercado à vista']]));

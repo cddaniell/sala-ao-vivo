@@ -7,6 +7,7 @@ import { S, diario, licao, emitir, salvarLogo } from './estado.mjs';
 import { P } from './mercado.mjs';
 import { humorPara } from './noticias.mjs';
 import { eventoForte } from './calendario.mjs';
+import { vigiarPausa, pausadoPorNoticia, textoPausa } from './pausa.mjs';
 import { Indicadores, caracteristicas, CARACTERISTICAS } from './indicadores.mjs';
 import { sinal, leitura, FAMILIAS, gestaoEntrada } from './estrategias.mjs';
 import { prever, aprenderOnline, aprendizados, diagnostico } from './cerebro.mjs';
@@ -144,10 +145,10 @@ function regimesEvitados(id) {
 const avisos = {};
 const avisar = (chave, ms, f) => { const a = Date.now(); if (a - (avisos[chave] || 0) > ms) { avisos[chave] = a; f(); } };
 // atividade = o que o balão mostra
-const ativ = (r, a, det) => { r.atividade = a; r.atividadeDet = det; };
+const ativ = (r, a, det) => { if (r.atividade !== a || r.atividadeDet !== det) r.atividadeT = Date.now(); r.atividade = a; r.atividadeDet = det; };
 
 export function decidir() {
-  const agora = Date.now(), ev = eventoForte();
+  const agora = Date.now(), ev = eventoForte(), pausa = vigiarPausa(agora);
   I = {};
   for (const m of MOEDAS) if (S.velas[m].length > 3) I[m] = new Indicadores(S.velas[m].slice(-1600));
   atualizarPicos(); acompanharSaidas(); escalar();
@@ -182,6 +183,8 @@ export function decidir() {
     if (treino && treinoDe(r.id).pos) { ativ(r, 'analisando', `treino: posição virtual em ${NOME_MOEDA[treinoDe(r.id).pos.m]}`); r.status = 'treino (sem dinheiro)'; continue; }
     const m = g.moeda, p = P[m];
     if (!p || !I[m]) { ativ(r, 'aguardando', 'sem preço do mercado'); continue; }
+    // pausa por notícia (sala inteira): nenhuma entrada nova, nem no treino nem na observação; posição aberta segue as próprias regras
+    if (pausadoPorNoticia(m, agora, pausa)) { ativ(r, 'noticias', textoPausa(pausa)); r.status = 'pausa por notícia'; continue; }
     const espera = intervaloDe(r.id) * 1000;
     if (agora - r.ultimaOp < espera) { ativ(r, 'aguardando', `pausa de ${Math.ceil((espera - (agora - r.ultimaOp)) / 1000)} s entre operações`); continue; }
     // tempo gráfico maior: só decide quando fecha uma vela nova do tf da regra

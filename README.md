@@ -247,3 +247,15 @@ Hipóteses em teste (não são fatos): H1 a nota que premia acerto favorece alvo
 - Menos teste múltiplo: `ESTUDO_MIN` (padrão 60) e `TENTATIVAS` (padrão 24); cada troca de versão registra quantas variações foram testadas desde a anterior.
 - Central → Diagnóstico → **Estrutura e escalação**; APIs `/api/central/diagnostico/experimentos-estrutura` (calculado em segundo plano, cache de 30 min; `?forcar=1` recalcula) e `/api/central/diagnostico/candidatas-corte` (20+ operações e t < −2; só sugestão).
 - Limitação: com 7 dias de velas guardadas, 15 min dá ~670 velas e 1 h só ~168 por mercado; regras de 1 h fazem poucas operações e o rigor (30+) quase nunca é alcançável sem mais histórico.
+
+## Painel operacional: pausa por notícia, ficha completa, linha do dia e etapas (dezembro/2026)
+
+Especificação completa em `docs/PROMPT-PAINEL-OPERACIONAL.md`.
+
+- **Pausa por notícia (sala inteira, `src/pausa.mjs`)**: em evento de impacto alto dos EUA no calendário, nenhuma entrada nova (titular, treino ou observação) de 10 min antes até 20 min depois. Posições abertas seguem as próprias regras; sair nunca é bloqueado. Eventos fortes de outros países só aparecem como atenção. Com calendário indisponível ou com mais de 26 h, a pausa não age às cegas e avisa. Início, fim e liberações vão para o livro (`pausa-noticia`, `pausa-noticia-fim`, `pausa-noticia-liberada`, `pausa-noticia-reativada`).
+  - Desligar: `PAUSA_NOTICIA=0`. Janela: `PAUSA_ANTES_MIN` e `PAUSA_DEPOIS_MIN`.
+  - Liberar durante uma pausa: Central → Gestão de risco (token + motivo obrigatório; vale só até o fim daquela pausa). API: `POST /api/admin/pausa-noticia {liberar, motivo}`; leitura: `GET /api/central/pausa-noticia`.
+- **Ficha do robô**: resultado de hoje, 7 dias, 30 dias e desde o início, operações e acerto em 30 dias e pior queda. Tudo vem do livro, sem operações importadas. Abaixo de 30 operações aparece um aviso de amostra pequena. Também mostra a etapa com o que falta para virar titular, há quanto tempo está na situação atual, a idade do preço e por que entrou na posição aberta.
+- **Linha do dia**: tabela por sala com o fechado hoje, o em aberto, as operações e o acerto de hoje, os titulares e o total do escritório.
+- **Etapas**: Laboratório (sem backtest aprovado) → Reserva (provando ao vivo em treino) → Titular, além de Observação, Pausado e Desativado. No 3D, o selo do balão mostra a etapa. Os robôs continuam na sala do mercado deles.
+- **3D**: banner da pausa no palco (ativa, aviso prévio de até 60 min ou sem calendário). Os robôs pausados vão para a TV do lounge, e a TV mostra a faixa da pausa.

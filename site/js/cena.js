@@ -654,6 +654,8 @@ export async function criarCena(palco, api) {
     const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0b1d3a'); gr.addColorStop(1, '#050a14'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
     g.fillStyle = '#d62828'; g.fillRect(0, 0, W * 0.4, H * 0.12); g.fillStyle = '#fff'; g.font = `800 ${H * 0.07}px Sora`; g.fillText('JORNAL DA SALA', W * 0.02, H * 0.085);
     g.fillStyle = '#f5c542'; g.font = `700 ${H * 0.05}px Sora`; g.textAlign = 'right'; g.fillText('● AO VIVO', W * 0.98, H * 0.085); g.textAlign = 'left';
+    const pz = S?.pausaNoticia;
+    if (pz?.ativa && !pz.liberada) { g.fillStyle = '#f59e0b'; g.fillRect(W * 0.42, 0, W * 0.58, H * 0.12); g.fillStyle = '#16120a'; g.font = `800 ${H * 0.045}px Sora`; g.textAlign = 'right'; g.fillText(`PAUSA POR NOTÍCIA ATÉ ${pz.ateHora}`, W * 0.98, H * 0.08); g.textAlign = 'left'; }
     const n = ns[tvIdx % Math.max(1, ns.length)];
     if (n) { const v = +n.nota || 0; g.fillStyle = v > 0.1 ? verde : v < -0.1 ? verm : '#cbd5e1'; g.font = `800 ${H * 0.06}px Sora`; g.fillText(v > 0.1 ? '▲ NOTÍCIA POSITIVA' : v < -0.1 ? '▼ NOTÍCIA NEGATIVA' : '● NOTÍCIA NEUTRA', W * 0.03, H * 0.26);
       g.fillStyle = '#fff'; g.font = `700 ${H * 0.075}px "Inter Tight"`; const pal = T(n.resumo || n.titulo).split(' '); let ln = '', y = H * 0.4;
@@ -720,13 +722,13 @@ export async function criarCena(palco, api) {
     else if (r.qtd > 0) { estado = r.aberto >= 0 ? 'up' : 'dn'; valor = sgn(r.aberto); sub = `${pct(r.abertoPct)} · ${NM[r.moedaPos] || ''} em aberto`; }
     else if (r.situacao === 'sem sinal') { estado = 'esp'; valor = 'sem sinal'; sub = 'aguardando preço'; }
     else if (r.atividade === 'analisando') { estado = 'ana'; valor = 'analisando'; sub = r.atividadeDet || ''; }
-    else if (r.atividade === 'noticias') { estado = 'tv'; valor = 'vendo notícias'; sub = r.atividadeDet || ''; }
+    else if (r.atividade === 'noticias') { const pz = String(r.atividadeDet || '').startsWith('pausado pela notícia'); estado = 'tv'; valor = pz ? 'pausado pela notícia' : 'vendo notícias'; sub = pz ? String(r.atividadeDet).replace(/^pausado pela notícia: /, '') : r.atividadeDet || ''; }
     else { estado = 'esp'; valor = 'aguardando'; sub = r.atividadeDet || ''; }
-    const esc = p.tipo === 'robo' && r.titular != null ? (r.titular ? 'tit' : 'res') : '';
+    const esc = p.tipo === 'robo' ? ({ titular: 'tit', reserva: 'res', laboratorio: 'lab' }[r.etapa] || (r.etapa ? 'fora' : r.titular != null ? (r.titular ? 'tit' : 'res') : '')) : '';
     const chave = [estado, valor, sub, sel, r.cargo, esc].join('|'); if (chave === p.chave) return; p.chave = chave;
     b.className = 'balao ' + estado + (sel ? ' sel' : '') + (p.tipo === 'dan' ? ' dan' : '');
     b.textContent = '';
-    const n = el('span', 'bn'); n.append(el('i'), r.nome); if (r.cargo) n.append(el('em', '', ABREV[r.cargo] || r.cargo)); if (esc) { const e = el('em', 'esc ' + esc, esc === 'tit' ? '★' : 'treino'); e.title = esc === 'tit' ? 'Titular: opera com o dinheiro simulado da conta' : 'Reserva: treina sem dinheiro até provar que acerta mais do que erra'; n.append(e); }
+    const n = el('span', 'bn'); n.append(el('i'), r.nome); if (r.cargo) n.append(el('em', '', ABREV[r.cargo] || r.cargo)); if (esc) { const e = el('em', 'esc ' + esc, { tit: '★', res: 'reserva', lab: 'lab', fora: 'fora' }[esc]); e.title = { tit: 'Titular: opera com o dinheiro simulado da conta', res: 'Reserva: backtest aprovado, treina sem dinheiro até provar ao vivo', lab: 'Laboratório: regra ainda sem backtest aprovado no rigor', fora: 'Fora da escalação: observação, pausado ou desativado' }[esc]; n.append(e); }
     const bv = el('span', 'bv' + (estado === 'up' || estado === 'dn' || estado === 'flash' ? ' num' : ''), valor); if (estado === 'ana' || estado === 'tv' || estado === 'ent' || estado === 'pq') bv.append(el('b', 'pts'));
     b.append(n, bv, el('span', 'bp', T(sub).slice(0, 60)));
     b.title = `${r.nome}${r.cargo ? ' · ' + r.cargo : ''}: ${valor}${sub ? ' · ' + sub : ''}`;

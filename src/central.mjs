@@ -15,6 +15,7 @@ import { padroesDeErro, regimesRuins, CATEGORIAS } from './analise.mjs';
 import { estadoDe, contaDe, alterarControle, alterarRisco, alterarQualidade, reiniciarCiclo, emergencia, RISCO_PADRAO, ESTADOS } from './risco.mjs';
 import { encerrarTodas } from './operar.mjs';
 import { log, r2 } from './util.mjs';
+import { estadoPausa, liberarPausa } from './pausa.mjs';
 
 const inicio = Date.now();
 const nomeFam = f => FAMILIAS[f]?.nome.split(' (')[0] || f || '—';
@@ -285,6 +286,7 @@ export async function rotear(req, res, url) {
       if ((m = p.match(/^\/api\/admin\/robos\/([\w-]+)\/reiniciar$/))) { reiniciarCiclo(m[1], ator); return enviar({ ok: true }); }
       if (p === '/api/admin/risco') return enviar({ ok: true, limites: alterarRisco(b.mudancas || {}, ator) });
       if (p === '/api/admin/qualidade') return enviar({ ok: true, qualidade: alterarQualidade(b.mudancas || {}, ator) });
+      if (p === '/api/admin/pausa-noticia') return enviar({ ok: true, pausa: liberarPausa(!!b.liberar, ator, b.motivo) });
       if (p === '/api/admin/emergencia') { emergencia(!!b.ativa, ator, b.motivo); return enviar({ ok: true, emergencia: S.emergencia }); }
       if (p === '/api/admin/encerrar-posicoes') {
         if (b.confirmar !== 'ENCERRAR') return enviar({ erro: 'confirme digitando ENCERRAR' }, 400);
@@ -306,6 +308,7 @@ export async function rotear(req, res, url) {
   if (p === '/api/central/estrategias') return enviar(estrategias(q));
   if (p === '/api/central/inteligencia') return enviar(inteligencia());
   if (p === '/api/central/risco') return enviar(risco());
+  if (p === '/api/central/pausa-noticia') return enviar(estadoPausa());
   if (p === '/api/central/gerenciador') return enviar(gerenciador());
   if (p === '/api/central/sistema') return enviar(sistema());
   if (p === '/api/central/operacoes') return enviar(consultarOperacoes(q));

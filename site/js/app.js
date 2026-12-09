@@ -95,10 +95,65 @@ function lado() {
   };
   for (const a of (S.andares || []).filter(a => a.moeda || a.n === 4)) {
     const rs = robos().filter(r => r.andar === a.n), v = a.hoje + a.aberto, tit = rs.filter(r => r.titular).length;
-    linha(a.n, a.simbolo, a.nome.replace(/^Sala /, ''), sgn(v), cls(v), `${usd(a.patrimonio, 0)} · ${a.operando} em posição · ★ ${tit}/${rs.length}`, a.cor);
+    linha(a.n, a.simbolo, a.nome.replace(/^Sala (do |da )?/, ''), sgn(v), cls(v), `${usd(a.patrimonio, 0)} · ${a.operando} em posição · ★ ${tit}/${rs.length}`, a.cor);
   }
   const d = S.fundador; if (d) { const v = (d.hoje || 0) + (d.aberto || 0); linha('dan', '♛', 'Fundador', sgn(v), cls(v), `${usd(d.patrimonio, 0)} na empresa`, '#f5c542'); }
   for (const a of (S.andares || []).filter(a => !a.moeda && a.n !== 4)) linha(a.n, a.simbolo, a.nome.replace(/^Sala /, ''), a.pesquisa ? `${(S.pesquisa?.aprovadas || 0)} ideias` : `${(S.reporteres || []).reduce((s, r) => s + r.enviadas, 0)} entregas`, '', a.pesquisa ? `${(S.pesquisa?.testes || 0).toLocaleString('pt-BR')} testes` : `${(S.reporteres || []).length} repórteres`, a.cor);
+}
+
+/* ---------- pausa por notícia (banner no palco 3D) ---------- */
+const minutos = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+function pausaBanner() {
+  const B = $('pausaBanner'), p = S?.pausaNoticia; if (!B) return;
+  B.textContent = ''; B.className = 'pausaBanner';
+  if (!p || !p.ligada) { B.hidden = true; return; }
+  const linha = (cl, titulo, texto, extra) => { B.hidden = false; B.classList.add(cl); const ic = el('i', '', cl === 'ativa' ? 'II' : cl === 'aviso' ? '!' : '?'); const t = el('div'); t.append(el('b', '', titulo), el('span', '', texto)); if (extra) t.append(el('small', '', extra)); B.append(ic, t); };
+  if (p.ativa) {
+    const abertos = robos().filter(r => r.qtd > 0).map(r => `${r.nome} (${NM[r.moedaPos]})`);
+    linha('ativa', p.liberada ? 'Pausa por notícia · liberada pela administração' : 'Pausado pela notícia',
+      `${p.evento.titulo} (EUA) · entradas novas paradas até ${p.ateHora} · faltam ${minutos(p.ate - Date.now())}`,
+      p.liberada ? `Liberada: ${p.liberada.motivo}` : `${abertos.length ? 'Posições abertas seguem as próprias regras: ' + abertos.join(', ') : 'Nenhuma posição aberta'} · calendário conferido há ${p.calendario.idadeMin} min`);
+    if (!p.liberada) { const a = el('a', 'lib', 'Liberar (admin) ▸'); a.href = 'central.html'; a.title = 'A liberação exige o token da administração e um motivo, e fica registrada no livro'; B.append(a); }
+  } else if (!p.calendario.ok) linha('semcal', 'Calendário indisponível', 'A pausa por notícia não consegue agir até o calendário voltar.', p.calendario.idadeMin != null ? `Última leitura há ${minutos(p.calendario.idadeMin * 60000)}` : 'Ainda sem leitura');
+  else if (p.proxima && p.proxima.emMin <= 60) linha('aviso', `Próxima pausa em ${minutos(p.proxima.inicio - Date.now())}`, `${p.proxima.titulo} (EUA) às ${hora(p.proxima.t)}`, `A sala para as entradas novas ${p.janela.antesMin} min antes e volta ${p.janela.depoisMin} min depois`);
+  else B.hidden = true;
+}
+
+/* ---------- linha do dia: resultado de hoje por sala ---------- */
+function linhaDia() {
+  const C = $('linhaDia'), F = $('linhaDiaTotal'); if (!C) return; C.textContent = ''; F.textContent = '';
+  const tot = { f: 0, a: 0, n: 0, g: 0, tit: 0, rs: 0 };
+  for (const a of (S.andares || []).filter(a => a.moeda || a.n === 4)) {
+    const rs = robos().filter(r => r.andar === a.n), n = rs.reduce((s, r) => s + (r.fechadasHoje || 0), 0), g = rs.reduce((s, r) => s + Math.round((r.acertoHoje || 0) * (r.fechadasHoje || 0)), 0), tit = rs.filter(r => r.titular).length;
+    Object.assign(tot, { f: tot.f + a.hoje, a: tot.a + a.aberto, n: tot.n + n, g: tot.g + g, tit: tot.tit + tit, rs: tot.rs + rs.length });
+    const tr = el('tr'); tr.style.setProperty('--ac', a.cor); tr.onclick = () => { focar(a.n); scrollTo({ top: 0, behavior: 'smooth' }); };
+    const nm = el('td', 'sala'); nm.append(el('i', '', a.simbolo), a.nome.replace(/^Sala (do |da )?/, ''));
+    tr.append(nm, el('td', 'num ' + cls(a.hoje), sgn(a.hoje)), el('td', 'num ' + cls(a.aberto), sgn(a.aberto)), el('td', 'num ' + cls(a.hoje + a.aberto), sgn(a.hoje + a.aberto)), el('td', 'num', String(n)), el('td', 'num', n ? Math.round(g / n * 100) + '%' : '—'), el('td', 'num', `${tit}/${rs.length}`));
+    C.append(tr);
+  }
+  const tr = el('tr'); tr.append(el('td', 'sala', 'Escritório'), el('td', 'num ' + cls(tot.f), sgn(tot.f)), el('td', 'num ' + cls(tot.a), sgn(tot.a)), el('td', 'num ' + cls(tot.f + tot.a), sgn(tot.f + tot.a)), el('td', 'num', String(tot.n)), el('td', 'num', tot.n ? Math.round(tot.g / tot.n * 100) + '%' : '—'), el('td', 'num', `${tot.tit}/${tot.rs}`)); F.append(tr);
+  $('linhaDiaSub').textContent = `${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })} · toque numa sala para ir até ela`;
+}
+
+/* ---------- etapas: laboratório → reserva → titular ---------- */
+const NOME_ETAPA = { laboratorio: 'Lab', reserva: 'Reserva', titular: '★ Titular', observacao: 'Observação', pausado: 'Pausado', desativado: 'Desativado' };
+function etapasUI() {
+  const E = $('etapasCols'); if (!E) return; E.textContent = '';
+  const cols = [['laboratorio'], ['reserva'], ['titular'], ['observacao', 'pausado', 'desativado']];
+  for (const ks of cols) {
+    const rs = robos().filter(r => ks.includes(r.etapa)), info = S.etapas?.[ks[0]] || {}, c = el('div', 'etapa ' + ks[0]);
+    const h = el('h3'); h.append(ks.length > 1 ? 'Fora da escalação' : info.nome || ks[0], el('em', 'num', String(rs.length))); c.append(h, el('p', 'sub', ks.length > 1 ? 'Observação, pausados e desativados: treinam sem dinheiro ou estão desligados.' : info.desc || ''));
+    if (!rs.length) c.append(el('p', 'vazio', 'Ninguém aqui agora.'));
+    const lista = el('div', 'etLista'); c.append(lista);
+    rs.sort((a, b) => (b.aoVivo?.n || 0) - (a.aoVivo?.n || 0)).forEach(r => {
+      const b = el('button', 'etRobo'); b.style.setProperty('--c', r.cor); b.onclick = () => escolher(r.id, true);
+      const t = el('span', 'nm'); t.append(el('b', '', r.nome), el('small', '', `${sala(r.andar)?.simbolo || ''} ${sala(r.andar)?.nome.replace('Sala ', '') || ''} · v${r.versao}${ks.length > 1 ? ' · ' + NOME_ETAPA[r.etapa] : ''}`));
+      const n = Math.min(r.aoVivo?.n || 0, 10), br = el('div', 'barra'), i = el('i'); i.style.width = n * 10 + '%'; br.append(i); br.title = `${r.aoVivo?.n || 0} operações ao vivo na versão atual (mínimo 10)`;
+      b.append(t, br, el('p', '', r.etapa === 'titular' ? `Ao vivo: ${r.aoVivo?.n || 0} op · ${Math.round((r.aoVivo?.acerto || 0) * 100)}% acerto · fator ${num(r.aoVivo?.pf || 0, 2)}` : T(r.faltaTitular?.[0] || '')));
+      lista.append(b);
+    });
+    E.append(c);
+  }
 }
 
 /* ---------- equipe (organograma) ---------- */
@@ -189,7 +244,21 @@ function ficha() {
   const mini = el('div', 'mini');
   [['Patrimônio', usd(r.patrimonio), cls(r.patrimonio - (S.inicial || 1000))], ['Em aberto', r.qtd > 0 ? sgn(r.aberto) : '—', cls(r.aberto)], ['Acerto hoje', r.fechadasHoje ? `${Math.round(r.acertoHoje * 100)}% de ${r.fechadasHoje}` : '—', ''], ['Acerto total', r.taxaAcerto == null ? '—' : Math.round(r.taxaAcerto * 100) + '%', ''], ['Payoff', r.payoff == null ? '—' : r.payoff.toFixed(2).replace('.', ','), r.payoff == null ? '' : r.payoff >= 1.5 ? 'up' : r.payoff < 1 ? 'dn' : ''], ['Expectativa', r.expectativa == null ? '—' : sgn(r.expectativa), cls(r.expectativa || 0)]]
     .forEach(([a, b, k]) => { const d = el('div'); d.append(el('small', '', a), el('b', 'num ' + k, b)); mini.append(d); });
-  F.append(mini, el('div', 'k', 'Agora'), el('p', '', T(r.atividadeDet ? `${SIT[r.situacao]?.[1] || r.situacao}: ${r.atividadeDet}` : r.status)));
+  const rr = r.resultados || {};
+  const res = el('div', 'mini res');
+  [['Hoje', sgn(rr.dia || 0), cls(rr.dia || 0)], ['7 dias', sgn(rr.semana || 0), cls(rr.semana || 0)], ['30 dias', sgn(rr.mes || 0), cls(rr.mes || 0)], ['Desde o início', sgn(rr.desdeInicio || 0), cls(rr.desdeInicio || 0)],
+    ['Operações (30 d)', String(rr.n30 || 0), ''], ['Acerto (30 d)', rr.acerto30 == null ? '—' : Math.round(rr.acerto30 * 100) + '%', ''], ['Pior queda (30 d)', rr.piorQueda30 ? '−' + usd(rr.piorQueda30) : usd(0), rr.piorQueda30 ? 'dn' : '']]
+    .forEach(([a, b, k]) => { const d = el('div'); d.append(el('small', '', a), el('b', 'num ' + k, b)); res.append(d); });
+  F.append(el('div', 'k', 'Resultado (livro de registros, sem operações importadas)'), res);
+  if ((rr.n30 || 0) < 30) F.append(el('p', 'aviso', `Amostra pequena (${rr.n30 || 0} operações em 30 dias): o resultado ainda não prova nada.`));
+  const et = el('div', 'etapaFicha'); et.append(el('em', 'selo ' + (r.etapa || ''), NOME_ETAPA[r.etapa] || r.etapa || '—'));
+  if (r.etapa !== 'titular' && r.faltaTitular?.length) { const ul = el('ul'); r.faltaTitular.forEach(m => ul.append(el('li', '', T(m)))); et.append(el('span', '', 'Falta para virar titular:'), ul); }
+  else if (r.etapa === 'titular') et.append(el('span', '', `Opera com o dinheiro simulado da conta · ao vivo ${r.aoVivo?.n || 0} op, ${Math.round((r.aoVivo?.acerto || 0) * 100)}% de acerto`));
+  F.append(el('div', 'k', 'Etapa'), et);
+  F.append(mini, el('div', 'k', 'Agora'), el('p', '', T(r.atividadeDet ? (r.atividadeDet.startsWith('pausado pela notícia') ? r.atividadeDet : `${SIT[r.situacao]?.[1] || r.situacao}: ${r.atividadeDet}`) : r.status)));
+  { const seg = s => s == null ? '—' : s < 90 ? `${s} s` : `${Math.round(s / 60)} min`, dec = r.atividadeT ? Math.round((Date.now() - r.atividadeT) / 1000) : null, sem = r.precoIdadeS != null && r.precoIdadeS > 120;
+    F.append(el('p', 'idade' + (sem ? ' dn' : ''), `Situação desde ${seg(dec)} atrás · preço de ${NM[r.moedaPos || r.genoma?.moeda] || ''} de ${seg(r.precoIdadeS)} atrás${sem ? ' (sem sinal)' : ''}`)); }
+  if (r.porqueEntrou?.length) { const ul = el('ul', 'porque'); r.porqueEntrou.forEach(x => ul.append(el('li', '', T(x)))); F.append(el('div', 'k', 'Por que entrou'), ul); }
   if (r.freio) F.append(el('div', 'k', 'Freio de risco'), el('p', 'dn', T(r.freio)));
   F.append(el('div', 'k', 'Regra atual'), el('p', '', T(r.regras)));
   const cart = r.qtd > 0 ? `${(+r.qtd).toFixed(6)} ${NM[r.moedaPos]} comprado a ${precoFmt(r.moedaPos, r.custo)} · em aberto ${sgn(r.aberto)} (${pct(r.abertoPct)}) · caixa ${usd(r.caixa)}` : `Sem posição aberta · caixa ${usd(r.caixa)}`;
@@ -327,7 +396,7 @@ function biblioteca() {
 }
 
 /* ---------- navegação ---------- */
-function render() { hud(); cotacoes(); kpis(); andaresUI(); lado(); equipe(); pesquisa(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
+function render() { hud(); cotacoes(); kpis(); pausaBanner(); andaresUI(); linhaDia(); etapasUI(); lado(); equipe(); pesquisa(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
   $('subMarca').textContent = `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · ${(S.pesquisa?.pessoas || []).length} pesquisadores · dinheiro fictício`; }
 function escolher(id, rolar) {
   if (!rb(id)) { if (id === 'dan') focar('dan'); return; }
