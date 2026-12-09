@@ -4,7 +4,8 @@
 //
 // Para ser TITULAR o robô precisa, na versão atual da regra:
 //  1) backtest aprovado no rigor (ver rigor.mjs: 30+ operações, 12+ fora da amostra, acerto fora > 50%, fator de lucro ≥ 1,2);
-//  2) registro ao vivo (reais + treino) com pelo menos 10 operações, acerto > 50% e expectativa líquida positiva.
+//  2) registro ao vivo (reais + treino) com pelo menos 10 operações e expectativa líquida positiva; no objetivo "acerto" também acerto > 50%,
+//     no objetivo "lucro" fator de lucro ≥ 1,2.
 // Entre os que passam, ganham as vagas os de maior estatística t da expectativa (média ÷ erro padrão).
 import { CFG } from './config.mjs';
 import { S, diario } from './estado.mjs';
@@ -15,7 +16,7 @@ import { gestaoEntrada } from './estrategias.mjs';
 
 export const ESCALA = {
   vagas: process.env.TITULARES !== undefined ? +process.env.TITULARES : 10, // 0 = desliga a escalação (todos operam)
-  minOps: 10, minAcerto: 0.5, janela: 30, reavaliarMin: 10,
+  minOps: 10, minAcerto: 0.5, minPfLucro: 1.2, janela: 30, reavaliarMin: 10,
 };
 
 const T = () => (S.treino ||= {});
@@ -39,7 +40,8 @@ export function registroAoVivo(r) {
   const ops = [...reais, ...virt].sort((a, b) => a.t - b.t).slice(-ESCALA.janela);
   const n = ops.length, ganhos = ops.filter(o => o.pct > 0).length, media = n ? ops.reduce((s, o) => s + o.pct, 0) / n : 0;
   const dp = n > 1 ? Math.sqrt(ops.reduce((s, o) => s + (o.pct - media) ** 2, 0) / (n - 1)) : 0;
-  return { n, reais: ops.filter(o => o.real).length, virtuais: ops.filter(o => !o.real).length, acerto: n ? ganhos / n : 0, media, t: dp > 0 ? media / (dp / Math.sqrt(n)) : 0 };
+  const g = ops.filter(o => o.pct > 0).reduce((s, o) => s + o.pct, 0), p = -ops.filter(o => o.pct <= 0).reduce((s, o) => s + o.pct, 0);
+  return { n, reais: ops.filter(o => o.real).length, virtuais: ops.filter(o => !o.real).length, acerto: n ? ganhos / n : 0, media, pf: p > 0 ? g / p : (g > 0 ? 10 : 0), t: dp > 0 ? media / (dp / Math.sqrt(n)) : 0 };
 }
 
 export function avaliarRobo(r) {
@@ -48,7 +50,8 @@ export function avaliarRobo(r) {
   else if (!aprovada(r.notaEstudo)) motivos.push('backtest: ' + reprovacoes(r.notaEstudo)[0]);
   if (vivo.n < ESCALA.minOps) motivos.push(`ao vivo: só ${vivo.n} operações na versão ${r.versao} (mínimo ${ESCALA.minOps})`);
   else {
-    if (vivo.acerto <= ESCALA.minAcerto) motivos.push(`ao vivo: acerto ${Math.round(vivo.acerto * 100)}% (precisa passar de ${ESCALA.minAcerto * 100}%)`);
+    if (CFG.objetivo === 'lucro') { if (vivo.pf < ESCALA.minPfLucro) motivos.push(`ao vivo: fator de lucro ${vivo.pf.toFixed(2)} (mínimo ${ESCALA.minPfLucro})`); }
+    else if (vivo.acerto <= ESCALA.minAcerto) motivos.push(`ao vivo: acerto ${Math.round(vivo.acerto * 100)}% (precisa passar de ${ESCALA.minAcerto * 100}%)`);
     if (vivo.media <= 0) motivos.push(`ao vivo: expectativa ${(vivo.media * 100).toFixed(3)}% por operação (precisa ser positiva)`);
   }
   return { id: r.id, nome: r.nome, versao: r.versao, apto: !motivos.length, motivos, vivo };
@@ -87,7 +90,7 @@ export function gerirTreino(r, p, s, agora = Date.now()) {
   if (p > q.topo) q.topo = p;
   if (agora - q.t < CFG.esperaEntreOps * 1000) return null;
   const g = r.genoma, x = p / q.entrada - 1, gs = q.gestao || { stop: g.stop, alvo: g.alvo };
-  const motivo = x >= gs.alvo / 100 ? 'alvo' : x <= -gs.stop / 100 ? 'stop' : g.trail > 0.01 && q.topo > q.entrada && p <= q.topo * (1 - g.trail / 100) ? 'stop móvel' : q.m !== g.moeda ? 'troca de mercado pelo estudo' : s === -1 ? 'sinal de saída' : null;
+  const motivo = x >= gs.alvo / 100 ? 'alvo' : x <= -gs.stop / 100 ? 'stop' : g.trail > 0.01 && q.topo > q.entrada && p <= q.topo * (1 - g.trail / 100) ? 'stop móvel' : q.m !== g.moeda ? 'troca de mercado pelo estudo' : s === -1 && g.saiSinal !== 0 ? 'sinal de saída' : null;
   if (!motivo) return null;
   const pct = p * (1 - custoIda()) * (1 - custoTaxa()) ** 2 / q.entrada - 1;
   const op = { pct: Math.round(pct * 1e6) / 1e6, t: agora, abriu: q.t, versao: q.versao, m: q.m, motivo };
@@ -99,6 +102,6 @@ export function gerirTreino(r, p, s, agora = Date.now()) {
 
 export function resumoEscalacao() {
   const e = S.escalacao || { titulares: [], avaliacao: [] };
-  return { vagas: ESCALA.vagas, criterios: ESCALA, titulares: e.titulares, t: e.t,
+  return { vagas: ESCALA.vagas, objetivo: CFG.objetivo, criterios: ESCALA, titulares: e.titulares, t: e.t,
     robos: (e.avaliacao || []).map(a => ({ ...a, titular: e.titulares.includes(a.id), treinoAberto: !!S.treino?.[a.id]?.pos })) };
 }

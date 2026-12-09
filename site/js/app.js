@@ -50,7 +50,7 @@ function kpis() {
   const itens = [
     ['Patrimônio da sala', usd(pat, 0), `${pct(pat / ini - 1)} desde o início`, cls(pat - ini)],
     ['Resultado de hoje', sgn(t.t), `${t.trades} operações · ${t.trades ? Math.round(t.ganhos / t.trades * 100) : 0}% com lucro`, cls(t.t)],
-    ['Acerto · meta 90%', ac + er ? Math.round(ac / (ac + er) * 100) + '%' : '—', `${ac} lucros · ${er} prejuízos${S.meta?.naMeta?.length ? ` · na meta: ${S.meta.naMeta.join(', ')}` : ''}`, ac + er ? (ac / (ac + er) >= 0.9 ? 'up' : '') : ''],
+    [S.meta?.objetivo === 'lucro' ? 'Acerto · objetivo: lucro' : 'Acerto · meta 90%', ac + er ? Math.round(ac / (ac + er) * 100) + '%' : '—', `${ac} lucros · ${er} prejuízos${S.meta?.naMeta?.length ? ` · na meta: ${S.meta.naMeta.join(', ')}` : ''}`, ac + er ? (ac / (ac + er) >= 0.9 ? 'up' : '') : ''],
     ['Líder', lider ? lider.nome : '—', lider ? `${usd(lider.patrimonio)} · ${lider.estrategia.split(' (')[0]}` : '', ''],
     ['Estudos feitos', String(S.estudos || 0), `próximo em ${S.proximoEstudoMin ?? '—'} min`, ''],
     ['Pesquisa', (S.pesquisa?.testes || 0).toLocaleString('pt-BR') + ' testes', `${S.pesquisa?.aprovadas || 0} ideias aprovadas · ${(S.memoria?.operacoes || 0).toLocaleString('pt-BR')} operações na memória`, ''],
@@ -125,7 +125,7 @@ function pesquisa() {
   const barra = (rot, v, sub) => { const d = el('div', 'mt'); const pc = v == null ? 0 : Math.round(v * 100); d.append(el('small', '', rot), el('b', 'num ' + (v != null && v >= m.alvo ? 'up' : ''), v == null ? '—' : pc + '%'));
     const b = el('i'); const f = el('span'); f.style.width = Math.min(100, pc) + '%'; b.append(f); const alvo = el('u'); alvo.style.left = Math.round((m.alvo || 0.9) * 100) + '%'; b.append(alvo); d.append(b, el('span', 'fraco', sub)); return d; };
   M.append(barra('Acerto de hoje', m.hoje, 'operações fechadas hoje'), barra('Acerto da semana', m.semana, 'últimos 7 dias'), barra('Acerto desde o início', m.geral, `${m.operacoes || 0} operações`),
-    (() => { const d = el('div', 'mt txt'); d.append(el('small', '', 'Meta do escritório'), el('b', '', '90% de acerto'), el('span', 'fraco', 'sem perder dinheiro no total: a nota de cada regra soma o lucro e a taxa de acerto, e a ideia só passa se ganhar nos trechos que nunca viu.')); return d; })());
+    (() => { const d = el('div', 'mt txt'); d.append(el('small', '', 'Meta do escritório'), el('b', '', m.objetivo === 'lucro' ? 'Lucro líquido' : '90% de acerto'), el('span', 'fraco', m.objetivo === 'lucro' ? 'expectativa positiva e fator de lucro ≥ 1,3 fora da amostra; acerto alto sozinho não basta.' : 'sem perder dinheiro no total: a nota de cada regra soma o lucro e a taxa de acerto, e a ideia só passa se ganhar nos trechos que nunca viu.')); return d; })());
   const pl = (n, um, v) => `${n} ${n === 1 ? um : v}`;
   $('pqSub').textContent = `${P.testes.toLocaleString('pt-BR')} testes · ${pl(P.aprovadas, 'aprovada', 'aprovadas')} · ${pl(P.reprovadas, 'reprovada', 'reprovadas')} · ${pl(P.errosNaFila, 'erro', 'erros')} na fila para estudar`;
   const G = $('pqGente'); G.textContent = '';

@@ -62,7 +62,7 @@ export function resumo() {
   const pesquisa = resumoPesquisa();
   const acertos = robos.reduce((s, r) => s + r.acertos, 0), erros = robos.reduce((s, r) => s + r.erros, 0);
   const d7 = Object.entries(S.dias).sort().slice(-7).reduce((o, [, v]) => ({ t: o.t + v.trades, g: o.g + (v.ganhos || 0) }), { t: 0, g: 0 });
-  const meta = { alvo: CFG.metaAcerto, geral: acertos + erros ? acertos / (acertos + erros) : null, operacoes: acertos + erros, semana: d7.t ? d7.g / d7.t : null,
+  const meta = { objetivo: CFG.objetivo, alvo: CFG.metaAcerto, geral: acertos + erros ? acertos / (acertos + erros) : null, operacoes: acertos + erros, semana: d7.t ? d7.g / d7.t : null,
     hoje: S.dias[hoje]?.trades ? (S.dias[hoje].ganhos || 0) / S.dias[hoje].trades : null,
     naMeta: robos.filter(r => r.acertos + r.erros >= 5 && r.taxaAcerto >= CFG.metaAcerto).map(r => r.nome) };
   const andares = ANDARES.map(a => {

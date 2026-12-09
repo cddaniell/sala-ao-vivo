@@ -69,6 +69,11 @@ export async function carregar() {
   S.reporteres = S.reporteres.filter(r => REPORTERES.some(b => b.id === r.id));
   prepararPesquisa();
   prepararRisco();
+  // migração (dez/2026): o estudo passou de 15 em 15 min para de hora em hora (menos teste múltiplo). Só troca se ainda estava no padrão antigo.
+  if (!S.migEstudo60) {
+    if (S.qualidade?.estudoMin === 15 && CFG.estudoMin !== 15) { delete S.qualidade.estudoMin; registrarEvento('migracao', { resumo: `Estudo passou de 15 em 15 min para ${CFG.estudoMin} min (padrão novo; ajustável no Gerenciador)`, dados: { antes: 15, depois: CFG.estudoMin } }); }
+    S.migEstudo60 = true;
+  }
   S.qualidade = { ...aplicarQualidade(S.qualidade || {}) };
   importarHistoricoAntigo();
 }

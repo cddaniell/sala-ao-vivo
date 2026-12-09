@@ -40,8 +40,12 @@ export const CFG = {
   decisaoSeg: 2,            // robôs avaliam o mercado a cada 2 s
   esperaEntreOps: 60,       // cada robô espera 60 s entre uma operação e outra
   noticiasMin: +process.env.NOTICIAS_MIN || 3,           // busca notícias a cada 3 min
-  estudoMin: 15,            // estudo a cada 15 min
-  tentativas: 48,           // variações testadas por operador em cada estudo
+  estudoMin: +process.env.ESTUDO_MIN || 60,  // estudo de hora em hora (era 15 min: testes demais = sobreajuste)
+  tentativas: +process.env.TENTATIVAS || 24,  // variações testadas por operador em cada estudo (era 48)
+  // objetivo da nota e do rigor: 'acerto' (original, bônus por taxa de acerto) ou 'lucro' (expectativa líquida e fator de lucro)
+  objetivo: process.env.OBJETIVO === 'lucro' ? 'lucro' : 'acerto',
+  tfLivre: process.env.TF_LIVRE === '1',      // o estudo pode mudar o tempo gráfico (gene tf) sozinho; desligado = só o administrador
+  saiSinalLivre: process.env.SAI_SINAL_LIVRE === '1', // o estudo pode desligar a saída por sinal sozinho
   metaAcerto: 0.9,          // objetivo do escritório: acertar 90% das entradas (sem perder dinheiro no total)
   pesoAcerto: 0.004,        // quanto a taxa de acerto pesa na nota de cada regra
   pesquisaSeg: 12,          // o Centro de Pesquisa roda um teste a cada 12 s

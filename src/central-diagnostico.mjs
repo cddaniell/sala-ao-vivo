@@ -11,7 +11,7 @@ import { Indicadores } from './indicadores.mjs';
 import { avaliar, simular } from './estudo.mjs';
 import { descreve, diferencas, FAMILIAS } from './estrategias.mjs';
 import { hojeBR, r2 } from './util.mjs';
-import { aprovada, acertoFora, descricaoRigor } from './rigor.mjs';
+import { aprovada, acertoFora, descricaoRigor, reprovacoes, pfFora, pBinomial } from './rigor.mjs';
 import { resumoEscalacao } from './escalacao.mjs';
 
 /* ---------- auditoria do processo de aprovação (versões e ideias) ---------- */
@@ -105,6 +105,8 @@ const TIPOS_EXP = {
   custos: { nome: 'Cenários de custo', justificativa: 'Medir quanto do resultado depende do custo simulado (taxa + slippage). Não muda a regra: mostra se a perda vem do custo.' },
   alvo: { nome: 'Alvo maior', justificativa: 'Com custo de ida e volta fixo, alvo maior exige acerto menor para empatar. Testa alvo 1,5× mantendo o stop.' },
   seletivo: { nome: 'Menos operações (filtro mais exigente)', justificativa: 'Testa exigir mais confiança do cérebro antes de entrar, reduzindo operações fracas.' },
+  'sem-sinal': { nome: 'Sem saída por sinal', justificativa: 'Hipótese H3: a saída pelo sinal da regra fecha posições cedo demais (79 operações, −US$ 87,69 em dez/2026). Testa deixar só alvo, stop e stop móvel fecharem a posição.' },
+  tempo: { nome: 'Tempo gráfico maior (15 min e 1 h)', justificativa: 'Hipótese H2: em velas de 1 min o movimento típico é menor que o custo de ida e volta (~0,3%). Testa a mesma regra em velas de 15 min e de 1 h.' },
   anterior: { nome: 'Versão anterior', justificativa: 'Testa a regra da versão anterior no mesmo período, para saber se a última troca piorou o robô.' },
 };
 function indicadoresDe(m) { const v = S.velas[m] || []; return v.length >= CFG.minimoVelasEstudo ? new Indicadores(v.slice(-CFG.velasEstudo)) : null; }
@@ -112,7 +114,7 @@ function genomaAnterior(id) {
   const evs = eventosEntre({ de: 0, tipos: ['versao-estrategia'], robo: id }, 50);
   const e = evs.at(-1); return e?.dados?.antes?.genoma ? { genoma: e.dados.antes.genoma, versao: e.dados.versaoAntes } : null;
 }
-const resumoAv = a => ({ nota: a.nota, retTreino: a.retA, retForaB: a.retB, retForaC: a.retC, trades: a.trades, tradesFora: a.tradesFora, acerto: a.acerto, quedaMax: a.quedaMax, pfTreino: a.pfA, pfForaB: a.pfB, pfForaC: a.pfC, bhB: a.bhB, bhC: a.bhC });
+const resumoAv = a => ({ expFora: a.expFora, tf: a.tf, nota: a.nota, retTreino: a.retA, retForaB: a.retB, retForaC: a.retC, trades: a.trades, tradesFora: a.tradesFora, acerto: a.acerto, quedaMax: a.quedaMax, pfTreino: a.pfA, pfForaB: a.pfB, pfForaC: a.pfC, bhB: a.bhB, bhC: a.bhC });
 export function rodarExperimento(id, tipo, ator) {
   const r = S.robos.find(x => x.id === id); if (!r) throw new Error('robô não encontrado');
   if (!TIPOS_EXP[tipo]) throw new Error('tipo de experimento inválido');
@@ -127,6 +129,8 @@ export function rodarExperimento(id, tipo, ator) {
   if (tipo === 'custos') { add(`${id}-v${r.versao}-custo0`, 'só a taxa (slippage 0)', g0, CFG.taxa); add(`${id}-v${r.versao}-custo2`, 'taxa + slippage de 0,02%', g0, CFG.taxa + 0.0002); }
   else if (tipo === 'alvo') { add(`${id}-v${r.versao}.x${S0.seq}`, `alvo ${g0.alvo}% → ${r2(g0.alvo * 1.5)}%`, { ...g0, alvo: r2(g0.alvo * 1.5) }); add(`${id}-v${r.versao}.y${S0.seq}`, `alvo ${g0.alvo}% → ${r2(g0.alvo * 2)}%`, { ...g0, alvo: r2(g0.alvo * 2) }); }
   else if (tipo === 'seletivo') add(`${id}-v${r.versao}.x${S0.seq}`, `confiança mínima ${g0.confianca} → ${r2(Math.max(0.55, g0.confianca + 0.1))}`, { ...g0, confianca: r2(Math.max(0.55, g0.confianca + 0.1)) });
+  else if (tipo === 'sem-sinal') add(`${id}-v${r.versao}.s${S0.seq}`, 'saída por sinal desligada (só alvo, stop e stop móvel)', { ...g0, saiSinal: 0 });
+  else if (tipo === 'tempo') { for (const tf of [15, 60]) if ((g0.tf || 1) !== tf) add(`${id}-v${r.versao}.t${tf}.${S0.seq}`, `tempo gráfico ${g0.tf || 1} min → ${tf} min`, { ...g0, tf }); }
   else { const ant = genomaAnterior(id); if (!ant) throw new Error('não há versão anterior registrada para este robô'); add(`${id}-v${ant.versao}`, `regra da versão ${ant.versao}`, ant.genoma); }
   // conclusão: exige melhora nos dois trechos fora da amostra, número mínimo de operações e não piorar a queda máxima
   for (const v of exp.variantes) {
@@ -135,6 +139,7 @@ export function rodarExperimento(id, tipo, ator) {
     if (!(a.retForaB > b.retForaB && a.retForaC > b.retForaC)) motivos.push('não melhorou nos dois trechos fora da amostra');
     if (a.quedaMax > b.quedaMax * 1.25 + 0.002) motivos.push('queda máxima maior');
     if (a.retTreino > 0 && a.retForaB <= 0 && a.retForaC <= 0) motivos.push('ganha no treino e perde fora: sinal de sobreajuste');
+    if (tipo === 'sem-sinal' || tipo === 'tempo') { const av = avaliar(v.genoma, I, [], v.custoPorLado); motivos.push(...reprovacoes(av).map(m => 'rigor: ' + m)); }
     v.aprovada = tipo !== 'custos' && !motivos.length;
     v.conclusao = tipo === 'custos' ? `Diagnóstico de custo: com ${(v.custoPorLado * 100).toFixed(2)}% por lado o retorno fora da amostra seria ${(a.retForaB * 100).toFixed(2)}% e ${(a.retForaC * 100).toFixed(2)}% (atual: ${(b.retForaB * 100).toFixed(2)}% e ${(b.retForaC * 100).toFixed(2)}%).`
       : v.aprovada ? 'Melhor que a original fora da amostra. Próximo passo: acompanhamento em dados novos (sombra) antes de qualquer promoção.' : 'Reprovada: ' + motivos.join('; ') + '.';
@@ -281,7 +286,66 @@ export function diagnosticoTexto() {
   L.push('', `APROVAÇÕES (${ap.dias} dias) — critério atual: ${ap.criterioAtual}`,
     `ideias: ${ap.ideias.testadas} testadas, ${ap.ideias.aprovadas} aprovadas; mediana de ${ap.ideias.aprovadasResumo.medianaOps} operações (${ap.ideias.aprovadasResumo.medianaFora} fora da amostra) por ideia aprovada; ${ap.ideias.aprovadasResumo.passariamNoRigor} passariam no critério atual`,
     `versões: ${ap.versoes.trocas} trocas; mediana de ${ap.versoes.resumo.medianaOps} operações (${ap.versoes.resumo.medianaFora} fora da amostra); acerto backtest médio ${P0(ap.versoes.resumo.acertoBacktestMedio)}; ${ap.versoes.resumo.passariamNoRigor} passariam no critério atual`);
+  const ee = experimentosEstrutura(), P1 = x => x == null ? '—' : (x * 100).toFixed(0) + '%';
+  L.push('', `COMPARATIVO DE ESTRUTURA (backtest fora da amostra, regra atual de cada robô; objetivo ativo: ${CFG.objetivo}):`);
+  if (ee.calculando) L.push('- ' + ee.texto);
+  else for (const c of ee.resumo) L.push(`- [${c.classe}] ${c.combo}: ${c.operacoesFora} op. fora (média ${c.mediaOperacoesFora}/robô) | acerto fora ${P1(c.acertoFora)} | expectativa ${c.expForaPct == null ? '—' : c.expForaPct.toFixed(3) + '%'}/op | lucro nos 2 trechos: ${c.robosLucroNosDoisTrechos}/${c.robos} | passam rigor acerto ${c.passamRigorAcerto}, lucro ${c.passamRigorLucro}${c.melhorQueAtualEm ? ' | melhor que o atual em ' + c.melhorQueAtualEm : ''} — ${c.leitura}`);
+  const cc = candidatasCorte();
+  L.push('', 'CANDIDATAS A CORTE (robô × ativo × família, 30 dias; corte = 20+ op e t < −2; decisão do administrador):', ...(cc.filter(x => x.n >= 10).slice(0, 12).map(x => `- ${x.corte ? 'CORTE? ' : ''}[${x.classe}] ${x.nome} ${x.ativo} ${x.familia}: ${x.n} op, US$ ${x.liquido}, média ${(x.mediaPct * 100).toFixed(3)}%, t=${x.t}`)), ...(cc.some(x => x.n >= 10) ? [] : ['- nenhuma combinação com 10+ operações']));
   return L.join('\n');
+}
+
+/* ---------- candidatas a corte: combinações robô × ativo × família que perdem de forma consistente (só sugestão) ---------- */
+export function candidatasCorte(dias = 30) {
+  const g = {};
+  for (const o of operacoesLeves({ de: Date.now() - dias * 864e5 })) { if (o.importada || o.resultado_pct == null) continue; (g[`${o.robo}|${o.ativo}|${o.estrategia}`] ||= []).push(o); }
+  const nomeR = id => S.robos.find(r => r.id === id)?.nome || id;
+  return Object.entries(g).map(([k, l]) => {
+    const [robo, ativo, familia] = k.split('|'), xs = l.map(o => o.resultado_pct), n = xs.length, m = media(xs);
+    const dp = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)) : 0, t = dp > 0 ? m / (dp / Math.sqrt(n)) : 0;
+    return { robo, nome: nomeR(robo), ativo, familia: FAMILIAS[familia]?.nome.split(' (')[0] || familia, n, liquido: r2(l.reduce((s, o) => s + o.resultado, 0)), mediaPct: m, t: Math.round(t * 100) / 100,
+      corte: n >= 20 && t < -2, classe: n < 20 ? 'insuficiente' : t < -2 ? 'evidencia' : 'hipotese' };
+  }).sort((a, b) => a.t - b.t);
+}
+
+/* ---------- comparativo de estrutura: objetivo × tempo gráfico × saída por sinal (backtest walk-forward, dados reais) ---------- */
+const COMBOS = [1, 15, 60].flatMap(tf => [1, 0].map(saiSinal => ({ tf, saiSinal, chave: `tf${tf}-${saiSinal ? 'com' : 'sem'}Sinal` })));
+let estrut = { t: 0, rodando: false, v: null, erro: null };
+async function calcularEstrutura() {
+  const t0 = Date.now(), tx = CFG.taxa + CFG.slippage, Is = {}, linhas = [];
+  for (const m of MOEDAS) Is[m] = indicadoresDe(m);
+  for (const r of S.robos) {
+    const I = Is[r.genoma.moeda]; if (!I) continue;
+    for (const c of COMBOS) {
+      const g = { ...r.genoma, p: { ...r.genoma.p }, tf: c.tf, saiSinal: c.saiSinal }, a = avaliar(g, I, [], tx, 'lucro');
+      linhas.push({ robo: r.id, nome: r.nome, combo: c.chave, tf: c.tf, saiSinal: c.saiSinal, trades: a.trades, tradesFora: a.tradesFora, ganhosFora: a.ganhosFora, acertoFora: acertoFora(a), expFora: a.expFora,
+        pfFora: pfFora(a), retB: a.retB, retC: a.retC, quedaMax: a.quedaMax, passaAcerto: aprovada(a, 'acerto'), passaLucro: aprovada(a, 'lucro') });
+    }
+    await new Promise(res => setImmediate(res)); // não trava as decisões ao vivo
+  }
+  const base = Object.fromEntries(linhas.filter(l => l.combo === 'tf1-comSinal').map(l => [l.robo, l]));
+  const resumo = COMBOS.map(c => {
+    const l = linhas.filter(x => x.combo === c.chave), tf = l.reduce((s, x) => s + x.tradesFora, 0);
+    const exp = tf ? l.reduce((s, x) => s + x.expFora * x.tradesFora, 0) / tf : null, ac = tf ? l.reduce((s, x) => s + x.ganhosFora, 0) / tf : null;
+    // teste do sinal pareado: entre os robôs que operaram nas duas, em quantos esta combinação teve expectativa fora da amostra maior que a atual (1 min, com sinal)
+    const pares = l.filter(x => base[x.robo] && x.tradesFora > 0 && base[x.robo].tradesFora > 0 && x.expFora !== base[x.robo].expFora), melhores = pares.filter(x => x.expFora > base[x.robo].expFora).length;
+    const p = pares.length ? pBinomial(melhores, pares.length) : 1, atual = c.chave === 'tf1-comSinal';
+    const classe = atual ? 'fato' : tf < 30 ? 'insuficiente' : p < 0.05 && tf >= 100 ? 'evidencia' : 'hipotese';
+    return { combo: c.chave, tf: c.tf, saiSinal: c.saiSinal, robos: l.length, operacoesFora: tf, mediaOperacoesFora: l.length ? r2(tf / l.length) : 0, acertoFora: ac, expForaPct: exp == null ? null : exp * 100,
+      robosLucroNosDoisTrechos: l.filter(x => x.retB > 0 && x.retC > 0).length, passamRigorAcerto: l.filter(x => x.passaAcerto).length, passamRigorLucro: l.filter(x => x.passaLucro).length,
+      melhorQueAtualEm: atual ? null : `${melhores} de ${pares.length} robôs (p = ${p.toFixed(3)})`, classe,
+      leitura: atual ? 'Configuração atual (medida).' : classe === 'insuficiente' ? 'Operações fora da amostra insuficientes para concluir.' : classe === 'evidencia' ? 'Diferença consistente entre os robôs no backtest fora da amostra (evidência, não prova: precisa confirmar ao vivo).' : 'Diferença não é consistente entre os robôs: hipótese em aberto.' };
+  });
+  return { geradoEm: Date.now(), segundos: Math.round((Date.now() - t0) / 100) / 10, custoPorLado: tx, velas: Object.fromEntries(MOEDAS.map(m => [m, Is[m]?.n || 0])),
+    metodo: 'Regra atual de cada robô, mudando só o tempo gráfico e a saída por sinal; walk-forward (50% treino, 25% + 25% fora da amostra) nas velas reais guardadas. O objetivo (acerto × lucro) não muda a simulação da regra atual: muda o que o rigor aprova (colunas passamRigorAcerto × passamRigorLucro).',
+    criterios: { acerto: descricaoRigor('acerto'), lucro: descricaoRigor('lucro') }, resumo, linhas };
+}
+export function experimentosEstrutura(forcar = false) {
+  if (!estrut.rodando && (forcar || !estrut.v || Date.now() - estrut.t > 30 * 60000)) {
+    estrut.rodando = true; estrut.erro = null;
+    calcularEstrutura().then(v => { estrut = { t: Date.now(), rodando: false, v, erro: null }; }).catch(e => { estrut.rodando = false; estrut.erro = e.message; });
+  }
+  return estrut.v ? { ...estrut.v, recalculando: estrut.rodando } : { calculando: true, erro: estrut.erro, texto: 'Calculando o comparativo em segundo plano (alguns segundos). Recarregue em instantes.' };
 }
 
 /* ---------- rotas ---------- */
@@ -295,6 +359,8 @@ export function rotasDiagnostico(p, q) {
   if (p === '/api/central/diagnostico/relatorios') return consultarEventos({ tipo: 'relatorio-diario', por: 30 });
   if (p === '/api/central/diagnostico/linha-do-tempo') return linhaDoTempo(q.t || Date.now());
   if (p === '/api/central/diagnostico/escalacao') return resumoEscalacao();
+  if (p === '/api/central/diagnostico/experimentos-estrutura') return experimentosEstrutura(q.forcar === '1');
+  if (p === '/api/central/diagnostico/candidatas-corte') return { dias: +q.dias || 30, criterio: '20+ operações e estatística t < −2 (perde de forma consistente). Só sugestão: cortar é decisão do administrador nos limites autorizados.', itens: candidatasCorte(+q.dias || 30) };
   if (p === '/api/central/diagnostico/aprovacoes') return auditoriaAprovacoes(+q.dias || 7);
   if (p === '/api/central/diagnostico/alertas') return { alertas: [...(S.alertas || [])].reverse() };
   return null;

@@ -10,6 +10,7 @@ import { pesoEvidencia } from './biblioteca.mjs';
 import { pct, num, gauss, sorteio, log } from './util.mjs';
 import { limitesAutorizados } from './risco.mjs';
 import { registrarEvento } from './livro.mjs';
+import { paraTf } from './velas.mjs';
 import { melhorQue, podeTrocar, aprovada, reprovacoes, descricaoRigor, acertoFora, RIGOR } from './rigor.mjs';
 
 const pausa = () => new Promise(r => setImmediate(r));
@@ -17,19 +18,22 @@ const feat = (I, i) => (I.fx ||= [])[i] ||= caracteristicas(I, i);
 
 // Simula a regra entre as velas ini e fim. Com "modelo", o cérebro filtra as entradas.
 // tx = custo por lado (taxa + slippage); o laboratório da central passa outros valores para testar cenários de custo.
-export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG.taxa + CFG.slippage) {
+// objetivo: 'acerto' (nota com bônus pela taxa de acerto, comportamento original) ou 'lucro' (só resultado líquido e queda).
+// Com o gene tf > 1 a regra roda em velas agregadas de tf minutos; ini/fim (em velas de 1 min) são convertidos na mesma proporção.
+export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG.taxa + CFG.slippage, objetivo = CFG.objetivo) {
+  if ((g.tf || 1) > 1 && !(I.tf > 1)) { const J = paraTf(I, g.tf), k = J.n / Math.max(1, I.n); ini = Math.floor(ini * k); fim = Math.min(J.n, Math.round(fim * k)); I = J; }
   const v = I.v, usaCerebro = modelo && g.confianca > 0.01;
-  let caixa = CFG.inicial, qtd = 0, custo = 0, topo = 0, sE = g.stop, aE = g.alvo, pico = CFG.inicial, queda = 0, trades = 0, ganhos = 0, xEnt = null, somaG = 0, somaP = 0;
+  let caixa = CFG.inicial, qtd = 0, custo = 0, topo = 0, sE = g.stop, aE = g.alvo, pico = CFG.inicial, queda = 0, trades = 0, ganhos = 0, xEnt = null, somaG = 0, somaP = 0, somaR = 0;
   const amostras = [];
   for (let i = Math.max(1, ini); i < fim; i++) {
     const p = v[i].c, s = sinal(g, I, i);
     if (qtd > 0) {
       if (p > topo) topo = p;
       const x = p / custo - 1;
-      const sai = x >= aE / 100 || x <= -sE / 100 || s === -1 || (g.trail > 0.01 && topo > custo && p <= topo * (1 - g.trail / 100));
+      const sai = x >= aE / 100 || x <= -sE / 100 || (s === -1 && g.saiSinal !== 0) || (g.trail > 0.01 && topo > custo && p <= topo * (1 - g.trail / 100));
       if (sai) {
         caixa += qtd * p * (1 - tx); const r = (p * (1 - tx) * (1 - tx)) / custo - 1;
-        trades++; if (r > 0) { ganhos++; somaG += r; } else somaP -= r;
+        trades++; somaR += r; if (r > 0) { ganhos++; somaG += r; } else somaP -= r;
         if (coletar && xEnt) amostras.push({ x: xEnt, y: r > 0 ? 1 : 0, r, t: v[i].t });
         qtd = 0;
       }
@@ -45,22 +49,26 @@ export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG
   const fimP = v[fim - 1]?.c || 0, ret = (caixa + qtd * fimP) / CFG.inicial - 1;
   // nota: resultado menos a queda máxima, com um bônus pela taxa de acerto (a meta do escritório é 90%)
   const acerto = trades ? ganhos / trades : 0;
-  const nota = ret - queda * 0.5 - (trades === 0 ? 0.002 : trades < 3 ? 0.0005 * (3 - trades) : 0) + (trades ? CFG.pesoAcerto * (acerto - 0.5) * Math.min(1, trades / 8) : 0);
+  const pena = trades === 0 ? 0.002 : trades < 3 ? 0.0005 * (3 - trades) : 0;
+  const notaAcerto = ret - queda * 0.5 - pena + (trades ? CFG.pesoAcerto * (acerto - 0.5) * Math.min(1, trades / 8) : 0);
+  const notaLucro = ret - queda * 0.5 - pena; // objetivo "lucro": sem bônus de acerto
+  const nota = objetivo === 'lucro' ? notaLucro : notaAcerto;
   const bh = v[fim - 1] && v[Math.max(1, ini)] ? v[fim - 1].c / v[Math.max(1, ini)].c - 1 : 0; // referência: comprar e segurar
-  return { ret, queda, trades, ganhos, nota, amostras, bh, pf: somaP > 0 ? somaG / somaP : (somaG > 0 ? Infinity : null) };
+  return { ret, queda, trades, ganhos, nota, notaAcerto, notaLucro, somaR, exp: trades ? somaR / trades : 0, tf: I.tf || 1, amostras, bh, pf: somaP > 0 ? somaG / somaP : (somaG > 0 ? Infinity : null) };
 }
 
 // Walk-forward em 3 trechos: A (50%) treina o cérebro; B (25%) e C (25%) validam o que nunca foi visto.
-export function avaliar(g, I, memoria = [], tx = CFG.taxa + CFG.slippage) {
+export function avaliar(g, I, memoria = [], tx = CFG.taxa + CFG.slippage, objetivo = CFG.objetivo) {
   const n = I.n, cA = Math.floor(n * 0.5), cB = Math.floor(n * 0.75);
-  const A = simular(g, I, 0, cA, null, g.confianca > 0.01, tx);
+  const A = simular(g, I, 0, cA, null, g.confianca > 0.01, tx, objetivo);
   let modelo = null;
   if (g.confianca > 0.01 && A.amostras.length + memoria.length >= 12) modelo = treinar([...A.amostras, ...memoria], null, { epocas: 4 });
-  const B = simular(g, I, cA, cB, modelo, false, tx), C = simular(g, I, cB, n, modelo, false, tx);
+  const B = simular(g, I, cA, cB, modelo, false, tx, objetivo), C = simular(g, I, cB, n, modelo, false, tx, objetivo);
   const trades = A.trades + B.trades + C.trades;
   return { a: A.nota, b: B.nota, c: C.nota, nota: (A.nota + B.nota + C.nota) / 3, trades, acerto: trades ? (A.ganhos + B.ganhos + C.ganhos) / trades : 0,
     retB: B.ret, retC: C.ret, bhB: B.bh, bhC: C.bh, quedaMax: Math.max(A.queda, B.queda, C.queda), tradesFora: B.trades + C.trades,
-    retA: A.ret, pfA: A.pf, pfB: B.pf, pfC: C.pf, ganhosFora: B.ganhos + C.ganhos };
+    retA: A.ret, pfA: A.pf, pfB: B.pf, pfC: C.pf, ganhosFora: B.ganhos + C.ganhos,
+    expFora: B.trades + C.trades ? (B.somaR + C.somaR) / (B.trades + C.trades) : 0, objetivo, tf: g.tf || 1, saiSinal: g.saiSinal !== 0 };
 }
 
 // Sorteio de Thompson (1933): famílias que vêm acertando mais são exploradas com mais frequência,
@@ -116,11 +124,15 @@ export async function estudar() {
       else if (i % 8 === 4 && elite.length) { const e = sorteio(elite); c = cruzar(melhor, e.g, lim); fonte = 'do hall da fama'; }
       else if (i % 12 === 6) c = aleatorio(lim, sorteio(lim.moedas), escolherFamilia(lim, melhor.moeda), melhor);
       else c = mutar(melhor, lim, forca, () => escolherFamilia(lim, melhor.moeda));
+      // tempo gráfico e saída por sinal só mudam pelo administrador (Laboratório), a não ser com TF_LIVRE / SAI_SINAL_LIVRE
+      if (!CFG.tfLivre) c.tf = r.genoma.tf || 1;
+      if (!CFG.saiSinalLivre) c.saiSinal = r.genoma.saiSinal === 0 ? 0 : 1;
       const n = avaliar(c, I[c.moeda], memDe({ id: r.id, genoma: c }, c.moeda));
       contarFamilia(c.moeda, c.estrategia, n.acerto * n.trades, (1 - n.acerto) * n.trades, 0.02);
       if (melhorQue(n, av)) { melhor = c; av = n; if (fonte) origem = fonte; ideiaUsada = ideia; }
     }
 
+    r.variacoesDesdeTroca = (r.variacoesDesdeTroca || 0) + CFG.tentativas; // para medir o teste múltiplo (chance de sobreajuste)
     const trocaBloqueada = melhor !== r.genoma && !podeTrocar(r);
     if (trocaBloqueada) { r.ultimoEstudo = `Estudo ${S.estudos}: achei uma variação aprovada no rigor, mas a última troca foi há menos de ${RIGOR.esperaTrocaH} h. Mantive a regra para juntar mais evidência ao vivo.`; melhor = r.genoma; av = at[r.id]; }
 
@@ -140,7 +152,8 @@ export async function estudar() {
       r.genomaAnterior = r.genoma; r.genoma = melhor; r.regras = descreve(melhor); r.versao++; r.versaoEm = Date.now();
       r.ultimoEstudo = `Estudo ${S.estudos}: testei ${CFG.tentativas} variações em ${horas} h de preço, notícias e calendário${origem ? ', com ideias ' + origem : ''}. Mudei ${dif}. Nota (média dos 3 trechos): ${pct(antes)} → ${pct(av.nota)}.`;
       registrarEvento('versao-estrategia', { ator: 'estudo', robo: r.id, resumo: `${r.nome}: versão ${r.versao - 1} → ${r.versao} (${dif})`, dados: { versaoAntes: r.versao - 1, versaoDepois: r.versao, mudancas: dif, origem: origem || 'mutação própria', ideia: ideiaUsada?.titulo || null,
-        antes: { genoma: at[r.id] && r.genomaAnterior, avaliacao: at[r.id] }, depois: { genoma: melhor, avaliacao: av }, criterio: descricaoRigor(), acertoFora: acertoFora(av), tradesFora: av.tradesFora, horas: +horas } });
+        antes: { genoma: at[r.id] && r.genomaAnterior, avaliacao: at[r.id] }, depois: { genoma: melhor, avaliacao: av }, criterio: descricaoRigor(), objetivo: CFG.objetivo, acertoFora: acertoFora(av), tradesFora: av.tradesFora, variacoesTestadas: r.variacoesDesdeTroca, horas: +horas } });
+      r.variacoesDesdeTroca = 0;
       licao(r, r.ultimoEstudo); diario(r.id, `Virei a versão ${r.versao}: ${dif}.${ideiaUsada ? ` Usei a ideia "${ideiaUsada.titulo}" ${artigo(ideiaUsada.autor)} ${ideiaUsada.autorNome}.` : ''}`); mudaram.push(r.nome);
       if (ideiaUsada && !ideiaUsada.adotadas.includes(r.nome)) ideiaUsada.adotadas.push(r.nome);
     } else if (!trocaBloqueada) r.ultimoEstudo = `Estudo ${S.estudos}: nenhuma das ${CFG.tentativas} variações passou no rigor (${RIGOR.minTrades}+ operações, ${RIGOR.minFora}+ fora da amostra, acerto fora > ${RIGOR.minAcertoFora * 100}%). Mantive a regra (nota ${pct(av.nota)}${aprovada(av) ? '' : '; a regra atual também não passa: ' + reprovacoes(av)[0]}).`;

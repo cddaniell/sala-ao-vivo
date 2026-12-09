@@ -16,6 +16,7 @@ import { analisar, regimesRuins } from './analise.mjs';
 import { autorizar, estadoDe, intervaloDe, registrarFechamento, registrarAbertura, atualizarPicos } from './risco.mjs';
 import { registrarOperacao, registrarEvento, operacoesLeves } from './livro.mjs';
 import { r2, r6, usd, pct, num, hojeBR } from './util.mjs';
+import { agregar } from './velas.mjs';
 import { escalar, ehTitular, treinoDe, abrirTreino, gerirTreino } from './escalacao.mjs';
 
 function registrarDia(r, res) {
@@ -27,6 +28,17 @@ function registrarDia(r, res) {
 const lembrar = (lista, item, max) => { lista.push(item); if (lista.length > max) lista.splice(0, lista.length - max); };
 const nomeFam = f => FAMILIAS[f]?.nome.split(' (')[0] || f;
 let I = {}; // indicadores da rodada atual
+// Indicadores em velas de tf minutos (só períodos já fechados). Refeitos apenas quando fecha uma vela nova.
+const cacheTf = {};
+function indTf(m, tf, agora) {
+  if (!tf || tf <= 1) return I[m];
+  const ms = tf * 60000, fechada = Math.floor(agora / ms) * ms - ms, k = m + ':' + tf, c = cacheTf[k];
+  if (c && c.fechada === fechada) return c.J;
+  const v = agregar(S.velas[m].slice(-(tf * 320)), tf, agora);
+  if (v.length < 3) return null;
+  const J = new Indicadores(v); J.tf = tf; cacheTf[k] = { fechada, J };
+  return J;
+}
 
 // Contribuição de cada característica para a pontuação do cérebro nesta entrada.
 const contribuicoes = (c, x) => !x || c.n < 20 ? [] : c.w.map((w, i) => ({ id: CARACTERISTICAS[i].id, nome: CARACTERISTICAS[i].nome, v: Math.round(w * x[i] * 1e4) / 1e4 }))
@@ -142,15 +154,16 @@ export function decidir() {
   for (const r of S.robos) {
     const g = r.genoma;
     // treino virtual (sem dinheiro): a posição virtual é gerida a cada rodada, como uma real
-    const tv = treinoDe(r.id).pos;
-    if (tv && P[tv.m] && I[tv.m]) gerirTreino(r, P[tv.m], sinal(g, I[tv.m], I[tv.m].n - 1), agora);
+    const tv = treinoDe(r.id).pos, Jtv = tv && I[tv.m] ? indTf(tv.m, g.tf, agora) : null;
+    if (tv && P[tv.m] && Jtv) gerirTreino(r, P[tv.m], sinal(g, Jtv, Jtv.n - 1), agora);
     if (r.qtd > 0) { // gestão da posição: nunca bloqueada pelo risco (sair sempre é permitido)
       const m = r.moedaPos, p = P[m]; if (!p || !I[m]) continue;
       if (p > r.topo) r.topo = p;
       if (r.entrada) { const ev2 = r.entrada.evo ||= { mfe: 0, mae: 0 }, dx = p / (r.entrada.precoMercado || r.custo) - 1; if (dx > ev2.mfe) { ev2.mfe = Math.round(dx * 1e6) / 1e6; ev2.tMfe = agora; } if (-dx > ev2.mae) { ev2.mae = Math.round(-dx * 1e6) / 1e6; ev2.tMae = agora; } }
       ativ(r, 'operando', '');
       if (agora - r.ultimaOp < CFG.esperaEntreOps * 1000) { r.status = `segurando ${NOME_MOEDA[m]} (${pct(p / r.custo - 1)})`; continue; }
-      const x = p / r.custo - 1, s = sinal(g, I[m], I[m].n - 1);
+      const Jp = indTf(m, g.tf, agora) || I[m];       // sinal de saída no tempo gráfico da regra; alvo e stop pelo preço ao vivo
+      const x = p / r.custo - 1, s = sinal(g, Jp, Jp.n - 1);
       const gs = r.entrada?.gestao || { stop: g.stop, alvo: g.alvo };   // stop/alvo definidos na entrada (fixos ou pelo ATR)
       if (x >= gs.alvo / 100) vender(r, p, 'alvo');
       else if (x <= -gs.stop / 100) vender(r, p, 'stop');
@@ -158,7 +171,7 @@ export function decidir() {
       else if (humorPara(m) < g.veto) vender(r, p, 'notícia ruim');
       else if (g.pausa >= 0.5 && ev) vender(r, p, 'evento do calendário');
       else if (m !== g.moeda) vender(r, p, 'troca de mercado pelo estudo');
-      else if (s === -1) vender(r, p, 'sinal de saída');
+      else if (s === -1 && g.saiSinal !== 0) vender(r, p, 'sinal de saída');
       else r.status = `segurando ${NOME_MOEDA[m]} (${pct(x)})`;
       continue;
     }
@@ -171,23 +184,31 @@ export function decidir() {
     if (!p || !I[m]) { ativ(r, 'aguardando', 'sem preço do mercado'); continue; }
     const espera = intervaloDe(r.id) * 1000;
     if (agora - r.ultimaOp < espera) { ativ(r, 'aguardando', `pausa de ${Math.ceil((espera - (agora - r.ultimaOp)) / 1000)} s entre operações`); continue; }
-    const i = I[m].n - 1, s = sinal(g, I[m], i);
+    // tempo gráfico maior: só decide quando fecha uma vela nova do tf da regra
+    const tf = g.tf || 1, J = indTf(m, tf, agora);
+    if (!J) { ativ(r, 'aguardando', `juntando velas de ${tf} min`); continue; }
+    const i = J.n - 1;
+    if (tf > 1) {
+      if (r.ultimaVelaTf === J.v[i].t) { ativ(r, 'aguardando', `esperando fechar a próxima vela de ${tf} min`); continue; }
+      r.ultimaVelaTf = J.v[i].t;
+    }
+    const s = sinal(g, J, i);
     if (r.noticiaAte > agora) ativ(r, 'noticias', r.noticiaDet || 'vendo as notícias');
     else if (g.pausa >= 0.5 && ev) ativ(r, 'noticias', `acompanhando: ${ev.titulo || 'evento forte no calendário'}`);
     else if (humorPara(m) < g.veto) ativ(r, 'noticias', `notícias ruins de ${NOME_MOEDA[m]} (humor ${num(humorPara(m), 2)})`);
-    else ativ(r, 'analisando', (estado === 'observacao' ? 'observando: ' : '') + (leitura(g, I[m], i) || `lendo ${NOME_MOEDA[m]}`));
+    else ativ(r, 'analisando', (estado === 'observacao' ? 'observando: ' : '') + (leitura(g, J, i) || `lendo ${NOME_MOEDA[m]}`));
     if (s !== 1 || r.caixa <= 5) {
       if (!r.status.startsWith('lendo') || Math.random() < 0.02) r.status = g.pausa >= 0.5 && ev ? 'pausa: evento forte' : humorPara(m) < g.veto ? 'notícias ruins, fora' : 'observando ' + NOME_MOEDA[m];
       continue;
     }
-    const x = caracteristicas(I[m], i), treinado = r.cerebro.n >= 20, chance = treinado ? prever(r.cerebro.w, x) : null;
+    const x = caracteristicas(J, i), treinado = r.cerebro.n >= 20, chance = treinado ? prever(r.cerebro.w, x) : null;
     r.cerebro.ultimaChance = chance;
     if (treinado && g.confianca > 0.01 && chance < g.confianca) {
       r.status = `cérebro vetou (${num(chance * 100, 0)} pts)`; ativ(r, 'analisando', `cérebro vetou: pontuação ${num(chance * 100, 0)}`);
       avisar('veto' + r.id, 15 * 60000, () => diario(r.id, `A regra mandou comprar ${NOME_MOEDA[m]}, mas a pontuação do meu cérebro foi ${num(chance * 100, 0)} (preciso de ${num(g.confianca * 100, 0)}). Fiquei de fora.`));
       continue;
     }
-    const reg = regimeEm(I[m], i, m);
+    const reg = regimeEm(I[m], I[m].n - 1, m);
     // aprendizado controlado: evita o regime em que este robô perde de forma estatisticamente clara (com exploração de 20%)
     const ruim = regimesEvitados(r.id).find(x => x.regime === reg.chave);
     if (ruim && Math.random() < 0.8) {
@@ -196,10 +217,10 @@ export function decidir() {
       continue;
     }
     const valorPedido = r2(r.caixa * g.tamanho / 100), h = humorPara(m);
-    const justificativa = [`${nomeFam(g.estrategia)}: ${leitura(g, I[m], i) || 'sinal de compra da regra'}`, `Regime: ${reg.rotulo}`, `Humor das notícias: ${num(h, 2)}`];
+    const justificativa = [`${nomeFam(g.estrategia)}: ${leitura(g, J, i) || 'sinal de compra da regra'}`, `Regime: ${reg.rotulo}`, `Humor das notícias: ${num(h, 2)}`];
     if (chance != null) justificativa.push(`Pontuação do cérebro: ${num(chance * 100, 0)} (mínimo exigido ${num(g.confianca * 100, 0)})`);
     if (treino) {
-      abrirTreino(r, m, p, agora, I[m]);
+      abrirTreino(r, m, p, agora, J);
       ativ(r, 'analisando', `treino: comprou ${NOME_MOEDA[m]} só no papel (${estado === 'pausado' ? 'pausado' : estado === 'observacao' ? 'em observação' : 'reserva'})`); r.status = 'treino (sem dinheiro)';
       continue;
     }
@@ -207,7 +228,7 @@ export function decidir() {
       avisar('obs' + r.id, 5 * 60000, () => registrarEvento('sinal-observado', { ator: r.id, robo: r.id, resumo: `${r.nome} (observação) compraria ${usd(valorPedido)} de ${NOME_MOEDA[m]} a ${p}`, dados: { preco: p, valor: valorPedido, justificativa, regime: reg } }));
       ativ(r, 'analisando', `observação: compraria ${NOME_MOEDA[m]} agora`); continue;
     }
-    const ge = gestaoEntrada(g, I[m], i);
+    const ge = gestaoEntrada(g, J, i);
     if (ge.modo === 'atr') justificativa.push(`Stop pelo ATR: ${num(ge.stop, 2)}% (${num(g.atr, 1)} × ATR de 15 min de ${num(ge.vol, 2)}%), alvo ${num(ge.alvo, 2)}%`);
     const ok = autorizar(r, { moeda: m, valor: valorPedido, preco: p, stopPct: ge.stop, alvoPct: ge.alvo, familia: g.estrategia, regime: reg });
     if (!ok.ok) {

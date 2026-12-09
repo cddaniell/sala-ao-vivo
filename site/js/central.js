@@ -591,7 +591,7 @@ const CLASSE = { fato: ['Fato comprovado', 'fato'], evidencia: ['Evidência obse
 const SIT = { degradando: ['Degradando', 'neg'], atencao: ['Atenção', 'pausado'], estavel: ['Estável', 'ativo'], 'amostra-pequena': ['Amostra pequena', 'imp'], 'sem-dados': ['Sem dados', 'imp'] };
 const SEVC = { 'Crítico': 'sev3', 'Importante': 'sev2', 'Atenção': 'sev1', 'Informativo': 'sev0' };
 const classe = c => { const [t, k] = CLASSE[c] || [c, 'insuf']; return el('span', 'cls ' + k, t); };
-const ABAS = [['visao', 'Visão geral'], ['robos', 'Robôs'], ['coletivo', 'Correlação'], ['tecnico', 'Auditoria técnica'], ['mercado', 'Mercado'], ['laboratorio', 'Laboratório'], ['versoes', 'Versões'], ['supervisor', 'Supervisor'], ['relatorio', 'Relatório diário'], ['tempo', 'Linha do tempo']];
+const ABAS = [['visao', 'Visão geral'], ['estrutura', 'Estrutura e escalação'], ['robos', 'Robôs'], ['coletivo', 'Correlação'], ['tecnico', 'Auditoria técnica'], ['mercado', 'Mercado'], ['laboratorio', 'Laboratório'], ['versoes', 'Versões'], ['supervisor', 'Supervisor'], ['relatorio', 'Relatório diário'], ['tempo', 'Linha do tempo']];
 function abasDiag(atual) {
   const n = el('nav', 'abas'); n.setAttribute('aria-label', 'Seções do diagnóstico');
   for (const [k, t] of ABAS) { const a = el('a', '', t); a.href = '#/diagnostico/' + k; if (k === atual) a.setAttribute('aria-current', 'page'); n.append(a); }
@@ -685,6 +685,21 @@ DIAGS.coletivo = async p => {
   g.append(cartao('Estratégias em comum', '', lst(c.comum.estrategias)), cartao('Ativos em comum', '', lst(c.comum.ativos, k => ATIVOS[k] || k)), cartao('Horários com perda em comum', '', lst(c.comum.horas)));
   p.append(g);
   p.append(cartao('Início da piora', c.simultaneo.n >= 3 ? `${c.simultaneo.n} robôs na mesma janela de 6 h` : 'sem início simultâneo relevante', tabela([{ t: 'Robô', v: x => linkDiag(x.id, x.nome) }, { t: 'Piora detectada a partir de', v: x => dataHora(x.t) }], c.inicios)));
+};
+DIAGS.estrutura = async p => {
+  const [e, esc, ap, cc] = await Promise.all([api('diagnostico/experimentos-estrutura'), api('diagnostico/escalacao'), api('diagnostico/aprovacoes'), api('diagnostico/candidatas-corte')]);
+  p.append(kpis([['Objetivo ativo', esc.objetivo === 'lucro' ? 'Lucro' : 'Acerto', esc.objetivo === 'lucro' ? 'expectativa e fator de lucro' : 'taxa de acerto (original)', ''],
+    ['Titulares', `${esc.titulares.length}/${esc.vagas}`, 'operam com o dinheiro simulado', esc.titulares.length ? 'up' : ''],
+    ['Em treino', String(esc.robos.length - esc.titulares.length), 'operações virtuais, sem dinheiro', ''],
+    ['Trocas de versão (7 dias)', String(ap.versoes.trocas), `${ap.versoes.resumo.passariamNoRigor} passariam no rigor atual`, '']]));
+  if (e.calculando) p.append(cartao('Comparativo de estrutura', 'calculando', el('p', 'sub', e.texto)));
+  else p.append(cartao('Comparativo de estrutura', 'regra atual de cada robô · só muda tempo gráfico e saída por sinal · backtest fora da amostra com velas reais',
+    el('p', 'sub', e.metodo), tabela([{ t: 'Classe', v: x => classe(x.classe) }, { t: 'Combinação', v: x => `${x.tf} min · ${x.saiSinal ? 'com' : 'sem'} saída por sinal` }, { t: 'Op. fora', v: x => `${x.operacoesFora} (${x.mediaOperacoesFora}/robô)` },
+      { t: 'Acerto fora', v: x => pc(x.acertoFora) }, { t: 'Expectativa/op', v: x => x.expForaPct == null ? '—' : x.expForaPct.toFixed(3).replace('.', ',') + '%' }, { t: 'Lucro nos 2 trechos', v: x => `${x.robosLucroNosDoisTrechos}/${x.robos}` },
+      { t: 'Passam no rigor (acerto · lucro)', v: x => `${x.passamRigorAcerto} · ${x.passamRigorLucro}` }, { t: 'Melhor que o atual', v: x => x.melhorQueAtualEm || '—' }, { t: 'Leitura', v: x => x.leitura }], e.resumo)));
+  p.append(cartao('Escalação', 'quem opera com dinheiro simulado e o que falta para os outros', tabela([{ t: '', v: x => x.titular ? '★' : '' }, { t: 'Robô', v: x => `${x.nome} v${x.versao}` }, { t: 'Ao vivo', v: x => `${x.vivo.n} op (${x.vivo.reais} reais, ${x.vivo.virtuais} treino)` }, { t: 'Acerto', v: x => pc(x.vivo.acerto) }, { t: 'Expectativa', v: x => (x.vivo.media * 100).toFixed(3).replace('.', ',') + '%' }, { t: 't', v: x => x.vivo.t.toFixed(2) }, { t: 'O que falta', v: x => x.motivos.join('; ') || 'nada' }], [...esc.robos].sort((a, b) => (b.titular - a.titular) || (b.vivo.t - a.vivo.t)))));
+  p.append(cartao('Candidatas a corte', cc.criterio, tabela([{ t: 'Classe', v: x => classe(x.classe) }, { t: 'Robô', v: x => x.nome }, { t: 'Ativo', v: x => x.ativo }, { t: 'Família', v: x => x.familia }, { t: 'Operações', v: x => String(x.n) }, { t: 'Líquido', v: x => 'US$ ' + x.liquido }, { t: 't', v: x => String(x.t) }, { t: 'Corte?', v: x => x.corte ? 'candidata' : '—' }], cc.itens.slice(0, 30))));
+  p.append(cartao('Como as aprovações foram feitas (7 dias)', ap.criterioAtual, el('p', 'sub', `Ideias: ${ap.ideias.testadas} testadas, ${ap.ideias.aprovadas} aprovadas com mediana de ${ap.ideias.aprovadasResumo.medianaOps} operações (${ap.ideias.aprovadasResumo.medianaFora} fora da amostra); ${ap.ideias.aprovadasResumo.passariamNoRigor} passariam no rigor atual. Versões: ${ap.versoes.trocas} trocas, mediana de ${ap.versoes.resumo.medianaOps} operações (${ap.versoes.resumo.medianaFora} fora da amostra); ${ap.versoes.resumo.passariamNoRigor} passariam.`)));
 };
 DIAGS.tecnico = async p => {
   const d = await diag(), a = d.auditoria;

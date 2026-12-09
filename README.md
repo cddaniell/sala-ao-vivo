@@ -236,3 +236,14 @@ Auditoria com os dados reais mostrou sobreajuste: 200 trocas de versão em 19 h,
 - **Escalação** (`src/escalacao.mjs`): só até 10 titulares (`TITULARES`, 0 desliga) operam com o dinheiro simulado. Titular = backtest aprovado no rigor + registro ao vivo da versão atual (reais + treino) com 10+ operações, acerto > 50% e expectativa positiva; ranking pela estatística t. Os demais fazem **treino** (operações virtuais com os mesmos sinais, saídas e custos, sem dinheiro; evento `treino-op`) até provar. Reavaliada a cada 10 min (evento `escalacao`). Posições abertas nunca são abandonadas.
 - APIs: `/api/central/diagnostico/escalacao`, `/api/central/diagnostico/aprovacoes`; o `diagnostico.txt` traz as duas seções.
 - 3D: barra lateral com todas as salas e valores; ★ titular / "treino" no balão; detalhe fino das pessoas quando a câmera chega perto (zoom até 9×).
+
+## Estrutura: objetivo, tempo gráfico e saída por sinal (dezembro/2026)
+
+Hipóteses em teste (não são fatos): H1 a nota que premia acerto favorece alvo curto e stop largo; H2 em velas de 1 min o movimento é menor que o custo de ida e volta (~0,3%); H3 a saída por sinal fecha cedo demais (79 operações, −US$ 87,69); H4 testes demais geram sobreajuste.
+
+- `OBJETIVO=lucro` (padrão `acerto`, o original): a nota deixa de dar bônus por acerto; o rigor troca "acerto fora > 50%" por "expectativa líquida fora da amostra > 0 e fator de lucro ≥ 1,3"; a escalação passa a exigir fator de lucro ≥ 1,2 ao vivo.
+- Gene `tf` (1, 15 ou 60 min; padrão 1): a regra roda em velas agregadas só de períodos fechados (`src/velas.mjs`); ao vivo a entrada só é decidida no fechamento de cada vela; alvo e stop seguem o preço ao vivo. O estudo só muda o tf com `TF_LIVRE=1`; fora isso, só pelo Laboratório (experimento "Tempo gráfico maior" + PROMOVER).
+- Gene `saiSinal` (padrão 1): com 0, só alvo, stop e stop móvel fecham a posição (estudo, ao vivo e treino). O estudo só muda com `SAI_SINAL_LIVRE=1`; fora isso, Laboratório ("Sem saída por sinal" + PROMOVER).
+- Menos teste múltiplo: `ESTUDO_MIN` (padrão 60) e `TENTATIVAS` (padrão 24); cada troca de versão registra quantas variações foram testadas desde a anterior.
+- Central → Diagnóstico → **Estrutura e escalação**; APIs `/api/central/diagnostico/experimentos-estrutura` (calculado em segundo plano, cache de 30 min; `?forcar=1` recalcula) e `/api/central/diagnostico/candidatas-corte` (20+ operações e t < −2; só sugestão).
+- Limitação: com 7 dias de velas guardadas, 15 min dá ~670 velas e 1 h só ~168 por mercado; regras de 1 h fazem poucas operações e o rigor (30+) quase nunca é alcançável sem mais histórico.
