@@ -1,7 +1,7 @@
 // As 8 famílias de estratégia que os operadores podem usar, com parâmetros, sinal e descrição.
 // Sinal: 1 = entrar (comprar), -1 = sair, 0 = nada. Só compra (sem venda a descoberto), como no mercado à vista.
 import { clamp, gauss, sorteio, num } from './util.mjs';
-import { NOME_MOEDA } from './config.mjs';
+import { NOME_MOEDA, QUAL, custoIdaVoltaPct } from './config.mjs';
 import { BASE_FAMILIA } from './biblioteca.mjs';
 
 const fin = Number.isFinite;
@@ -82,10 +82,40 @@ export function sinal(g, I, i) {
   const d = clamp(g.noticias * h * 0.25, [-0.5, 0.5]);         // notícia boa deixa o operador mais disposto
   const s = FAMILIAS[g.estrategia].sinal(I, i, g.p, d);
   if (g.pausa >= 0.5 && x.e) return s === 1 ? 0 : -1;          // evento forte no calendário: fica de fora
+  if (s === 1 && QUAL.filtroTendencia && !tendenciaMaiorOk(I, i)) return 0; // só compra a favor da tendência maior
   return s;
 }
+// Tendência maior: preço acima da média longa e média subindo (comparada com 1/4 da janela atrás).
+// Como os robôs só compram, isto evita "comprar faca caindo" em mercado de queda.
+export function tendenciaMaiorOk(I, i) {
+  const n = QUAL.tendenciaJanela, m = I.get('ema', n), k = Math.max(5, Math.round(n / 4));
+  if (i < n || !fin(m[i]) || !fin(m[i - k])) return true;      // sem histórico suficiente: não bloqueia
+  return I.v[i].c > m[i] && m[i] > m[i - k];
+}
 
-const RISCO = ['alvo', 'stop', 'trail', 'tamanho', 'noticias', 'veto', 'pausa', 'confianca'];
+const RISCO = ['alvo', 'stop', 'trail', 'tamanho', 'noticias', 'veto', 'pausa', 'confianca', 'atr', 'rr'];
+// faixas de reserva para quem montar limites sem os genes novos (ex.: o Centro de Pesquisa)
+const LIM_RISCO = { atr: [0, 4], rr: [1.2, 4], trail: [0, 3], confianca: [0, 0.8] };
+
+// Stop e alvo de uma entrada. Com o gene "atr" ligado (>= 1), o stop acompanha a volatilidade:
+// stop = atr × ATR de 15 min (estimado pelo ATR das velas de 1 min × √15) e alvo = rr × stop.
+// Com "atr" = 0, vale o stop e o alvo fixos em % (como antes). Referência: Wilder (ATR) e a regra de alvo ≥ 2× o risco.
+export function volatilidade15(I, i) {
+  const a = I.get('atr', 60)[i], c = I.v[i]?.c;
+  return Number.isFinite(a) && c > 0 ? a / c * 100 * Math.sqrt(15) : null;
+}
+export function gestaoEntrada(g, I, i) {
+  const v = g.atr >= 1 ? volatilidade15(I, i) : null;
+  let ge;
+  if (!v) ge = { stop: g.stop, alvo: g.alvo, modo: 'fixo' };
+  else { const stop = clamp(g.atr * v, [0.08, 8]); ge = { stop, alvo: stop * (g.rr || 2), modo: 'atr', vol: Math.round(v * 1000) / 1000 }; }
+  // nenhum alvo ou stop menor do que os custos permitem: alvo pequeno perde mesmo acertando
+  const c = custoIdaVoltaPct(), minS = QUAL.stopMinCustos * c, minA = QUAL.alvoMinCustos * c;
+  if (ge.stop < minS) { ge.stop = minS; ge.ajustado = true; }
+  if (ge.alvo < minA) { ge.alvo = minA; ge.ajustado = true; }
+  ge.stop = Math.round(Math.min(ge.stop, 8) * 1000) / 1000; ge.alvo = Math.round(ge.alvo * 1000) / 1000;
+  return ge;
+}
 const faixa = (fam, k, lim) => { const sp = FAMILIAS[fam].params[k]; return sp.t === J ? [Math.max(sp.f[0], lim.jan[0]), Math.min(sp.f[1], lim.jan[1])] : sp.f; };
 const arred = (k, v, fam) => FAMILIAS[fam].params[k]?.t === J ? Math.round(v) : Math.round(v * 100) / 100;
 
@@ -104,8 +134,10 @@ export function normalizar(g, lim) {
   if (n.estrategia === 'cruzamento' && n.p.lenta <= n.p.rapida) n.p.rapida = Math.max(3, Math.round(n.p.lenta / 2));
   if (n.estrategia === 'donchian' && n.p.saida > n.p.entrada) n.p.saida = Math.max(3, Math.round(n.p.entrada / 2));
   if (n.estrategia === 'rsi' && n.p.venda <= n.p.compra + 5) n.p.venda = Math.min(90, n.p.compra + 20);
-  for (const k of RISCO) n[k] = Math.round(clamp(Number.isFinite(+n[k]) ? +n[k] : lim[k][0], lim[k]) * 100) / 100;
+  if (!Number.isFinite(+n.rr)) n.rr = 2;
+  for (const k of RISCO) { const fx = lim[k] || LIM_RISCO[k]; n[k] = Math.round(clamp(Number.isFinite(+n[k]) ? +n[k] : fx[0], fx) * 100) / 100; }
   n.pausa = n.pausa >= 0.5 ? 1 : 0;
+  n.atr = n.atr < 0.8 ? 0 : Math.max(1, n.atr);   // abaixo de 1 ATR o stop vira ruído: desliga e volta ao stop fixo
   if (n.confianca < 0.3 && lim.confianca[0] < 0.3) n.confianca = 0; // filtro fraco demais não serve para nada
   return n;
 }
@@ -123,7 +155,8 @@ export function mutar(g, lim, forca, escolherFamilia) {
   for (const k of RISCO) if (Math.random() < 0.35) {
     if (k === 'pausa') { if (Math.random() < 0.25) n.pausa = 1 - n.pausa; }
     else if (k === 'veto') n.veto += gauss() * 0.15;
-    else if (k === 'confianca' || k === 'trail') n[k] = n[k] ? n[k] * (1 + gauss() * forca) + gauss() * 0.03 : (Math.random() < 0.4 ? lim[k][0] + Math.random() * (lim[k][1] - lim[k][0]) * 0.6 : 0);
+    else if (k === 'atr') n.atr = n.atr ? (Math.random() < 0.12 ? 0 : n.atr * (1 + gauss() * forca)) : (Math.random() < 0.4 ? 1.2 + Math.random() * 1.8 : 0);
+    else if (k === 'confianca' || k === 'trail') n[k] = n[k] ? n[k] * (1 + gauss() * forca) + gauss() * 0.03 : (Math.random() < 0.4 ? (lim[k] || LIM_RISCO[k])[0] + Math.random() * ((lim[k] || LIM_RISCO[k])[1] - (lim[k] || LIM_RISCO[k])[0]) * 0.6 : 0);
     else n[k] = n[k] * (1 + gauss() * forca);
   }
   if (lim.moedas.length > 1 && Math.random() < 0.08) n.moeda = sorteio(lim.moedas);
@@ -144,7 +177,8 @@ export function cruzar(a, b, lim) {
 const nomeMercado = m => m === 'XAU' ? 'ouro (XAUUSD)' : m;
 export function descreve(g) {
   const f = FAMILIAS[g.estrategia];
-  return `${f.nome} em ${nomeMercado(g.moeda)}: ${f.texto(g.p)}. Usa ${num(g.tamanho)}% do caixa, alvo de ${num(g.alvo, 2)}% e stop de ${num(g.stop, 2)}%` +
+  const sa = g.atr >= 1 ? `stop de ${num(g.atr, 1)} ATR de 15 min (acompanha a volatilidade) e alvo de ${num(g.rr, 1)}× o stop` : `alvo de ${num(g.alvo, 2)}% e stop de ${num(g.stop, 2)}%`;
+  return `${f.nome} em ${nomeMercado(g.moeda)}: ${f.texto(g.p)}. Usa ${num(g.tamanho)}% do caixa, ${sa}` +
     `${g.trail > 0.01 ? `, com stop móvel de ${num(g.trail, 2)}% abaixo do topo` : ''}. Notícias pesam ${num(g.noticias)}x; com humor abaixo de ${num(g.veto, 2)} não compra.` +
     `${g.confianca > 0.01 ? ` O cérebro só libera a entrada com chance de acerto acima de ${num(g.confianca * 100, 0)}%.` : ''}` +
     `${g.pausa >= 0.5 ? ' Fica de fora em evento forte do calendário.' : ''}`;
@@ -156,8 +190,9 @@ export function diferencas(a, b) {
   if (a.estrategia !== b.estrategia) out.push(`estratégia ${FAMILIAS[a.estrategia].nome.split(' (')[0]} → ${FAMILIAS[b.estrategia].nome.split(' (')[0]}`);
   else for (const k of Object.keys(b.p)) if (a.p[k] !== b.p[k]) out.push(`${ROTULO[k] || k} ${FAMILIAS[b.estrategia].params[k]?.t === J ? jan(a.p[k]) : num(a.p[k], 2)} → ${FAMILIAS[b.estrategia].params[k]?.t === J ? jan(b.p[k]) : num(b.p[k], 2)}`);
   if (a.moeda !== b.moeda) out.push(`mercado ${NOME_MOEDA[a.moeda]} → ${NOME_MOEDA[b.moeda]}`);
-  const nome = { alvo: 'alvo', stop: 'stop', trail: 'stop móvel', tamanho: 'tamanho', noticias: 'peso das notícias', veto: 'limite de notícia ruim', pausa: 'pausa no calendário', confianca: 'confiança mínima' };
-  for (const k of Object.keys(nome)) if (a[k] !== b[k]) out.push(`${nome[k]} ${k === 'pausa' ? (a[k] ? 'sim' : 'não') : num(a[k], 2)} → ${k === 'pausa' ? (b[k] ? 'sim' : 'não') : num(b[k], 2)}`);
+  const nome = { alvo: 'alvo', stop: 'stop', trail: 'stop móvel', tamanho: 'tamanho', noticias: 'peso das notícias', veto: 'limite de notícia ruim', pausa: 'pausa no calendário', confianca: 'confiança mínima', atr: 'stop por ATR', rr: 'alvo ÷ stop' };
+  const vv = (k, x) => k === 'pausa' ? (x ? 'sim' : 'não') : k === 'atr' ? (x >= 1 ? num(x, 1) + ' ATR' : 'desligado') : num(x ?? 0, 2);
+  for (const k of Object.keys(nome)) if ((a[k] ?? 0) !== (b[k] ?? 0)) out.push(`${nome[k]} ${vv(k, a[k])} → ${vv(k, b[k])}`);
   return out.join(', ');
 }
 
@@ -167,4 +202,4 @@ export function migrarGenoma(g) {
   return { moeda: g.moeda, estrategia: g.tipo === 'reversao' ? 'reversao' : 'tendencia', p: { janela: g.janela, gatilho: g.gatilho },
     alvo: g.alvo, stop: g.stop, trail: 0, tamanho: g.tamanho, noticias: g.noticias, veto: g.veto, pausa: g.pausa || 0, confianca: 0 };
 }
-export const chaveGenoma = g => g.moeda + g.estrategia + Object.values(g.p).map(v => Math.round(v * 10)).join('.') + Math.round(g.alvo * 20) + Math.round(g.stop * 20);
+export const chaveGenoma = g => g.moeda + g.estrategia + Object.values(g.p).map(v => Math.round(v * 10)).join('.') + Math.round(g.alvo * 20) + Math.round(g.stop * 20) + (g.atr >= 1 ? 'a' + Math.round(g.atr * 10) + 'r' + Math.round((g.rr || 2) * 10) : '');

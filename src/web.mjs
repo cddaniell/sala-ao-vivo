@@ -26,6 +26,7 @@ function cargos(robos) {
 }
 const nomeFam = f => FAMILIAS[f]?.nome || f;
 
+import { contaDe } from './risco.mjs';
 export function resumo() {
   const agora = Date.now(), hoje = hojeBR();
   const robos = S.robos.map(r => {
@@ -39,7 +40,9 @@ export function resumo() {
       patrimonio: r2(r.caixa + (r.qtd > 0 && pm ? r.qtd * pm : 0)),
       ganhos: r.ganhos, perdas: r.perdas, acertos: r.acertos, erros: r.erros, operacoes: r.operacoes,
       taxaAcerto: total ? r.acertos / total : null, expectativa: total ? r2((r.ganhos - r.perdas) / total) : null,
-      ganhoMedio: r2(ganhoMedio), perdaMedia: r2(perdaMedia), situacao: situacao(r), atividade: r.qtd > 0 ? 'operando' : (r.atividade || 'aguardando'), atividadeDet: r.atividadeDet || '',
+      ganhoMedio: r2(ganhoMedio), perdaMedia: r2(perdaMedia), payoff: ganhoMedio && perdaMedia ? Math.round(ganhoMedio / perdaMedia * 100) / 100 : null,
+      ...(c => ({ fechadasHoje: c.fechadasDia || 0, acertoHoje: c.fechadasDia ? (c.acertosDia || 0) / c.fechadasDia : null, plHoje: r2(c.plDia || 0) }))(contaDe(r.id)),
+      freio: S.controle?.[r.id]?.estado === 'pausado' ? (S.controle[r.id].motivoPausa || 'pausado') : '', situacao: situacao(r), atividade: r.qtd > 0 ? 'operando' : (r.atividade || 'aguardando'), atividadeDet: r.atividadeDet || '',
       licoes: r.licoes.slice(-10), ultimoEstudo: r.ultimoEstudo, historico: r.historico.slice(-15), ultimoResultado: r.ultimoResultado,
       entrada: r.entrada ? { t: r.entrada.t, chance: r.entrada.chance, valor: r.entrada.valor } : null,
       nota: r.notaEstudo || null, titular: ehTitular(r.id), aoVivo: registroAoVivo(r), treinoAberto: !!S.treino?.[r.id]?.pos,

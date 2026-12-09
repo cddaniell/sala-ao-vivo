@@ -1,7 +1,7 @@
 // Estado da sala (carteiras, velas, notícias, memória, cérebros) e eventos ao vivo para o site.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { CFG, MOEDAS, ROBOS, REPORTERES } from './config.mjs';
+import { CFG, MOEDAS, ROBOS, REPORTERES, aplicarQualidade } from './config.mjs';
 import { agoraISO, log, usd } from './util.mjs';
 import { descreve, normalizar, migrarGenoma } from './estrategias.mjs';
 import { novoCerebro } from './cerebro.mjs';
@@ -69,6 +69,7 @@ export async function carregar() {
   S.reporteres = S.reporteres.filter(r => REPORTERES.some(b => b.id === r.id));
   prepararPesquisa();
   prepararRisco();
+  S.qualidade = { ...aplicarQualidade(S.qualidade || {}) };
   importarHistoricoAntigo();
 }
 

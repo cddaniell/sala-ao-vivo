@@ -9,7 +9,7 @@
 
 import { CFG } from './src/config.mjs';
 import { S, carregar, salvar, emitir } from './src/estado.mjs';
-import { aquecer, conectar, P } from './src/mercado.mjs';
+import { aquecer, conectar, completarHistorico, P } from './src/mercado.mjs';
 import { buscarNoticias } from './src/noticias.mjs';
 import { buscarCalendario, vigiarCalendario } from './src/calendario.mjs';
 import { buscarEstudosNovos } from './src/biblioteca.mjs';
@@ -37,6 +37,8 @@ prepararToken();
 registrarEvento('servidor-iniciado', { resumo: `Servidor iniciado no modo ${CFG.modo}`, dados: { modo: CFG.modo, node: process.version, taxa: CFG.taxa, slippage: CFG.slippage, versaoCodigo: versaoCodigo() } });
 await aquecer();
 conectar();
+setTimeout(seguro('memória longa', completarHistorico), 20000);           // completa 7 dias de histórico em segundo plano
+setInterval(seguro('memória longa', completarHistorico), 6 * 3600e3);  // e preenche buracos a cada 6 h
 seguro('notícias', buscarNoticias)(); seguro('calendário', buscarCalendario)();
 if (Date.now() - new Date(S.bibliotecaAtualizada || 0) > CFG.bibliotecaHoras * 3600e3) seguro('biblioteca', () => buscarEstudosNovos(S))();
 

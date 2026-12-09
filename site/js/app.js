@@ -149,19 +149,21 @@ function pesquisa() {
 const SIT = { operando: ['op', 'operando'], analisando: ['an', 'analisando'], noticias: ['nt', 'vendo notícias'], aguardando: ['ag', 'aguardando'], 'sem sinal': ['ss', 'sem sinal'] };
 function placar() {
   const tb = $('placarCorpo'); tb.textContent = '';
-  const hs = ['Operador', 'Cargo', 'Sala', 'Estratégia', 'Situação', 'Patrimônio', 'Em aberto', 'Acerto', 'Expectativa', 'Versão'];
+  const hs = ['Operador', 'Cargo', 'Sala', 'Estratégia', 'Situação', 'Patrimônio', 'Em aberto', 'Acerto hoje', 'Acerto total', 'Payoff', 'Expectativa', 'Versão'];
+  const pcAc = x => x == null ? '—' : Math.round(x * 100) + '%';
   [...robos()].sort((a, b) => b.patrimonio - a.patrimonio).forEach(r => {
     const tr = el('tr', r.id === fichaId ? 'sel' : ''), res = r.patrimonio - (S.inicial || 1000);
-    const cel = [null, r.cargo || '', `${sala(r.andar)?.simbolo || ''} ${(sala(r.andar)?.nome || '').replace('Sala ', '')}`, r.estrategia.split(' (')[0], null, usd(r.patrimonio), r.qtd > 0 ? sgn(r.aberto) : '—', r.taxaAcerto == null ? '—' : Math.round(r.taxaAcerto * 100) + '%', r.expectativa == null ? '—' : sgn(r.expectativa), 'v' + r.versao];
+    const cel = [null, r.cargo || '', `${sala(r.andar)?.simbolo || ''} ${(sala(r.andar)?.nome || '').replace('Sala ', '')}`, r.estrategia.split(' (')[0], null, usd(r.patrimonio), r.qtd > 0 ? sgn(r.aberto) : '—', r.fechadasHoje ? `${pcAc(r.acertoHoje)} (${r.fechadasHoje})` : '—', pcAc(r.taxaAcerto), r.payoff == null ? '—' : r.payoff.toFixed(2).replace('.', ','), r.expectativa == null ? '—' : sgn(r.expectativa), 'v' + r.versao];
     cel.forEach((v, i) => {
       const td = el('td', i > 4 ? 'num' : ''); td.dataset.l = hs[i];
       if (i === 0) { const a = el('span', 'av', iniciais(r.nome)); a.style.setProperty('--c', r.cor); td.append(a, el('b', '', r.nome)); }
-      else if (i === 4) { const [k, t] = SIT[r.situacao] || SIT.aguardando; td.append(el('span', 'etq ' + k, r.qtd > 0 ? `${t} · ${NM[r.moedaPos]}` : t)); }
+      else if (i === 4) { const [k, t] = r.freio && !(r.qtd > 0) ? ['ss', 'parado'] : SIT[r.situacao] || SIT.aguardando; const e = el('span', 'etq ' + k, r.qtd > 0 ? `${t} · ${NM[r.moedaPos]}` : t); if (r.freio) e.title = r.freio; td.append(e); }
       else td.textContent = v;
       if (i === 3 || i === 1) td.classList.add('fraco');
       if (i === 5 && cls(res)) td.classList.add(cls(res));
       if (i === 6 && r.qtd > 0 && cls(r.aberto)) td.classList.add(cls(r.aberto));
-      if (i === 8 && r.expectativa != null && cls(r.expectativa)) td.classList.add(cls(r.expectativa));
+      if (i === 9 && r.payoff != null) td.classList.add(r.payoff >= 1.5 ? 'up' : r.payoff < 1 ? 'dn' : 'fraco');
+      if (i === 10 && r.expectativa != null && cls(r.expectativa)) td.classList.add(cls(r.expectativa));
       tr.append(td);
     });
     tr.onclick = () => escolher(r.id, true); tb.append(tr);
@@ -185,9 +187,10 @@ function ficha() {
   F.append(h3, el('p', 'sub', `${r.cargo || ''} · ${sala(r.andar)?.nome || ''} · ${r.perfil}`));
   if (r.fala) F.append(el('p', 'fala', '"' + r.fala + '"'));
   const mini = el('div', 'mini');
-  [['Patrimônio', usd(r.patrimonio), cls(r.patrimonio - (S.inicial || 1000))], ['Em aberto', r.qtd > 0 ? sgn(r.aberto) : '—', cls(r.aberto)], ['Acerto', r.taxaAcerto == null ? '—' : Math.round(r.taxaAcerto * 100) + '%', ''], ['Expectativa', r.expectativa == null ? '—' : sgn(r.expectativa), cls(r.expectativa || 0)]]
+  [['Patrimônio', usd(r.patrimonio), cls(r.patrimonio - (S.inicial || 1000))], ['Em aberto', r.qtd > 0 ? sgn(r.aberto) : '—', cls(r.aberto)], ['Acerto hoje', r.fechadasHoje ? `${Math.round(r.acertoHoje * 100)}% de ${r.fechadasHoje}` : '—', ''], ['Acerto total', r.taxaAcerto == null ? '—' : Math.round(r.taxaAcerto * 100) + '%', ''], ['Payoff', r.payoff == null ? '—' : r.payoff.toFixed(2).replace('.', ','), r.payoff == null ? '' : r.payoff >= 1.5 ? 'up' : r.payoff < 1 ? 'dn' : ''], ['Expectativa', r.expectativa == null ? '—' : sgn(r.expectativa), cls(r.expectativa || 0)]]
     .forEach(([a, b, k]) => { const d = el('div'); d.append(el('small', '', a), el('b', 'num ' + k, b)); mini.append(d); });
   F.append(mini, el('div', 'k', 'Agora'), el('p', '', T(r.atividadeDet ? `${SIT[r.situacao]?.[1] || r.situacao}: ${r.atividadeDet}` : r.status)));
+  if (r.freio) F.append(el('div', 'k', 'Freio de risco'), el('p', 'dn', T(r.freio)));
   F.append(el('div', 'k', 'Regra atual'), el('p', '', T(r.regras)));
   const cart = r.qtd > 0 ? `${(+r.qtd).toFixed(6)} ${NM[r.moedaPos]} comprado a ${precoFmt(r.moedaPos, r.custo)} · em aberto ${sgn(r.aberto)} (${pct(r.abertoPct)}) · caixa ${usd(r.caixa)}` : `Sem posição aberta · caixa ${usd(r.caixa)}`;
   F.append(el('div', 'k', 'Carteira'), el('p', 'num', cart)); F.lastChild.style.whiteSpace = 'normal';

@@ -438,6 +438,118 @@ PAGINAS.risco = async () => {
   const g = el('div', 'grade'); g.append(cartao('Ordens bloqueadas', 'últimas', listaEventos(d.bloqueios)), cartao('Pausas automáticas por risco', '', listaEventos(d.pausas))); p.append(g);
 };
 
+/* ---------- Gerenciador: configurar tudo, não só ver ---------- */
+const ROT_QUAL = {
+  filtroTendencia: ['Só comprar a favor da tendência maior', 'preço acima da média longa e média subindo. Evita comprar em mercado de queda'],
+  tendenciaJanela: ['Tamanho da média longa (min)', '240 = 4 horas. Maior = mais seletivo'],
+  alvoMinCustos: ['Alvo mínimo (× custo da operação)', ''],
+  stopMinCustos: ['Stop mínimo (× custo da operação)', ''],
+  maxOpsDiaRobo: ['Operações por dia por robô (máx.)', 'operar demais só paga taxa'],
+  autoObservacao: ['Observação automática para quem perde de forma consistente', 'o robô para de operar e só estuda até achar uma regra que ganhe fora da amostra'],
+  autoObsMinOps: ['…depois de quantas operações', ''],
+  autoObsT: ['…com estatística t abaixo de', '−1,5 = perde de forma consistente; mais perto de 0 = mais rigoroso'],
+  pesoAcerto: ['Peso da taxa de acerto no estudo', '0,004 padrão; maior = prefere regras que acertam mais'],
+  estudoMin: ['Estudo a cada (min)', ''],
+  esperaEntreOps: ['Espera mínima entre operações (s)', ''],
+};
+const ROT_RISCO = {
+  perdaPorOpPct: ['Perda máxima por operação (% do patrimônio)', 'regra dos 1–2%: reduz o tamanho da ordem até caber'],
+  perdaDiariaRoboPct: ['Perda diária por robô (%)', 'para o robô no dia'],
+  perdasSeguidasDia: ['Perdas seguidas no dia que param o robô até amanhã', 'volta sozinho no dia seguinte'],
+  perdaSemanalRoboPct: ['Perda semanal por robô (%)', ''],
+  perdaMensalRoboPct: ['Perda mensal por robô (%)', 'regra dos 6% de Alexander Elder'],
+  drawdownRoboPct: ['Queda máxima do pico por robô (%)', 'pausa; volta só com autorização'],
+  perdasSeguidasMax: ['Perdas seguidas no total (máx.)', 'pausa; volta só com autorização'],
+  perdaDiariaTotalPct: ['Perda diária da sala inteira (%)', ''],
+  perdaSemanalTotalPct: ['Perda semanal da sala inteira (%)', ''],
+  exposicaoAtivoPct: ['Exposição máxima por ativo (%)', ''],
+  exposicaoTotalPct: ['Exposição total máxima (%)', ''],
+  posicoesMax: ['Posições abertas ao mesmo tempo (máx.)', ''],
+  stopMaxPct: ['Stop máximo (%)', 'ordem sem stop é sempre bloqueada'],
+  alvoMinPct: ['Take profit mínimo (%)', ''],
+  bloquearAnormal: ['Não abrir em condições anormais de mercado', ''],
+  bloquearLiquidezBaixa: ['Não abrir com liquidez reduzida', ''],
+};
+const PERFIS = {
+  conservador: { nome: 'Conservador', texto: 'poucas operações, só as melhores; arrisca pouco',
+    q: { filtroTendencia: true, tendenciaJanela: 480, alvoMinCustos: 4, stopMinCustos: 2, maxOpsDiaRobo: 6, autoObservacao: true, autoObsMinOps: 15, autoObsT: -1, pesoAcerto: 0.008 },
+    r: { perdaPorOpPct: 0.75, perdaDiariaRoboPct: 2, perdasSeguidasDia: 2, perdaSemanalRoboPct: 4, perdaMensalRoboPct: 6, drawdownRoboPct: 10, exposicaoTotalPct: 40 } },
+  equilibrado: { nome: 'Equilibrado', texto: 'o padrão recomendado', q: null, r: null },
+  agressivo: { nome: 'Agressivo', texto: 'mais operações e mais risco por operação',
+    q: { filtroTendencia: true, tendenciaJanela: 120, alvoMinCustos: 2, stopMinCustos: 1.2, maxOpsDiaRobo: 25, autoObservacao: true, autoObsMinOps: 25, autoObsT: -2, pesoAcerto: 0.004 },
+    r: { perdaPorOpPct: 2, perdaDiariaRoboPct: 5, perdasSeguidasDia: 4, perdaSemanalRoboPct: 10, perdaMensalRoboPct: 15, drawdownRoboPct: 20, exposicaoTotalPct: 70 } },
+};
+function campos(rot, valores, trava, extra = {}) {
+  const f = el('div', 'form'), ins = [];
+  for (const [k, [t, aj]] of Object.entries(rot)) {
+    if (!(k in valores)) continue;
+    const l = el('label'), i = el('input'); i.dataset.k = k; i.disabled = trava;
+    if (typeof valores[k] === 'boolean') { l.classList.add('chk'); i.type = 'checkbox'; i.checked = valores[k]; l.append(i, document.createTextNode(' ' + t)); }
+    else { i.type = 'number'; i.step = 'any'; i.inputMode = 'decimal'; i.value = valores[k]; l.append(document.createTextNode(t), i); }
+    const a = extra[k] ? extra[k](valores[k]) : aj; if (a) { const sp = el('span', '', a); sp.dataset.ajuda = k; l.append(sp); }
+    f.append(l); ins.push(i);
+  }
+  return { f, ins, ler: () => Object.fromEntries(ins.map(i => [i.dataset.k, i.type === 'checkbox' ? i.checked : +i.value])), por: k => ins.find(i => i.dataset.k === k) };
+}
+PAGINAS.gerenciador = async () => {
+  const d = await api('gerenciador'), p = P(); p.textContent = '';
+  const trava = !token();
+  p.append(cab('Gerenciador', 'Configure como os robôs operam: qualidade das entradas, limites de risco e cada robô. Tudo é gravado na auditoria e vale na hora, inclusive nos estudos.'));
+  if (trava) {
+    const f = el('div', 'form'), l = el('label'), i = el('input'); i.type = 'password'; i.autocomplete = 'off'; l.append(document.createTextNode('Token de administração'), i, el('span', '', 'Está no config.env (ADMIN_TOKEN) ou em dados/admin-token.txt na VPS.')); f.append(l);
+    const b = el('button', 'ouro', 'Liberar edição'); b.onclick = async () => { localStorage.setItem('centralToken', i.value.trim()); try { await acao('verificar'); toast('Edição liberada.'); rota(); } catch { localStorage.removeItem('centralToken'); } };
+    p.append(cartao('Para editar, informe o token', 'sem o token a página só mostra os valores', f, b));
+  }
+  const custo = d.custoIdaVoltaPct, pcx = v => (v * custo).toFixed(2).replace('.', ',') + '%';
+  p.append(el('div', 'info', `Custo de cada operação (ida e volta): ${custo.toFixed(2).replace('.', ',')}% (taxa de ${(d.taxa * 100).toFixed(2).replace('.', ',')}% + slippage de ${(d.slippage * 100).toFixed(2).replace('.', ',')}% em cada ponta). Uma operação só dá lucro se o preço andar mais do que isso.`));
+
+  // perfis prontos
+  const Q = campos(ROT_QUAL, d.qualidade, trava, { alvoMinCustos: v => `= alvo de pelo menos ${pcx(v)}`, stopMinCustos: v => `= stop de pelo menos ${pcx(v)}` });
+  const Rk = campos(ROT_RISCO, d.risco, trava);
+  for (const k of ['alvoMinCustos', 'stopMinCustos']) Q.por(k)?.addEventListener('input', e => { const s = e.target.parentElement.querySelector('[data-ajuda]'); if (s) s.textContent = `= ${k === 'alvoMinCustos' ? 'alvo' : 'stop'} de pelo menos ${pcx(+e.target.value || 0)}`; });
+  const pf = el('div', 'acoes');
+  for (const [k, x] of Object.entries(PERFIS)) {
+    const b = el('button', k === 'equilibrado' ? 'ouro' : '', x.nome); b.title = x.texto; b.disabled = trava;
+    b.onclick = async () => {
+      if (!confirm(`Aplicar o perfil ${x.nome} (${x.texto})? Os valores de qualidade e risco serão trocados e registrados na auditoria.`)) return;
+      await acao('qualidade', { mudancas: x.q || d.qualidadePadrao }); await acao('risco', { mudancas: x.r || d.riscoPadrao });
+      toast(`Perfil ${x.nome} aplicado.`); rota();
+    };
+    pf.append(b);
+  }
+  p.append(cartao('Perfis prontos', 'um toque para configurar tudo de uma vez', el('p', 'sub', 'Conservador: poucas operações, só as melhores. Equilibrado: o padrão recomendado. Agressivo: mais operações e mais risco.'), pf));
+
+  const sq = el('button', 'ouro', 'Salvar qualidade'); sq.disabled = trava;
+  sq.onclick = async () => { await acao('qualidade', { mudancas: Q.ler() }); toast('Qualidade das entradas salva.'); rota(); };
+  const rq = el('button', '', 'Voltar ao padrão'); rq.disabled = trava; rq.onclick = async () => { await acao('qualidade', { mudancas: d.qualidadePadrao }); toast('Padrão restaurado.'); rota(); };
+  const aq = el('div', 'acoes'); aq.append(sq, rq);
+  p.append(cartao('Qualidade das entradas', 'o que faz um robô entrar ou ficar de fora', Q.f, aq));
+
+  const sr = el('button', 'ouro', 'Salvar limites de risco'); sr.disabled = trava;
+  sr.onclick = async () => { await acao('risco', { mudancas: Rk.ler() }); toast('Limites de risco salvos.'); rota(); };
+  const rr = el('button', '', 'Voltar ao padrão'); rr.disabled = trava; rr.onclick = async () => { await acao('risco', { mudancas: d.riscoPadrao }); toast('Padrão restaurado.'); rota(); };
+  const ar = el('div', 'acoes'); ar.append(sr, rr);
+  p.append(cartao('Limites de risco', 'o motor de risco aplica a todos os robôs; eles não conseguem mudar', Rk.f, ar));
+
+  // cada robô
+  const lista = el('div', 'gerRobos');
+  for (const r of d.robos) {
+    const c = el('details', 'gerRobo'); c.style.setProperty('--c', r.cor);
+    const t = el('summary', 'gerTopo'); t.append(el('b', '', r.nome), el('span', 'selo ' + r.estado, NOME_EST[r.estado] || r.estado), el('small', '', `${r.sala} · ${r.estrategia} · hoje ${r.opsHoje} op. ${sgn(r.plHoje)}`)); c.append(t);
+    const lk = el('a', '', 'Abrir ficha completa do robô'); lk.href = '#/robos/' + r.id; c.append(lk);
+    if (r.motivo) c.append(el('p', 'sub', (r.auto ? 'Automático: ' : '') + r.motivo));
+    const f = el('div', 'form'), sel = el('select'); sel.disabled = trava;
+    for (const [k, n] of Object.entries(NOME_EST)) { const o = el('option', '', n); o.value = k; o.selected = r.estado === k; sel.append(o); }
+    const ls = el('label'); ls.append(document.createTextNode('Estado'), sel); f.append(ls);
+    const num = (rot, k, aj) => { const l = el('label'), i = el('input'); i.type = 'number'; i.step = 'any'; i.inputMode = 'decimal'; i.placeholder = 'sem limite'; i.value = r[k] ?? ''; i.dataset.k = k; i.disabled = trava; l.append(document.createTextNode(rot), i); if (aj) l.append(el('span', '', aj)); f.append(l); return i; };
+    const ins = [num('Capital máximo por ordem (US$)', 'capitalMax'), num('Operações por dia (máx.)', 'maxOpsDia'), num('Perda máxima no dia (US$)', 'perdaDiariaMax'), num('Meta de lucro do dia (US$)', 'metaLucroDia', 'ao bater, para de abrir posição no dia')];
+    const b = el('button', 'ouro', 'Salvar'); b.disabled = trava;
+    b.onclick = async () => { const m = { estado: sel.value }; ins.forEach(i => m[i.dataset.k] = i.value === '' ? null : +i.value); if (sel.value === 'pausado') m.motivo = 'pausa pelo Gerenciador'; await acao(`robos/${r.id}/controle`, { mudancas: m }); toast(`${r.nome} atualizado.`); rota(); };
+    c.append(f, b); lista.append(c);
+  }
+  p.append(cartao('Cada robô', 'estado e limites individuais (somam-se aos limites gerais)', lista));
+};
+
 PAGINAS.ultramax = async () => {
   const d = await api('ranking?periodo=' + periodo), p = P(); p.textContent = '';
   p.append(cab('Ultra Max', 'Ranking por desempenho consistente e ajustado ao risco, com o tamanho da amostra sempre visível.', seletorPeriodo(rota)));

@@ -50,8 +50,8 @@ export const CFG = {
   instagramPerfis: (process.env.INSTAGRAM_PERFIS || '').split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean),
   instagramHoras: +process.env.INSTAGRAM_HORAS || 6,
   minimoVelasEstudo: 300,   // precisa de 300 velas de 1 min para estudar
-  velasGuardadas: 6000,     // ~4 dias de velas de 1 min por mercado
-  velasEstudo: 4000,        // quantas velas entram em cada estudo
+  velasGuardadas: 10080,    // 7 dias de velas de 1 min por mercado (memória longa, completada ao ligar)
+  velasEstudo: +process.env.VELAS_ESTUDO || 10080, // 7 dias entram em cada estudo (walk-forward em 3 trechos)
   elitePorMercado: 16,      // tamanho do "hall da fama" de regras por mercado
   memoriaRobo: 600,         // operações (reais e simuladas) lembradas por robô
   memoriaMercado: 3000,     // operações lembradas por mercado (conhecimento coletivo)
@@ -87,12 +87,12 @@ export const FUNDADOR = { id: 'dan', nome: 'Dan', cargo: 'Fundador', cor: '#f5c5
 // jan = limite das janelas (minutos). alvo/stop/trail em %. tamanho = % do caixa por entrada.
 // confianca = limite mínimo de chance de acerto que o filtro de IA exige (0 = desligado).
 export const ESTILOS = {
-  tendencia: { familias: ['tendencia', 'cruzamento', 'donchian', 'momentum', 'keltner'], jan: [5, 480], alvo: [0.2, 6], stop: [0.15, 4], trail: [0, 3], tamanho: [10, 50], noticias: [0, 2], veto: [-1, -0.1], pausa: [0, 1], confianca: [0, 0.8] },
-  reversao: { familias: ['reversao', 'rsi', 'bollinger'], jan: [5, 480], alvo: [0.2, 6], stop: [0.3, 6], trail: [0, 2], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8] },
-  lento: { familias: ['tendencia', 'reversao', 'cruzamento', 'donchian', 'momentum', 'bollinger'], jan: [90, 1440], alvo: [0.8, 12], stop: [0.6, 8], trail: [0, 5], tamanho: [15, 40], noticias: [0, 1.5], veto: [-1, -0.2], pausa: [0, 1], confianca: [0, 0.8] },
-  defesa: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'keltner'], jan: [20, 720], alvo: [0.2, 3], stop: [0.15, 1.2], trail: [0, 1.5], tamanho: [5, 20], noticias: [0.5, 2], veto: [-0.5, 0.2], pausa: [1, 1], confianca: [0.45, 0.8] },
-  scalper: { familias: ['tendencia', 'reversao', 'rsi', 'bollinger', 'keltner', 'donchian'], jan: [3, 60], alvo: [0.1, 1.5], stop: [0.08, 1], trail: [0, 0.8], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8] },
-  livre: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'donchian', 'momentum', 'keltner'], jan: [3, 1440], alvo: [0.1, 10], stop: [0.08, 8], trail: [0, 4], tamanho: [10, 50], noticias: [0, 2], veto: [-1, 0.2], pausa: [0, 1], confianca: [0, 0.8] },
+  tendencia: { familias: ['tendencia', 'cruzamento', 'donchian', 'momentum', 'keltner'], jan: [5, 480], alvo: [0.2, 6], stop: [0.15, 4], trail: [0, 3], tamanho: [10, 50], noticias: [0, 2], veto: [-1, -0.1], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
+  reversao: { familias: ['reversao', 'rsi', 'bollinger'], jan: [5, 480], alvo: [0.2, 6], stop: [0.3, 6], trail: [0, 2], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
+  lento: { familias: ['tendencia', 'reversao', 'cruzamento', 'donchian', 'momentum', 'bollinger'], jan: [90, 1440], alvo: [0.8, 12], stop: [0.6, 8], trail: [0, 5], tamanho: [15, 40], noticias: [0, 1.5], veto: [-1, -0.2], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
+  defesa: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'keltner'], jan: [20, 720], alvo: [0.2, 3], stop: [0.15, 1.2], trail: [0, 1.5], tamanho: [5, 20], noticias: [0.5, 2], veto: [-0.5, 0.2], pausa: [1, 1], confianca: [0.45, 0.8], atr: [0, 3], rr: [1.2, 3] },
+  scalper: { familias: ['tendencia', 'reversao', 'rsi', 'bollinger', 'keltner', 'donchian'], jan: [3, 60], alvo: [0.1, 1.5], stop: [0.08, 1], trail: [0, 0.8], tamanho: [10, 40], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
+  livre: { familias: ['tendencia', 'reversao', 'cruzamento', 'rsi', 'bollinger', 'donchian', 'momentum', 'keltner'], jan: [3, 1440], alvo: [0.1, 10], stop: [0.08, 8], trail: [0, 4], tamanho: [10, 50], noticias: [0, 2], veto: [-1, 0.2], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4] },
 };
 
 // genoma inicial: moeda, estratégia, parâmetros da estratégia e gestão de risco
@@ -157,3 +157,29 @@ export const PESQUISADORES = [
 export const artigo = id => (ROBOS.find(b => b.id === id) || REPORTERES.find(b => b.id === id) || PESQUISADORES.find(b => b.id === id))?.genero === 'f' ? 'da' : 'do';
 for (const b of ROBOS) b.lim = { ...ESTILOS[b.estilo], moedas: b.andar === 4 ? MOEDAS : [b.gen.moeda] };
 export const limitesDe = id => ROBOS.find(b => b.id === id)?.lim;
+
+// ===== Qualidade das entradas (configurável pelo Gerenciador da Central; vale no estudo e no ao vivo) =====
+// Diagnóstico de dez/2026: com 0,30% de custo por ida e volta, alvos de 0,1–0,3% perdiam mesmo acertando,
+// e comprar em mercado de queda (só existe compra) derrubava o acerto para 28%. Estas regras atacam as duas causas.
+export const QUALIDADE_PADRAO = {
+  filtroTendencia: true,   // só compra se o preço estiver acima da média longa E a média estiver subindo
+  tendenciaJanela: 240,    // tamanho da média longa, em minutos (240 = 4 h)
+  alvoMinCustos: 3,        // alvo mínimo = 3× o custo de ida e volta (taxa + slippage nas duas pontas)
+  stopMinCustos: 1.5,      // stop mínimo = 1,5× o custo de ida e volta (stop menor que isso é só ruído)
+  maxOpsDiaRobo: 12,       // operações por dia por robô (operar demais paga taxa demais)
+  autoObservacao: true,    // robô que perde de forma consistente vai para observação sozinho
+  autoObsMinOps: 20,       // ...depois de pelo menos 20 operações
+  autoObsT: -1.5,          // ...com estatística t da expectativa abaixo disso (perde de forma consistente)
+  pesoAcerto: CFG.pesoAcerto, // quanto a taxa de acerto pesa na nota do estudo
+  estudoMin: CFG.estudoMin,
+  esperaEntreOps: CFG.esperaEntreOps,
+};
+export const LIMITES_QUALIDADE = { tendenciaJanela: [30, 1440], alvoMinCustos: [0, 10], stopMinCustos: [0, 10], maxOpsDiaRobo: [1, 500], autoObsMinOps: [5, 500], autoObsT: [-5, 0], pesoAcerto: [0, 0.05], estudoMin: [5, 1440], esperaEntreOps: [10, 3600] };
+export const QUAL = { ...QUALIDADE_PADRAO };
+export const custoIdaVoltaPct = () => 2 * (CFG.taxa + CFG.slippage) * 100;
+// aplica valores (vindos do estado salvo ou do Gerenciador) e espelha os que já existiam no CFG
+export function aplicarQualidade(v = {}) {
+  for (const k of Object.keys(QUALIDADE_PADRAO)) if (v[k] !== undefined) QUAL[k] = v[k];
+  CFG.pesoAcerto = QUAL.pesoAcerto; CFG.estudoMin = QUAL.estudoMin; CFG.esperaEntreOps = QUAL.esperaEntreOps;
+  return QUAL;
+}
