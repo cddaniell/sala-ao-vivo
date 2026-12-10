@@ -13,7 +13,8 @@ import { REFERENCIAS, AREAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { r2, agoraISO, hojeBR } from './util.mjs';
 import { resumoPesquisa } from './pesquisa.mjs';
 import { rotear } from './central.mjs';
-import { ehTitular, registroAoVivo, resumoEscalacao, ESCALA } from './escalacao.mjs';
+import { ehTitular, registroAoVivo, resumoEscalacao, resumoTreino, ESCALA } from './escalacao.mjs';
+import zlib from 'node:zlib';
 import { estadoPausa } from './pausa.mjs';
 import { resultadosPorRobo, etapaDe, ETAPAS } from './painel.mjs';
 
@@ -31,6 +32,7 @@ const nomeFam = f => FAMILIAS[f]?.nome || f;
 import { contaDe } from './risco.mjs';
 export function resumo() {
   const agora = Date.now(), hoje = hojeBR(), res = resultadosPorRobo(agora), avs = S.escalacao?.avaliacao || [];
+  const iniDia = Math.floor((agora - 3 * 3600e3) / 864e5) * 864e5 + 3 * 3600e3; // meia-noite de Brasília (UTC−3, sem horário de verão)
   const robos = S.robos.map(r => {
     const av = avs.find(a => a.id === r.id), titular = ehTitular(r.id), mp = r.moedaPos || r.genoma.moeda;
     const pm = P[r.moedaPos], aberto = r.qtd > 0 && pm ? r2(r.qtd * pm * (1 - CFG.taxa) - r.qtd * r.custo / (1 - CFG.taxa)) : 0;
@@ -52,7 +54,7 @@ export function resumo() {
       etapa: etapaDe({ titular, av, controle: S.controle?.[r.id], vagas: ESCALA.vagas }), faltaTitular: titular ? [] : (av?.motivos || ['aguardando a próxima escalação']).slice(0, 3),
       atividadeT: r.atividadeT || null, precoIdadeS: tickMoeda[mp] ? Math.round((agora - tickMoeda[mp]) / 1000) : null,
       porqueEntrou: r.qtd > 0 && r.entrada?.justificativa ? r.entrada.justificativa.slice(0, 4) : null,
-      nota: r.notaEstudo || null, titular, aoVivo: registroAoVivo(r), treinoAberto: !!S.treino?.[r.id]?.pos,
+      nota: r.notaEstudo || null, titular, aoVivo: registroAoVivo(r), treinoAberto: !!S.treino?.[r.id]?.pos, treino: resumoTreino(r, iniDia, agora),
       cerebro: { n: r.cerebro.n, acerto: r.cerebro.acerto, base: r.cerebro.base, reais: r.cerebro.reais, ultimaChance: r.cerebro.ultimaChance, pesos: pesosNomeados(r.cerebro), aprendizados: aprendizados(r.cerebro) },
     };
   });
@@ -105,16 +107,39 @@ function biblioteca() {
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const RAIZ = path.join(DIR, 'site');
 
+// arquivos do site comprimidos uma vez (brotli e gzip) e guardados na memória até mudarem no disco
+const COMPRIME = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.txt']), ARQS = new Map();
+async function arquivo(arq, ext) {
+  const st = await fs.stat(arq), etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, c = ARQS.get(arq);
+  if (c && c.etag === etag) return c;
+  const raw = await fs.readFile(arq), z = COMPRIME.has(ext) && raw.length > 512;
+  const a = { etag, raw, gz: z ? zlib.gzipSync(raw, { level: 9 }) : null, br: z ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }) : null };
+  ARQS.set(arq, a); return a;
+}
+// estado leve (a cada 5 s): sem os campos pesados que só a ficha usa; o completo vai a cada minuto e na conexão
+const PESADOS_ROBO = ['licoes', 'historico', 'ultimoEstudo', 'regras', 'cerebro', 'base'], PESADOS_TOPO = ['elite', 'familias', 'memoria', 'relatorio'];
+export function resumoLeve(d) {
+  const o = { ...d, leve: true }; for (const k of PESADOS_TOPO) delete o[k];
+  o.robos = d.robos.map(r => { const x = { ...r }; for (const k of PESADOS_ROBO) delete x[k]; return x; });
+  return o;
+}
+
 export function criarServidor() {
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
       if (url.pathname === '/api/ao-vivo') {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-        res.write(`retry: 3000\nevent: estado\ndata: ${JSON.stringify(resumo())}\n\n`);
-        clientes.add(res); req.on('close', () => clientes.delete(res)); return;
+        const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
+        // gzip com descarga a cada mensagem: o JSON do estado encolhe ~10x e continua chegando na hora
+        const saida = gz ? zlib.createGzip({ level: 6, flush: zlib.constants.Z_SYNC_FLUSH }) : res; if (gz) saida.pipe(res);
+        saida.write(`retry: 3000\nevent: estado\ndata: ${JSON.stringify(resumo())}\n\n`);
+        clientes.add(saida); req.on('close', () => { clientes.delete(saida); if (gz) saida.end(); }); return;
       }
-      const json = (d) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(d)); };
+      const aceita = req.headers['accept-encoding'] || '';
+      const json = (d) => { const corpo = JSON.stringify(d), gz = corpo.length > 1024 && /\bgzip\b/.test(aceita);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
+        res.end(gz ? zlib.gzipSync(corpo, { level: 6 }) : corpo); };
       if (url.pathname.startsWith('/api/central/') || url.pathname.startsWith('/api/admin/')) { if (await rotear(req, res, url)) return; }
       if (url.pathname === '/api/estado') return json(resumo());
       if (url.pathname === '/api/biblioteca') return json(biblioteca());
@@ -122,9 +147,12 @@ export function criarServidor() {
       let rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
       const arq = path.join(RAIZ, path.normalize(rel).replace(/^([/\\])+/, ''));
       if (!arq.startsWith(RAIZ + path.sep) || !existsSync(arq) || (await fs.stat(arq)).isDirectory()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Não encontrado'); }
-      const ext = path.extname(arq), cache = rel.startsWith('/vendor/') ? 'public, max-age=604800' : 'no-cache';
-      res.writeHead(200, { 'Content-Type': TIPOS[ext] || 'application/octet-stream', 'Cache-Control': cache });
-      res.end(await fs.readFile(arq));
+      const ext = path.extname(arq), cache = rel.startsWith('/vendor/') || rel.startsWith('/modelos/') ? 'public, max-age=604800' : 'no-cache';
+      const a = await arquivo(arq, ext);
+      if (req.headers['if-none-match'] === a.etag) { res.writeHead(304, { ETag: a.etag, 'Cache-Control': cache }); return res.end(); }
+      const enc = a.br && /\bbr\b/.test(aceita) ? 'br' : a.gz && /\bgzip\b/.test(aceita) ? 'gzip' : null;
+      res.writeHead(200, { 'Content-Type': TIPOS[ext] || 'application/octet-stream', 'Cache-Control': cache, ETag: a.etag, Vary: 'Accept-Encoding', ...(enc ? { 'Content-Encoding': enc } : {}) });
+      res.end(enc === 'br' ? a.br : enc === 'gzip' ? a.gz : a.raw);
     } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); res.end('Erro'); }
   });
 }

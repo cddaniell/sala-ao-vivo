@@ -135,6 +135,25 @@ function linhaDia() {
   $('linhaDiaSub').textContent = `${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })} · toque numa sala para ir até ela`;
 }
 
+/* ---------- quem opera com o dinheiro da conta × quem treina sem dinheiro ---------- */
+function operaTreina() {
+  const O = $('operando'), Tr = $('treinando'); if (!O) return; O.textContent = ''; Tr.textContent = ''; $('operandoTotal').textContent = ''; $('treinoTotal').textContent = '';
+  const salaNome = r => (sala(r.andar)?.nome || '').replace(/^Sala (do |da )?/, '');
+  const agora = r => r.qtd > 0 ? `com ${NM[r.moedaPos] || r.moedaPos}` : r.treino?.aberta ? `treino em ${NM[r.treino.aberta.m] || r.treino.aberta.m}` : r.atividade === 'noticias' ? 'notícias' : 'analisando';
+  const linha = (r, cels) => { const tr = el('tr'); tr.style.setProperty('--ac', r.cor); tr.onclick = () => escolher(r.id, true); const n = el('td', 'sala'); n.append(el('i', '', '●'), r.nome); tr.append(n, el('td', '', salaNome(r)), el('td', '', agora(r)), ...cels); return tr; };
+  const tit = robos().filter(r => r.titular), tre = robos().filter(r => !r.titular);
+  let f = 0, a = 0, n = 0;
+  for (const r of tit) { f += r.plHoje || 0; a += r.aberto || 0; n += r.fechadasHoje || 0; O.append(linha(r, [el('td', 'num ' + cls(r.plHoje), sgn(r.plHoje || 0)), el('td', 'num ' + cls(r.aberto), r.qtd > 0 ? sgn(r.aberto) : '—'), el('td', 'num', String(r.fechadasHoje || 0))])); }
+  if (!tit.length) { const tr = el('tr'), td = el('td', 'vazio', 'Ninguém agora. Só opera com o dinheiro da conta quem passa no rigor: backtest com 30+ operações e 10+ operações ao vivo acertando mais de 50%. Os outros treinam ao lado, sem dinheiro.'); td.colSpan = 6; tr.append(td); O.append(tr); }
+  else { const tr = el('tr'); tr.append(el('td', 'sala', 'Total'), el('td'), el('td'), el('td', 'num ' + cls(f), sgn(f)), el('td', 'num ' + cls(a), sgn(a)), el('td', 'num', String(n))); $('operandoTotal').append(tr); }
+  $('operandoSub').textContent = `${tit.length} de ${S.escalacao?.vagas ?? 10} vagas`;
+  let th = 0, ts = 0, nh = 0, ns = 0;
+  for (const r of [...tre].sort((x, y) => (y.treino?.semanaUsd || 0) - (x.treino?.semanaUsd || 0))) { const t = r.treino || {}; th += t.hojeUsd || 0; ts += t.semanaUsd || 0; nh += t.hojeN || 0; ns += t.semanaN || 0;
+    Tr.append(linha(r, [el('td', 'num ' + cls(t.hojeUsd), t.hojeN ? `${sgn(t.hojeUsd)} · ${t.hojeN}` : '—'), el('td', 'num ' + cls(t.semanaUsd), t.semanaN ? `${sgn(t.semanaUsd)} · ${t.semanaN}` : '—'), el('td', 'num', t.semanaAcerto == null ? '—' : Math.round(t.semanaAcerto * 100) + '%')])); }
+  const tr = el('tr'); tr.append(el('td', 'sala', 'Total'), el('td'), el('td'), el('td', 'num ' + cls(th), `${sgn(th)} · ${nh}`), el('td', 'num ' + cls(ts), `${sgn(ts)} · ${ns}`), el('td')); $('treinoTotal').append(tr);
+  $('treinoSub').textContent = `${tre.length} operadores · operações virtuais, mesmo preço, taxa e regras; o valor não entra no caixa`;
+}
+
 /* ---------- etapas: laboratório → reserva → titular ---------- */
 const NOME_ETAPA = { laboratorio: 'Lab', reserva: 'Reserva', titular: '★ Titular', observacao: 'Observação', pausado: 'Pausado', desativado: 'Desativado' };
 function etapasUI() {
@@ -396,7 +415,7 @@ function biblioteca() {
 }
 
 /* ---------- navegação ---------- */
-function render() { hud(); cotacoes(); kpis(); pausaBanner(); andaresUI(); linhaDia(); etapasUI(); lado(); equipe(); pesquisa(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
+function render() { hud(); cotacoes(); kpis(); pausaBanner(); andaresUI(); linhaDia(); operaTreina(); etapasUI(); lado(); equipe(); pesquisa(); placar(); ficha(); conhecimento(); calendario(); noticias(); diario(); cena?.atualizar();
   $('subMarca').textContent = `${robos().length} operadores · ${(S.reporteres || []).length} repórteres · ${(S.pesquisa?.pessoas || []).length} pesquisadores · dinheiro fictício`; }
 function escolher(id, rolar) {
   if (!rb(id)) { if (id === 'dan') focar('dan'); return; }
@@ -420,7 +439,13 @@ links.forEach(a => { const s = document.querySelector(a.getAttribute('href')); i
 /* ---------- conexão ao vivo ---------- */
 function conectar() {
   const es = new EventSource('api/ao-vivo');
-  es.addEventListener('estado', e => { S = JSON.parse(e.data); ultimoSinal = Date.now(); render(); });
+  es.addEventListener('estado', e => {
+    const d = JSON.parse(e.data);
+    // pacote leve (a cada 5 s): mantém os campos pesados do último pacote completo (chega a cada minuto)
+    if (d.leve && S) { const ant = new Map((S.robos || []).map(r => [r.id, r]));
+      for (const r of d.robos) { const a = ant.get(r.id); if (a) for (const k in a) if (!(k in r)) r[k] = a[k]; }
+      for (const k in S) if (!(k in d)) d[k] = S[k]; }
+    S = d; ultimoSinal = Date.now(); render(); });
   es.addEventListener('precos', e => {
     const d = JSON.parse(e.data); if (!S) return; Object.assign(S.precos, d); ultimoSinal = Date.now(); cotacoes();
     for (const r of robos()) if (r.qtd > 0 && S.precos[r.moedaPos]) { const p = S.precos[r.moedaPos]; r.aberto = r.qtd * p * 0.999 - r.qtd * r.custo / 0.999; r.abertoPct = p * 0.998001 / r.custo - 1; }

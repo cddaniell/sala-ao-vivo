@@ -81,7 +81,7 @@ const custoIda = () => CFG.slippage, custoTaxa = () => CFG.taxa;
 export function abrirTreino(r, m, p, agora = Date.now(), I = null) {
   const t = treinoDe(r.id); if (t.pos) return false;
   const ge = I ? gestaoEntrada(r.genoma, I, I.n - 1) : { stop: r.genoma.stop, alvo: r.genoma.alvo, modo: 'fixo' };
-  t.pos = { m, entrada: p * (1 + custoIda()), t: agora, topo: p, versao: r.versao, est: r.genoma.estrategia, gestao: ge };
+  t.pos = { m, entrada: p * (1 + custoIda()), t: agora, topo: p, versao: r.versao, est: r.genoma.estrategia, gestao: ge, valor: Math.round(r.caixa * r.genoma.tamanho) / 100 };
   return true;
 }
 // devolve o motivo de saída (ou null) — mesmas regras de saída do operar.decidir
@@ -93,11 +93,20 @@ export function gerirTreino(r, p, s, agora = Date.now()) {
   const motivo = x >= gs.alvo / 100 ? 'alvo' : x <= -gs.stop / 100 ? 'stop' : g.trail > 0.01 && q.topo > q.entrada && p <= q.topo * (1 - g.trail / 100) ? 'stop móvel' : q.m !== g.moeda ? 'troca de mercado pelo estudo' : s === -1 && g.saiSinal !== 0 ? 'sinal de saída' : null;
   if (!motivo) return null;
   const pct = p * (1 - custoIda()) * (1 - custoTaxa()) ** 2 / q.entrada - 1;
-  const op = { pct: Math.round(pct * 1e6) / 1e6, t: agora, abriu: q.t, versao: q.versao, m: q.m, motivo };
+  const op = { pct: Math.round(pct * 1e6) / 1e6, t: agora, abriu: q.t, versao: q.versao, m: q.m, motivo, valor: q.valor || null };
   t.ops.push(op); if (t.ops.length > 80) t.ops.splice(0, t.ops.length - 80);
   t.pos = null;
   registrarEvento('treino-op', { ator: r.id, robo: r.id, resumo: `${r.nome} (treino, sem dinheiro): ${motivo} ${(pct * 100).toFixed(2)}%`, dados: op });
   return op;
+}
+
+// resultado do treino (virtual, sem dinheiro): valor em US$ = % da operação × valor que ela usaria (estimado pelo caixa atual nas antigas)
+export function resumoTreino(r, desdeDia, agora = Date.now()) {
+  const t = treinoDe(r.id), val = o => o.valor ?? Math.round(r.caixa * r.genoma.tamanho) / 100, us = o => o.pct * val(o);
+  const hoje = t.ops.filter(o => o.t >= desdeDia), sem = t.ops.filter(o => o.t >= agora - 7 * 864e5), soma = l => Math.round(l.reduce((s, o) => s + us(o), 0) * 100) / 100;
+  const q = t.pos, aberta = q ? { m: q.m, desde: q.t } : null;
+  return { hojeN: hoje.length, hojeUsd: soma(hoje), hojeAcertos: hoje.filter(o => o.pct > 0).length, semanaN: sem.length, semanaUsd: soma(sem), semanaAcerto: sem.length ? sem.filter(o => o.pct > 0).length / sem.length : null,
+    total: t.ops.length, aberta, ultima: t.ops.at(-1) ? { pct: t.ops.at(-1).pct, t: t.ops.at(-1).t, m: t.ops.at(-1).m, motivo: t.ops.at(-1).motivo } : null };
 }
 
 export function resumoEscalacao() {

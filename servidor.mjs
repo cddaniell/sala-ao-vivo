@@ -8,14 +8,14 @@
 // O código fica em src/: config, mercado, noticias, calendario, indicadores, estrategias, cerebro, estudo, operar, biblioteca, web.
 
 import { CFG } from './src/config.mjs';
-import { S, carregar, salvar, emitir } from './src/estado.mjs';
+import { S, carregar, salvar, emitir, clientes } from './src/estado.mjs';
 import { aquecer, conectar, completarHistorico, P } from './src/mercado.mjs';
 import { buscarNoticias } from './src/noticias.mjs';
 import { buscarCalendario, vigiarCalendario } from './src/calendario.mjs';
 import { buscarEstudosNovos } from './src/biblioteca.mjs';
 import { decidir } from './src/operar.mjs';
 import { estudar } from './src/estudo.mjs';
-import { criarServidor, resumo } from './src/web.mjs';
+import { criarServidor, resumo, resumoLeve } from './src/web.mjs';
 import { pesquisar } from './src/pesquisa.mjs';
 import { buscarDicas } from './src/internet.mjs';
 import { log } from './src/util.mjs';
@@ -55,7 +55,8 @@ setInterval(seguro('estudo', async () => {
   estudando = true; try { await estudar(); } finally { estudando = false; }
 }), 60000);
 setInterval(() => emitir('precos', { ...P, t: Date.now() }), 1000);
-setInterval(seguro('estado', () => emitir('estado', resumo())), 5000);
+let voltaEstado = 0; // completo a cada minuto, leve nas outras vezes (a página junta os dois)
+setInterval(seguro('estado', () => { if (clientes.size) emitir('estado', voltaEstado++ % 12 === 0 ? resumo() : resumoLeve(resumo())); }), 5000);
 setInterval(salvar, 30000);
 aoAlertar(a => emitir('alerta', a));
 setInterval(seguro('relatorio', () => garantirRelatorio()), 15 * 60000); // relatório diário do dia anterior (uma vez por dia)

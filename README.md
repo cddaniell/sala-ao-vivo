@@ -276,7 +276,8 @@ A cena virou uma torre noturna com 8 andares, vista de fora com a fachada aberta
 | 08 | Terraço · Descanso: piscina, bar, sinuca, pingue-pongue, pôquer, fliperamas, telão de notícias |
 
 - **Elevador:** fica no núcleo escuro à esquerda; quem muda de andar entra nele, em vez de usar a antiga escada rolante.
-- **Robôs:** os operadores são robôs feitos no código (`robo()` em `site/js/pessoas.js`), na cor de cada um, com visor, olhos acesos e fones. Usam as mesmas articulações das pessoas, por isso sentam na cadeira e cabem na mesa.
+- **Operadores:** pessoas 3D (`pessoa()` em `site/js/pessoas.js`), com a gravata na cor de cada um. Cada pessoa vira uma única malha com esqueleto (`fundirPessoa`), então a placa de vídeo desenha a pessoa de uma vez.
+- **Rodízio:** no máximo 3 pessoas andando no prédio, uma saída a cada ~4 s, e no máximo 1 a cada 3 de uma sala fora da mesa; nenhuma sala fica vazia. Quem vai ao terraço volta em 40 a 90 s para outro ir.
 - **Mesas:** cada mesa tem um monitor virado para a câmera com o realizado do dia (ou "sem posição aberta") e uma plaquinha de madeira com nome, estratégia e ativo.
 - **Navegação:**
   - Na visão geral, a legenda dos andares à direita leva a cada sala.
@@ -285,3 +286,14 @@ A cena virou uma torre noturna com 8 andares, vista de fora com a fachada aberta
 - **Em volta:** rua com carros, jardim com palmeiras e a cidade iluminada.
 - **Modelos de terceiros:** carros e árvores são CC0, dos kits Kenney e Quaternius (créditos em `site/modelos/LICENSE.txt`).
 - **Nada copiado:** nome, logotipo, personagens e marcas de terceiros não foram usados. O emblema do prédio é próprio.
+
+## Leveza (dezembro/2026)
+
+- **Arquivos do site:** saem comprimidos (brotli ou gzip, guardados na memória) e com ETag, então uma visita repetida não baixa de novo. O motor 3D caiu de 691 KB para 139 KB.
+- **Dados ao vivo:** vão por SSE com gzip. O pacote completo sai a cada minuto; nos outros 5 s sai um pacote leve, sem histórico, lições e cérebro, e a página junta os dois. Sem ninguém conectado, o servidor nem monta o pacote. Os robôs continuam trabalhando 24 h na VPS de qualquer forma.
+- **Cena 3D:**
+  - até 30 quadros por segundo, e nada é desenhado com a aba escondida ou o 3D fora da tela;
+  - resolução limitada a 1,5x e sombras refeitas poucas vezes por segundo;
+  - prédios da cidade desenhados juntos, num só grupo;
+  - telas das mesas redesenhadas só no andar à vista.
+- **Tabela "Operando × Treinando"** (em Salas): quem usa o dinheiro da conta e quanto o pessoal em treino faz sem dinheiro. É o valor virtual que cada operação de treino teria movimentado.

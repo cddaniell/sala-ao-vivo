@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt/meshopt_decoder.mjs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pessoa, robo as roboCodigo, POSES, ALTURA_EM_PE, cadeira, mesa, planta, estante, textura, malha, caixa, M } from './pessoas.js';
+import { pessoa, fundirPessoa, POSES, ALTURA_EM_PE, cadeira, mesa, planta, estante, textura, malha, caixa, M } from './pessoas.js';
 import { el, T, usd, sgn, pct, NM, precoFmt } from './formato.js';
 
 const OURO = 0xf5c542;
@@ -33,16 +33,16 @@ export async function criarCena(palco, api) {
   /* =================== renderizador, luz e utilitários =================== */
   const R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   const fraco = Math.min(innerWidth, innerHeight) < 500 || (navigator.hardwareConcurrency || 8) <= 4;
-  R.setPixelRatio(Math.min(devicePixelRatio, fraco ? 1.5 : 2));
+  R.setPixelRatio(Math.min(devicePixelRatio, fraco ? 1 : 1.5));
   R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15;
-  R.shadowMap.enabled = !fraco; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  R.shadowMap.enabled = !fraco; R.shadowMap.type = THREE.PCFShadowMap; R.shadowMap.autoUpdate = false; // sombras refeitas poucas vezes por segundo
   R.domElement.className = 'cena'; palco.prepend(R.domElement);
   const sc = new THREE.Scene(); sc.background = ceuNoturno(); sc.fog = new THREE.Fog(0x2b2456, 150, 340);
   const FOV = 30, cam = new THREE.PerspectiveCamera(FOV, 1.6, 0.5, 1500), TANF = Math.tan(FOV / 2 * Math.PI / 180);
   sc.add(new THREE.HemisphereLight(0xdfe4ff, 0x2e2630, 2.0));
   // luz principal quente vinda da frente (ilumina o interior das salas pela fachada aberta) e luar azul de lado
   const sol = new THREE.DirectionalLight(0xfff0d8, 2.1); sol.position.set(-16, 52, 46); sol.target.position.set(-2, 14, -4); sol.castShadow = true;
-  sol.shadow.mapSize.set(4096, 4096); Object.assign(sol.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 170 }); sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.03;
+  sol.shadow.mapSize.set(2048, 2048); Object.assign(sol.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 170 }); sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.03;
   const lua = new THREE.DirectionalLight(0x8aa2ff, 0.55); lua.position.set(40, 30, -10);
   sc.add(sol, sol.target, lua);
   const estaticoRaiz = new THREE.Group(), vivoRaiz = new THREE.Group(), mundo = new THREE.Group(), alvos = new THREE.Group();
@@ -123,7 +123,8 @@ export async function criarCena(palco, api) {
       return repetir(t, 3, 1); },
     claro(cor = '#c9ced6') { const t = textura(256, 256), g = t.g; g.fillStyle = cor; g.fillRect(0, 0, 256, 256); g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(0, 0, 256, 6); return repetir(t, 4, 1); },
   };
-  const cidade = (ceu) => { const C = { entardecer: ['#2a1630', '#7a3b2a', '#f08a3c'], noite: ['#090a24', '#1d1a4a', '#4b2a6e'], dia: ['#0f2a4a', '#2f6e9a', '#8fd0e0'] }[ceu];
+  const CEUS = {}; const cidade = ceu => CEUS[ceu] ||= cidadeNova(ceu);
+  const cidadeNova = (ceu) => { const C = { entardecer: ['#2a1630', '#7a3b2a', '#f08a3c'], noite: ['#090a24', '#1d1a4a', '#4b2a6e'], dia: ['#0f2a4a', '#2f6e9a', '#8fd0e0'] }[ceu];
     const t = textura(512, 256), g = t.g, gr = g.createLinearGradient(0, 0, 0, 256); C.forEach((c, i) => gr.addColorStop(i / 2, c)); g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
     if (ceu !== 'dia') for (let i = 0; i < 50; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.7})`; g.fillRect(Math.random() * 512, Math.random() * 90, 1.5, 1.5); }
     for (let camada = 0; camada < 2; camada++) for (let x = 0; x < 512;) {
@@ -286,18 +287,19 @@ export async function criarCena(palco, api) {
     // carros parados na frente e passando na rua
     const NC = ['sedan', 'suv', 'suv_luxury', 'taxi', 'sedan_sports', 'van'];
     [[-14, 8.9], [-6.5, 8.9], [8, 8.9], [14.5, 8.9]].forEach(([x, z], i) => { const c = cidade3d(g, NC[(i * 2) % 6], x, z, Math.PI / 2, null, 1.8); if (c) c.position.y = -0.42; });
-    for (let i = 0; i < 6; i++) { const ida = i % 2 === 0, c = cidade3d(g, NC[(i + 1) % 6], -60 + i * 22, zr + (ida ? 1.25 : -1.25), ida ? Math.PI / 2 : -Math.PI / 2, null, 1.8); if (c) { c.position.y = -0.42; carros.push({ o: c, v: (ida ? 1 : -1) * (5 + Math.random() * 3) }); } }
+    for (let i = 0; i < 6; i++) { const ida = i % 2 === 0, c = cidade3d(g, NC[(i + 1) % 6], -60 + i * 22, zr + (ida ? 1.25 : -1.25), ida ? Math.PI / 2 : -Math.PI / 2, null, 1.8); if (c) { c.position.y = -0.42; c.traverse(o => { o.userData.vivo = true; o.castShadow = false; }); carros.push({ o: c, v: (ida ? 1 : -1) * (5 + Math.random() * 3) }); } }
     // prédios da cidade em volta (caixas com janelas acesas), mais altos atrás
     const janelas = [0, 1, 2].map(k => { const t = textura(128, 256), c = t.g; c.fillStyle = ['#151729', '#1b1730', '#121a26'][k]; c.fillRect(0, 0, 128, 256);
       for (let y = 6; y < 256; y += 14) for (let x = 6; x < 128; x += 16) if (Math.random() < 0.45) { c.fillStyle = Math.random() < 0.8 ? '#ffd58a' : '#a6c8ff'; c.globalAlpha = 0.5 + Math.random() * 0.5; c.fillRect(x, y, 9, 7); c.globalAlpha = 1; }
       t.t.wrapS = t.t.wrapT = THREE.RepeatWrapping; return t.t; });
     const geo = new THREE.BoxGeometry(1, 1, 1); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const INST = janelas.map(t => { t.repeat.set(2, 5); const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.8, color: 0x8088a8 }), 30); m.count = 0; m.userData.vivo = true; g.add(m); return m; });
+    const mat4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), pos = new THREE.Vector3(), esc = new THREE.Vector3();
     for (let i = 0; i < 90; i++) {
       const x = -260 + rnd() * 520, z = -110 - rnd() * 260, d = Math.hypot(x, z);
-      const w = 9 + rnd() * 16, h = 10 + rnd() * (d > 220 ? 60 : 32), t = janelas[i % 3].clone(); t.needsUpdate = true; t.repeat.set(Math.max(1, w / 5), Math.max(1, h / 10));
-      const b = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.8, color: 0x8088a8 }));
-      b.scale.set(w, h, w * (0.7 + rnd() * 0.6)); b.position.set(x, h / 2 - 0.5, z); g.add(b);
-      if (rnd() < 0.3) { const l = malha(g, new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3b3b }), x, h - 0.2, z); l.castShadow = false; piscar.push(l); }
+      const w = 9 + rnd() * 16, h = 10 + rnd() * (d > 220 ? 60 : 32), im = INST[i % 3];
+      mat4.compose(pos.set(x, h / 2 - 0.5, z), q0, esc.set(w, h, w * (0.7 + rnd() * 0.6))); im.setMatrixAt(im.count++, mat4);
+      if (rnd() < 0.3) { const l = malha(g, new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3b3b }), x, h - 0.2, z); l.castShadow = false; }
     }
   }
 
@@ -608,13 +610,13 @@ export async function criarCena(palco, api) {
     if (robo) { m.frente = monitorFrente(dg); const r = rb(id); if (r) plaquinha(dg, r); }
     if (o.jornal) for (let i = 0; i < 4; i++) malha(dg, caixa(0.3, 0.02, 0.22), M(0xece7da), -0.25, 0.77 + i * 0.022, 0.5).rotation.y = i * 0.2;
     const alvo = new THREE.Mesh(caixa(0.9, 1.7, 0.9), new THREE.MeshBasicMaterial({ visible: false })); alvo.position.set(base.x, s.y + 0.8, base.z + 0.5); alvo.userData.id = id; alvos.add(alvo);
-    const corpo = robo ? roboCodigo(id, corNum(cor)) : pessoa(id, corNum(cor), { genero, fundador: o.fundador, terno: o.terno });
+    const corpo = fundirPessoa(pessoa(id, corNum(cor), { genero, fundador: o.fundador, terno: o.terno }));
     base.y = s.y; // daqui em diante, posição no mundo (com a altura do andar)
     for (const m of corpo.g.userData.detalhes || []) m.visible = detalheLigado;
     const h = new THREE.Group(); h.add(corpo.g); h.scale.setScalar(esc); h.position.copy(base); mundo.add(h); h.userData.andar = s.andar;
     corpo.g.traverse(x => { x.userData.id = id; });
     const balao = el('button', 'balao esp'); balao.style.setProperty('--c', cor); balao.onclick = () => api.selecionado() === id ? api.limpar?.() : api.escolher(id); palco.append(balao);
-    const p = { id, s, h, corpo, m, balao, assento: base.clone(), esc, estado: 'mesa', andando: false, caminho: [], i: 0, fase: Math.random() * 6, pose: 'digitar', ate: 0, olhar: 0, flash: null, chave: '', rot: 0, spot: -1, objeto: null, tipo: o.tipo || 'robo' };
+    const p = { descanso: Date.now() + Math.random() * 60e3, id, s, h, corpo, m, balao, assento: base.clone(), esc, estado: 'mesa', andando: false, caminho: [], i: 0, fase: Math.random() * 6, pose: 'digitar', ate: 0, olhar: 0, flash: null, chave: '', rot: 0, spot: -1, objeto: null, tipo: o.tipo || 'robo' };
     gente.set(id, p); return p;
   }
   let montado = false;
@@ -972,13 +974,27 @@ export async function criarCena(palco, api) {
   const lerp = (a, b, k) => a + (b - a) * k;
   const lerpAng = (a, b, k) => { const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
   const VEL = 1.7;
+  // Ninguém sai em bando: no máximo 3 andando no prédio, uma saída a cada ~4 s, e cada sala mantém a maior parte
+  // da equipe na mesa (sai no máximo 1 a cada 3; sala de 1 ou 2 pessoas nunca fica vazia).
+  let ultimaSaida = 0, andandoN = 0;
+  function podeSair(p, agora) {
+    if (agora < (p.descanso || 0) || agora - ultimaSaida < 4000 || andandoN >= 3) return false;
+    const eq = [...gente.values()].filter(x => x.s === p.s && x.tipo === p.tipo), fora = eq.filter(x => x.estado !== 'mesa' || x.andando).length;
+    return fora < Math.max(1, Math.floor(eq.length / 3)) && eq.length - fora > 1;
+  }
   function animarPessoa(p, t, dt, agora) {
     const r = rb(p.id), c = p.corpo, k = 0.14;
     const noElev = p.h.position.x < X0 - 0.2; p.h.visible = !noElev && Math.round(p.h.position.y / UP) < corte;
     if (!p.andando && montado) { // decide para onde ir
       let quer = querEstar(p);
       if (p.estado.startsWith('entrega')) { if (agora < p.ate) quer = p.estado; else { p.entregue = r?.entrega?.t; quer = 'mesa'; } }
-      if (quer !== p.estado) partir(p, quer);
+      // rodízio: quem foi ao terraço/biblioteca volta depois de um tempo, para outro colega poder ir
+      if ((p.estado === 'lounge' || p.estado === 'bib') && agora > (p.volta || 0)) quer = 'mesa';
+      if (quer !== p.estado) {
+        const daMesa = p.estado === 'mesa';
+        if (!daMesa) { partir(p, quer); p.descanso = agora + 90e3 + Math.random() * 120e3; }
+        else if (podeSair(p, agora)) { partir(p, quer); ultimaSaida = agora; p.volta = agora + 40e3 + Math.random() * 50e3; }
+      }
     }
     let andando = false;
     if (p.andando) {
@@ -1001,7 +1017,6 @@ export async function criarCena(palco, api) {
       if (r?.atividade === 'analisando' && p.pose === 'digitar' && agora > p.ate && Math.random() < 0.0015) { p.pose = 'pensar'; p.ate = agora + 2500; }
       pose = p.pose; }
     p.h.rotation.y = lerpAng(p.h.rotation.y, p.rot, andando ? 0.25 : 0.12);
-    if (c.robo && !quieto) { const o = c.g.userData.olhos; const pisca = Math.sin(t * 0.7 + p.fase * 3) > 0.985; for (const e of o) e.scale.y = pisca ? 0.15 : 1.25; }
     const fase = t * 7.5 + p.fase;
     c.pernas.forEach((pe, i) => {
       let q = -Math.PI / 2, j = Math.PI / 2;
@@ -1032,9 +1047,15 @@ export async function criarCena(palco, api) {
     for (const nome in c.objetos) c.objetos[nome].visible = p.objeto === nome;
   }
 
-  let ultimoT = 0;
+  let ultimoT = 0, nQuadro = 0, naTela = true;
+  new IntersectionObserver(es => { naTela = es[0].isIntersecting; }).observe(palco);
+  const QUADRO_MS = fraco ? 1000 / 24 : 1000 / 30; // até 30 quadros por segundo (24 em aparelho fraco)
   function quadro(ms) {
-    const t = ms / 1000, dt = Math.min(0.1, Math.max(0, t - ultimoT) || 0.016), agora = Date.now(); ultimoT = t;
+    requestAnimationFrame(quadro);
+    if (!naTela || document.hidden || ms - ultimoT * 1000 < QUADRO_MS - 2) return; // fora da tela: não desenha nada
+    const t = ms / 1000, dt = Math.min(0.1, Math.max(0, t - ultimoT) || 0.033), agora = Date.now(); ultimoT = t; nQuadro++;
+    andandoN = 0; gente.forEach(p => { if (p.andando) andandoN++; });
+    if (nQuadro % 8 === 1) R.shadowMap.needsUpdate = true;
     az = lerp(az, alvoAz, 0.12); elv = lerp(elv, alvoElv, 0.12); zoom = lerp(zoom, alvoZoom, 0.14); escala = lerp(escala, alvoEscala, 0.12); alvo.lerp(alvoT, 0.14); aplicarCam();
     gente.forEach(p => animarPessoa(p, t, dt, agora));
     if (!quieto) { for (const g of girar) { g.o.rotation.y = t * (g.lento ? 0.25 : 0.6); if (!g.lento) g.o.position.y = g.y + Math.sin(t * 1.4) * (g.flutua ?? 0.08); } piscar.forEach(f => { f.scale.y = 0.8 + Math.random() * 0.4; }); }
@@ -1043,7 +1064,8 @@ export async function criarCena(palco, api) {
     if (tvLounge && t - tvT > 8) { tvT = t; tvIdx++; pintarTV(); }
     if (!quieto) { if (agua) { agua.offset.x = (agua.offset.x + dt * 0.03) % 1; agua.offset.y = (agua.offset.y + dt * 0.02) % 1; }
       for (const c of carros) { c.o.position.x += c.v * dt; if (c.o.position.x > 70) c.o.position.x = -70; if (c.o.position.x < -70) c.o.position.x = 70; } }
-    R.render(sc, cam); linhasLegenda();
+    R.render(sc, cam); if (nQuadro % 6 === 0) linhasLegenda();
+    const longe = palco.classList.contains('muitolonge'); if (longe && nQuadro % 5) return; // balões invisíveis de longe: atualiza menos
     const W2 = palco.clientWidth, H2 = palco.clientHeight;
     gente.forEach(p => {
       p.corpo.cabeca.getWorldPosition(v3); v3.y += 0.28 * p.esc; v3.project(cam);
@@ -1053,19 +1075,24 @@ export async function criarCena(palco, api) {
       if (p.flash && agora > p.flash.ate) { p.flash = null; p.chave = ''; pintarBalao(p); }
       if (p.voa) p.voa.style.transform = `translate(${x}px,${y - 50}px) translate(-50%,-100%)`;
     });
-    requestAnimationFrame(quadro);
   }
 
   /* =================== API para a página =================== */
   function atualizar() {
     if (!api.estado()) return;
-    if (!montado) { montarEscritorio(); montarGente(); EST.forEach((g, f) => assar(g, f)); assar(rua); montado = true; enquadrar(focoAtual, true); legenda(); }
-    for (const n of Object.keys(paineis)) pintarPainel(+n);
-    pintarDan(); pintarQuadroPesq(); pintarReuniao(); pintarPlacar(); gente.forEach(pintarMesa); atualizarBaloes(); pintarLegenda();
+    if (!montado) { montarEscritorio(); montarGente(); EST.forEach((g, f) => assar(g, f)); assar(rua); montado = true; ultimaSaida = Date.now() + 6000; enquadrar(focoAtual, true); legenda(); }
+    // telas só dos andares à vista; de longe as mesas são redesenhadas a cada 30 s (cada tela redesenhada é enviada de novo à placa de vídeo)
+    const agora = Date.now(), geral = agora - ultimasTelas > 30000, ve = f => f < corte && (andarFoco == null ? geral : f === andarFoco);
+    for (const n of Object.keys(paineis)) if (ve(SALAS[n].andar)) pintarPainel(+n);
+    if (ve(SALAS.dan.andar)) { pintarDan(); pintarPlacar(); } if (ve(SALAS[9].andar)) pintarQuadroPesq(); if (ve(SALAS.reuniao.andar)) pintarReuniao();
+    gente.forEach(p => { if (ve(p.s.andar)) pintarMesa(p); }); if (geral) ultimasTelas = agora;
+    atualizarBaloes(); pintarLegenda();
     if (!tvT) pintarTV();
   }
   function marcar() { gente.forEach(p => { p.chave = ''; pintarBalao(p); }); }
-  function focar(k) { enquadrar(k || 0); }
+  let ultimasTelas = 0;
+  function focar(k) { enquadrar(k || 0); if (montado) { ultimasTelas = 0; atualizar(); } }
+  if (/[?&]diag\b/.test(location.search)) window.__cena = { R, cena: sc, gente: () => [...gente.values()].map(p => ({ id: p.id, sala: p.s.k, estado: p.estado, andando: p.andando })) }; // diagnóstico (só com ?diag)
   tamanho(); requestAnimationFrame(quadro);
   return { atualizar, atualizarBaloes, acao, marcar, focar, andarDe: k => SALAS[k]?.andar, nomes: () => Object.fromEntries(Object.entries(SALAS).map(([k]) => [k, (A().find(a => String(a.n) === k) || INFO[k])?.nome])) };
 }

@@ -375,3 +375,13 @@ tr.sel{background:rgba(245,197,66,.07)!important}
 .dicaSala b { font: 800 13px Sora, sans-serif; color: #7deeff; }
 @media (max-width: 1240px) { .legendaTorre, .legLinhas { display: none !important; } }
 @media (max-width: 760px) { .dicaSala { display: none; } }
+
+/* ---------- operando com dinheiro × treinando sem dinheiro ---------- */
+.operaTreina{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;align-items:start}
+.operaTreina caption{text-align:left;padding:12px 14px 4px;font:700 15px var(--f-titulo)}.operaTreina caption small{display:block;font:400 12px var(--f-texto);color:var(--fraco);margin-top:2px}
+.operaTreina td.sala{border-left:3px solid var(--ac,var(--linha));font-weight:600;white-space:nowrap}.operaTreina td.sala i{font-style:normal;color:var(--ac);margin-right:6px;font-size:10px}
+.operaTreina tbody tr{cursor:pointer}.operaTreina tbody tr:hover{background:var(--painel2)}
+.operaTreina tfoot td{font-weight:700;border-top:1px solid var(--linha2)}
+.operaTreina td.vazio{color:var(--fraco);white-space:normal;line-height:1.45;padding:14px}
+.operaTreina .tabela{max-height:520px;overflow:auto}
+@media (max-width:1100px){.operaTreina{grid-template-columns:1fr}}
