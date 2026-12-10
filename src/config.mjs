@@ -170,6 +170,7 @@ export const limitesDe = id => ROBOS.find(b => b.id === id)?.lim;
 export const QUALIDADE_PADRAO = {
   filtroTendencia: true,   // só compra se o preço estiver acima da média longa E a média estiver subindo
   tendenciaJanela: 240,    // tamanho da média longa, em minutos (240 = 4 h)
+  confluenciaMin: 2,       // confirmações que precisam concordar para ENTRAR com o dinheiro da conta (0 desliga); o treino não exige
   alvoMinCustos: 3,        // alvo mínimo = 3× o custo de ida e volta (taxa + slippage nas duas pontas)
   stopMinCustos: 1.5,      // stop mínimo = 1,5× o custo de ida e volta (stop menor que isso é só ruído)
   maxOpsDiaRobo: 12,       // operações por dia por robô (operar demais paga taxa demais)
@@ -180,7 +181,7 @@ export const QUALIDADE_PADRAO = {
   estudoMin: CFG.estudoMin,
   esperaEntreOps: CFG.esperaEntreOps,
 };
-export const LIMITES_QUALIDADE = { tendenciaJanela: [30, 1440], alvoMinCustos: [0, 10], stopMinCustos: [0, 10], maxOpsDiaRobo: [1, 500], autoObsMinOps: [5, 500], autoObsT: [-5, 0], pesoAcerto: [0, 0.05], estudoMin: [5, 1440], esperaEntreOps: [10, 3600] };
+export const LIMITES_QUALIDADE = { confluenciaMin: [0, 3], tendenciaJanela: [30, 1440], alvoMinCustos: [0, 10], stopMinCustos: [0, 10], maxOpsDiaRobo: [1, 500], autoObsMinOps: [5, 500], autoObsT: [-5, 0], pesoAcerto: [0, 0.05], estudoMin: [5, 1440], esperaEntreOps: [10, 3600] };
 export const QUAL = { ...QUALIDADE_PADRAO };
 export const custoIdaVoltaPct = () => 2 * (CFG.taxa + CFG.slippage) * 100;
 // aplica valores (vindos do estado salvo ou do Gerenciador) e espelha os que já existiam no CFG

@@ -329,3 +329,14 @@ Liberadas para os estilos tendência, lento e livre. Continuam valendo o filtro 
 ## 3D mais bonito, sem pesar (dezembro/2026)
 
 Mantendo a leveza pedida: mapa de ambiente (reflexos) gerado uma vez a partir do próprio céu noturno (PMREM), então vidro, metal, ouro e telas ganham brilho real sem nenhuma textura pesada; sombras suaves (PCFSoft) e exposição um pouco maior. Tudo isso é **pulado em aparelhos fracos** (poucos núcleos ou tela pequena), que continuam com o modo leve de antes.
+
+## Confluência na entrada: acertar mais operando menos (dezembro/2026)
+
+Para elevar a taxa de acerto do que usa o dinheiro da conta, uma entrada **titular/provisória** só acontece quando várias confirmações independentes concordam (`QUAL.confluenciaMin`, padrão 2; `src/operar.mjs` → `confluencia`):
+
+1. **Tendência maior a favor** (preço acima da média longa e subindo);
+2. **Contexto de 6 meses** favorável (não comprar no topo da faixa do semestre nem em horário historicamente ruim — usa `inteligencia.contexto`);
+3. **Cérebro acima de 50%**;
+4. **Última hora em alta**.
+
+Conta só as confirmações aplicáveis (cérebro sem treino não conta). Quando faltam confirmações, o robô **não gasta** o dinheiro da conta e registra o motivo no livro (`decisao-nao-operar`). O **treino continua operando à vontade** (não passa por este filtro), para não parar de juntar evidência. Ajustável no Gerenciador; `confluenciaMin=0` desliga.

@@ -2,14 +2,14 @@
 // calibrada; a calibração real aparece no painel Inteligência), o motor de risco autoriza, reduz ou bloqueia a ordem.
 // Toda operação fechada vira um PRONTUÁRIO no livro imutável: entrada, hipótese, indicadores, regime, stop e alvo,
 // evolução (melhor e pior momento), saída, custos, análise do erro ou do acerto e o que o preço fez depois.
-import { CFG, MOEDAS, NOME_MOEDA, BINANCE } from './config.mjs';
+import { CFG, MOEDAS, NOME_MOEDA, BINANCE, QUAL } from './config.mjs';
 import { S, diario, licao, emitir, salvarLogo } from './estado.mjs';
 import { P } from './mercado.mjs';
 import { humorPara } from './noticias.mjs';
 import { eventoForte } from './calendario.mjs';
 import { vigiarPausa, pausadoPorNoticia, textoPausa } from './pausa.mjs';
 import { Indicadores, caracteristicas, CARACTERISTICAS } from './indicadores.mjs';
-import { sinal, leitura, FAMILIAS, gestaoEntrada } from './estrategias.mjs';
+import { sinal, leitura, FAMILIAS, gestaoEntrada, tendenciaMaiorOk } from './estrategias.mjs';
 import { prever, aprenderOnline, aprendizados, diagnostico } from './cerebro.mjs';
 import { registrarErro } from './pesquisa.mjs';
 import { regimeEm, hipotese } from './regime.mjs';
@@ -19,6 +19,7 @@ import { registrarOperacao, registrarEvento, operacoesLeves } from './livro.mjs'
 import { r2, r6, usd, pct, num, hojeBR } from './util.mjs';
 import { agregar } from './velas.mjs';
 import { escalar, ehTitular, treinoDe, abrirTreino, gerirTreino } from './escalacao.mjs';
+import { contexto } from './inteligencia.mjs';
 
 function registrarDia(r, res) {
   const d = S.dias[hojeBR()] ||= { pl: 0, trades: 0, ganhos: 0, andares: {} };
@@ -27,6 +28,22 @@ function registrarDia(r, res) {
   const ks = Object.keys(S.dias).sort(); for (const k of ks.slice(0, -90)) delete S.dias[k];
 }
 const lembrar = (lista, item, max) => { lista.push(item); if (lista.length > max) lista.splice(0, lista.length - max); };
+// Confluência: confirmações independentes para ENTRAR com o dinheiro da conta. Mais concordância = mais chance de acerto.
+// 1) tendência maior a favor; 2) contexto de 6 meses (não comprar no topo da faixa nem em horário historicamente ruim);
+// 3) cérebro acima de 50%; 4) última hora de alta. Conta só as aplicáveis (o cérebro sem treino não conta).
+export function confluencia(r, m, J, i, chance) {
+  const lista = [];
+  const add = (nome, aplic, ok) => { if (aplic) lista.push({ nome, ok: !!ok }); };
+  add('tendência maior a favor', true, tendenciaMaiorOk(J, i));
+  const cx = contexto(m, J.v[i].t, J.v[i].c);           // [sazonal, posição na faixa de 6m, líder]
+  add('contexto de 6 meses', !!cx, cx && cx[1] < 0.9 && cx[0] >= -0.3);
+  add('cérebro acima de 50%', chance != null, chance != null && chance >= 0.5);
+  const n60 = Math.max(2, Math.round(60 / (J.tf || 1))), r60 = J.get('ret', n60)[i];
+  add('última hora em alta', Number.isFinite(r60), r60 > 0);
+  const aplic = lista.length, ok = lista.filter(x => x.ok).map(x => x.nome), favor = ok.length;
+  const faltou = lista.filter(x => !x.ok).map(x => 'falta ' + x.nome).join('; ') || 'tudo a favor';
+  return { favor, aplic, ok, faltou, lista };
+}
 const nomeFam = f => FAMILIAS[f]?.nome.split(' (')[0] || f;
 let I = {}; // indicadores da rodada atual
 // Indicadores em velas de tf minutos (só períodos já fechados). Refeitos apenas quando fecha uma vela nova.
@@ -231,6 +248,14 @@ export function decidir() {
       avisar('obs' + r.id, 5 * 60000, () => registrarEvento('sinal-observado', { ator: r.id, robo: r.id, resumo: `${r.nome} (observação) compraria ${usd(valorPedido)} de ${NOME_MOEDA[m]} a ${p}`, dados: { preco: p, valor: valorPedido, justificativa, regime: reg } }));
       ativ(r, 'analisando', `observação: compraria ${NOME_MOEDA[m]} agora`); continue;
     }
+    // Confluência: só gasta o dinheiro da conta quando vários sinais concordam (acerta mais, opera menos). O treino não passa por aqui.
+    const conf = confluencia(r, m, J, i, chance);
+    if (QUAL.confluenciaMin > 0 && conf.favor < QUAL.confluenciaMin) {
+      r.status = `confluência fraca (${conf.favor}/${conf.aplic})`; ativ(r, 'analisando', `espero mais confirmações: ${conf.faltou}`);
+      avisar('conf' + r.id, 10 * 60000, () => registrarEvento('decisao-nao-operar', { ator: r.id, robo: r.id, resumo: `${r.nome} não comprou ${NOME_MOEDA[m]}: só ${conf.favor} de ${conf.aplic} confirmações (mínimo ${QUAL.confluenciaMin}). ${conf.faltou}`, dados: { preco: p, confirmacoes: conf.lista, min: QUAL.confluenciaMin } }));
+      continue;
+    }
+    justificativa.push(`Confluência: ${conf.favor}/${conf.aplic} confirmações (${conf.ok.join(', ') || '—'})`);
     const ge = gestaoEntrada(g, J, i);
     if (ge.modo === 'atr') justificativa.push(`Stop pelo ATR: ${num(ge.stop, 2)}% (${num(g.atr, 1)} × ATR de 15 min de ${num(ge.vol, 2)}%), alvo ${num(ge.alvo, 2)}%`);
     const ok = autorizar(r, { moeda: m, valor: valorPedido, preco: p, stopPct: ge.stop, alvoPct: ge.alvo, familia: g.estrategia, regime: reg });
