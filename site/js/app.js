@@ -324,6 +324,20 @@ function ficha() {
   if (!ls.length) L.append(el('p', 'vazio', 'As lições aparecem depois das primeiras operações e estudos.'));
   ls.forEach(x => { const d = el('div', 'licao'); d.append(el('time', '', ago(x.t)), el('span', '', T(x.texto))); L.append(d); });
   if (r.ultimoEstudo && r.ultimoEstudo !== ls[0]?.texto) L.append(el('div', 'k', 'Último estudo'), el('p', '', T(r.ultimoEstudo)));
+  // inteligência de 6 meses da moeda do robô e quantos estudos dele estão guardados no livro
+  const mo = r.genoma?.moeda, ig = buscaCache('ig:' + mo, `/api/inteligencia?m=${mo}`), eg = buscaCache('eg:' + r.id, `/api/estudos?robo=${r.id}&por=1`);
+  L.append(el('div', 'k', `Semestre de ${NM[mo] || mo} (estudado de hora em hora)`));
+  if (!ig) L.append(el('p', 'vazio', 'Carregando…'));
+  else if (!ig.frases) L.append(el('p', 'vazio', 'O estudo dos 6 meses ainda não rodou (começa ~1 min depois de ligar e baixa o semestre em velas de 1 h).'));
+  else { const ul = el('ul', 'semestre'); ig.frases.forEach(f => ul.append(el('li', '', T(f)))); L.append(ul); }
+  if (eg) L.append(el('p', 'meta', `${eg.total} estudos de ${r.nome} guardados no livro nos últimos ${eg.dias} dias (nada é apagado).`));
+}
+const CACHE_API = {};
+function buscaCache(k, url, ms = 10 * 60000) {
+  const c = CACHE_API[k];
+  if (!c || (Date.now() - c.t > ms && !c.indo)) { CACHE_API[k] = { t: Date.now(), v: c?.v, indo: true };
+    fetch(url).then(r => r.json()).then(v => { CACHE_API[k] = { t: Date.now(), v }; if (fichaId) ficha(); }).catch(() => { CACHE_API[k].indo = false; }); }
+  return CACHE_API[k].v;
 }
 
 /* ---------- conhecimento: hall da fama e famílias ---------- */

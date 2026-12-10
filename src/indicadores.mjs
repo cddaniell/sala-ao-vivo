@@ -39,7 +39,12 @@ export const CARACTERISTICAS = [
   { id: 'hc', nome: 'horário (manhã × noite, UTC)' },
   { id: 'mom', nome: 'alta forte na última hora' },
   { id: 'ev', nome: 'evento forte no calendário' },
+  // inteligência de 6 meses (inteligencia.mjs): estimados com dados anteriores ao backtest
+  { id: 'saz', nome: 'horário que costuma subir no semestre' },
+  { id: 'faixa', nome: 'preço perto da máxima de 6 meses' },
+  { id: 'lider', nome: 'a moeda que costuma puxar subiu na última hora' },
 ];
+const Z0 = [0, 0, 0];
 export function caracteristicas(ind, i) {
   const v = ind.v, x = v[i], c = x.c;
   const rsi = ind.get('rsi', 14)[i], m60 = ind.get('sma', 60)[i], d60 = ind.get('std', 60)[i];
@@ -57,5 +62,6 @@ export function caracteristicas(ind, i) {
     Math.cos(h / 24 * 2 * Math.PI),
     ok(r60) ? lim(r60 * 50) : 0,
     x.e ? 1 : 0,
+    lim((x.z || Z0)[0]), lim((x.z || Z0)[1]), lim((x.z || Z0)[2]),
   ];
 }

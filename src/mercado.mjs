@@ -6,6 +6,7 @@ import { S } from './estado.mjs';
 import { pegar, log } from './util.mjs';
 import { humorPara } from './noticias.mjs';
 import { eventoForte } from './calendario.mjs';
+import { marcarVela } from './inteligencia.mjs';
 
 export const P = Object.fromEntries(MOEDAS.map(m => [m, 0]));
 export const tickMoeda = Object.fromEntries(MOEDAS.map(m => [m, 0]));
@@ -22,7 +23,7 @@ export function registrarPreco(m, p, t = Date.now()) {
   P[m] = p; fonte.ultimoTick = tickMoeda[m] = t;
   const v = S.velas[m], min = Math.floor(t / 60000) * 60000, hu = Math.round(humorPara(m) * 100) / 100, e = eventoForte(t) ? 1 : 0;
   const u = v.at(-1);
-  if (!u || u.t < min) { v.push({ t: min, o: p, a: p, b: p, c: p, hu, e }); if (v.length > CFG.velasGuardadas) v.splice(0, v.length - CFG.velasGuardadas); }
+  if (!u || u.t < min) { const nv = { t: min, o: p, a: p, b: p, c: p, hu, e }; marcarVela(m, nv); v.push(nv); if (v.length > CFG.velasGuardadas) v.splice(0, v.length - CFG.velasGuardadas); }
   else { u.c = p; if (p > u.a) u.a = p; if (p < u.b) u.b = p; u.hu = hu; if (e) u.e = 1; }
 }
 

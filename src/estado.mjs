@@ -54,7 +54,7 @@ export async function carregar() {
     r.genoma = normalizar(migrarGenoma(r.genoma), b.lim);
     r.licoes = (r.licoes || []).map(l => typeof l === 'string' ? { t: S.criado, texto: l } : l);
     r.historico ||= []; r.cerebro ||= novoCerebro(); r.topo ||= r.custo || 0;
-    if (r.cerebro.w.length !== novoCerebro().w.length) r.cerebro = novoCerebro();
+    { const D = novoCerebro().w.length; if (r.cerebro.w.length < D) r.cerebro.w = [...r.cerebro.w, ...new Array(D - r.cerebro.w.length).fill(0)]; else if (r.cerebro.w.length > D) r.cerebro = novoCerebro(); } // fatores novos entram com peso 0 (não perde o que já aprendeu)
     S.memoria.robos[r.id] ||= [];
     r.regras = descreve(r.genoma);
   }

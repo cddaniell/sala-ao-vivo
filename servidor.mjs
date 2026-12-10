@@ -24,6 +24,7 @@ import { garantirRelatorio } from './src/central-diagnostico.mjs';
 import { aoAlertar } from './src/risco.mjs';
 import fs from 'node:fs';
 import { prepararToken } from './src/central.mjs';
+import { estudarSemestre } from './src/inteligencia.mjs';
 
 const seguro = (nome, f) => async () => { try { await f(); } catch (e) { log(`Erro em ${nome}:`, e.stack || e.message); } };
 
@@ -40,6 +41,9 @@ conectar();
 setTimeout(seguro('memória longa', completarHistorico), 20000);           // completa 7 dias de histórico em segundo plano
 setInterval(seguro('memória longa', completarHistorico), 6 * 3600e3);  // e preenche buracos a cada 6 h
 seguro('notícias', buscarNoticias)(); seguro('calendário', buscarCalendario)();
+// inteligência de 6 meses: baixa/completa o semestre em velas de 1 h e estuda altas, quedas, horários, correlações e notícias (de hora em hora)
+setTimeout(seguro('semestre', () => estudarSemestre()), 45000);
+setInterval(seguro('semestre', () => estudarSemestre()), 3600e3);
 if (Date.now() - new Date(S.bibliotecaAtualizada || 0) > CFG.bibliotecaHoras * 3600e3) seguro('biblioteca', () => buscarEstudosNovos(S))();
 
 let estudando = false;

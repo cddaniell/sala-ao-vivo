@@ -13,9 +13,9 @@ export function agregar(v, tf, agora = null) {
     const b = Math.floor(x.t / ms) * ms;
     if (b !== ini) {
       if (cur) out.push(cur);
-      ini = b; cur = { t: b, o: x.o ?? x.c, a: x.a ?? x.c, b: x.b ?? x.c, c: x.c, hu: x.hu || 0, e: x.e ? 1 : 0, n: 1, ult: x.t };
+      ini = b; cur = { t: b, o: x.o ?? x.c, a: x.a ?? x.c, b: x.b ?? x.c, c: x.c, hu: x.hu || 0, e: x.e ? 1 : 0, n: 1, ult: x.t, z: x.z };
     } else {
-      cur.a = Math.max(cur.a, x.a ?? x.c); cur.b = Math.min(cur.b, x.b ?? x.c); cur.c = x.c; cur.hu = x.hu || 0; if (x.e) cur.e = 1; cur.n++; cur.ult = x.t;
+      cur.a = Math.max(cur.a, x.a ?? x.c); cur.b = Math.min(cur.b, x.b ?? x.c); cur.c = x.c; cur.hu = x.hu || 0; if (x.z) cur.z = x.z; if (x.e) cur.e = 1; cur.n++; cur.ult = x.t;
     }
   }
   // o último período só entra se já terminou: o último minuto dele chegou (ou o relógio já passou do fim dele)

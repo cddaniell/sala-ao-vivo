@@ -42,7 +42,7 @@ function indTf(m, tf, agora) {
 }
 
 // Contribuição de cada característica para a pontuação do cérebro nesta entrada.
-const contribuicoes = (c, x) => !x || c.n < 20 ? [] : c.w.map((w, i) => ({ id: CARACTERISTICAS[i].id, nome: CARACTERISTICAS[i].nome, v: Math.round(w * x[i] * 1e4) / 1e4 }))
+const contribuicoes = (c, x) => !x || c.n < 20 ? [] : c.w.map((w, i) => ({ id: CARACTERISTICAS[i].id, nome: CARACTERISTICAS[i].nome, v: Math.round(w * (x[i] || 0) * 1e4) / 1e4 }))
   .filter(o => o.id !== 'vies' && Math.abs(o.v) > 0.02).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5);
 
 export function vender(r, p, motivo) {

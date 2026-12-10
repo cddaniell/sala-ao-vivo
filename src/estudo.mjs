@@ -10,6 +10,7 @@ import { pesoEvidencia } from './biblioteca.mjs';
 import { pct, num, gauss, sorteio, log } from './util.mjs';
 import { limitesAutorizados } from './risco.mjs';
 import { registrarEvento } from './livro.mjs';
+import { fraseRobo } from './inteligencia.mjs';
 import { paraTf } from './velas.mjs';
 import { melhorQue, podeTrocar, aprovada, reprovacoes, descricaoRigor, acertoFora, RIGOR } from './rigor.mjs';
 
@@ -159,7 +160,8 @@ export async function estudar() {
     r.cerebro = { ...r.cerebro, w: treinar(todas, r.cerebro.n ? r.cerebro.w : null), n: todas.length, acerto: Math.round(acerto * 1000) / 1000,
       base: todas.length ? Math.round(todas.filter(a => a.y).length / todas.length * 1000) / 1000 : 0.5, treinadoEm: Date.now() };
 
-    if (melhor !== r.genoma) {
+    const mudouAgora = melhor !== r.genoma;
+    if (mudouAgora) {
       const dif = diferencas(r.genoma, melhor), antes = at[r.id].nota;
       r.genomaAnterior = r.genoma; r.genoma = melhor; r.regras = descreve(melhor); r.versao++; r.versaoEm = Date.now();
       r.ultimoEstudo = porFrequencia
@@ -173,7 +175,11 @@ export async function estudar() {
     } else if (!trocaBloqueada) r.ultimoEstudo = `Estudo ${S.estudos}: nenhuma das ${CFG.tentativas} variações passou no rigor (${RIGOR.minTrades}+ operações, ${RIGOR.minFora}+ fora da amostra, acerto fora > ${RIGOR.minAcertoFora * 100}%). Mantive a regra (nota ${pct(av.nota)}${aprovada(av) ? '' : '; a regra atual também não passa: ' + reprovacoes(av)[0]}).`;
     const ap = aprendizados(r.cerebro);
     if (ap.length) r.ultimoEstudo += ` Cérebro treinado com ${r.cerebro.n} operações (acerta ${num(r.cerebro.acerto * 100, 0)}% fora do treino). ${ap[0]}`;
+    { const fs = fraseRobo(melhor.moeda); if (fs) r.ultimoEstudo += ' ' + fs; }
     r.notaEstudo = av; at[r.id] = av;
+    // memória dos estudos: cada estudo de cada robô fica no livro (imutável; consulta dos últimos 6 meses em /api/estudos)
+    registrarEvento('estudo-robo', { ator: 'estudo', robo: r.id, resumo: r.ultimoEstudo.slice(0, 400), dados: { estudo: S.estudos, versao: r.versao, mudou: mudouAgora, porFrequencia, moeda: melhor.moeda, estrategia: melhor.estrategia,
+      nota: av.nota, trades: av.trades, tradesFora: av.tradesFora, acerto: av.acerto, expFora: av.expFora, aprovada: aprovada(av), cerebro: { n: r.cerebro.n, acerto: r.cerebro.acerto } } });
     // volta da observação automática: só quando a regra passa no rigor fora da amostra (rigor.mjs)
     const ctl = S.controle?.[r.id];
     if (ctl?.auto && ctl.estado === 'observacao' && aprovada(av)) {

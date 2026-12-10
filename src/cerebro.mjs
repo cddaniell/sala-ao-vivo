@@ -8,7 +8,7 @@ import { num } from './util.mjs';
 const D = CARACTERISTICAS.length;
 export const novoCerebro = () => ({ w: new Array(D).fill(0), n: 0, acerto: 0, base: 0.5, reais: 0, ultimaChance: null });
 const sig = z => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
-export const prever = (w, x) => sig(w.reduce((s, wi, i) => s + wi * x[i], 0));
+export const prever = (w, x) => sig(w.reduce((s, wi, i) => s + wi * (x[i] || 0), 0)); // memórias antigas têm menos fatores: o que falta conta 0
 
 // amostras: [{x, y (1 = deu lucro), p (peso)}]
 export function treinar(amostras, w0, { epocas = 6, taxa = 0.08, l2 = 0.002 } = {}) {
@@ -20,7 +20,7 @@ export function treinar(amostras, w0, { epocas = 6, taxa = 0.08, l2 = 0.002 } = 
     const lr = taxa / (1 + e * 0.5);
     for (const k of idx) {
       const a = amostras[k], err = (a.y - prever(w, a.x)) * (a.p || 1);
-      for (let d = 0; d < D; d++) w[d] += lr * (err * a.x[d] - (d ? l2 * w[d] : 0));
+      for (let d = 0; d < D; d++) w[d] += lr * (err * (a.x[d] || 0) - (d ? l2 * w[d] : 0));
     }
   }
   return w.map(v => Math.round(v * 1e4) / 1e4);
@@ -30,7 +30,7 @@ export function treinar(amostras, w0, { epocas = 6, taxa = 0.08, l2 = 0.002 } = 
 export function aprenderOnline(c, x, y) {
   for (let k = 0; k < 3; k++) {
     const err = y - prever(c.w, x);
-    for (let d = 0; d < D; d++) c.w[d] = Math.round((c.w[d] + 0.05 * (err * x[d] - (d ? 0.002 * c.w[d] : 0))) * 1e4) / 1e4;
+    for (let d = 0; d < D; d++) c.w[d] = Math.round((c.w[d] + 0.05 * (err * (x[d] || 0) - (d ? 0.002 * c.w[d] : 0))) * 1e4) / 1e4;
   }
   c.reais++;
 }
@@ -54,6 +54,6 @@ export const pesosNomeados = c => CARACTERISTICAS.map((f, i) => ({ id: f.id, nom
 // Por que deu errado: as situações que mais puxaram a chance para baixo nesta entrada.
 export function diagnostico(c, x) {
   if (!c || !x || c.n < 20) return '';
-  return c.w.map((w, i) => ({ v: w * x[i], i })).filter(o => o.i && !['hs', 'hc'].includes(CARACTERISTICAS[o.i].id) && o.v < -0.05)
+  return c.w.map((w, i) => ({ v: w * (x[i] || 0), i })).filter(o => o.i && !['hs', 'hc'].includes(CARACTERISTICAS[o.i].id) && o.v < -0.05)
     .sort((a, b) => a.v - b.v).slice(0, 2).map(o => CARACTERISTICAS[o.i].nome).join(' e ');
 }

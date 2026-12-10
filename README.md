@@ -299,3 +299,15 @@ A cena virou uma torre noturna com 8 andares, vista de fora com a fachada aberta
   - prédios da cidade desenhados juntos, num só grupo;
   - telas das mesas redesenhadas só no andar à vista.
 - **Tabela "Operando × Treinando"** (em Salas): quem usa o dinheiro da conta e quanto o pessoal em treino faz sem dinheiro. É o valor virtual que cada operação de treino teria movimentado.
+
+## Inteligência de 6 meses (dezembro/2026)
+
+`src/inteligencia.mjs`. Ao ligar (45 s depois) e de hora em hora, sem atrapalhar o ao vivo:
+
+- **Semestre de cada moeda**: baixa e completa os últimos 182 dias em velas de 1 hora (Coinbase; Binance de reserva) e guarda no livro (tabela `velas_hora`, ~4.400 por moeda). O arquivo de estado e o site não ficam mais pesados.
+- **Estudo de altas e quedas**: pernas de alta e queda (zigue-zague com limiar de 2× a variação diária típica da moeda), maiores altas e quedas com datas, a perna atual, o que veio nas 24 h seguintes a uma queda/alta forte (com aviso quando a amostra não tem significância), volatilidade de hoje contra o semestre, horários e dias da semana (só chama de padrão com |t| ≥ 3), correlação com as outras moedas e quem costuma puxar quem com 1 h de atraso.
+- **Notícias**: cada manchete, 4 h depois, vira um evento `noticia-efeito` com o que cada moeda fez em 1 h e 4 h. O estudo junta o semestre por tema e sinal (positiva/negativa) e só afirma efeito com 20+ manchetes e |t| ≥ 2.
+- **Cérebro**: 3 fatores novos — horário que costuma subir no semestre, posição na faixa de 6 meses e a última hora da moeda que costuma puxar. Horário e "quem puxa" são estimados só com dados anteriores aos 7 dias do backtest (sem olhar o futuro). Os pesos antigos foram mantidos; os fatores novos começam em 0 e são aprendidos no próximo estudo.
+- **Memória dos estudos**: cada estudo de cada robô vira evento `estudo-robo` e o estudo do semestre de cada moeda vira `estudo-mercado` a cada 6 h (com lição para os robôs daquela moeda). O livro não apaga nada; a consulta padrão mostra 6 meses.
+- APIs: `/api/inteligencia` (todas) e `/api/inteligencia?m=BTC`; `/api/estudos?robo=leo&tipo=estudo-robo|estudo-mercado|noticia-efeito|versao-estrategia&dias=182`.
+- Site: na ficha do robô, "Semestre de <moeda>" e quantos estudos dele estão guardados.

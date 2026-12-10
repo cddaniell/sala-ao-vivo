@@ -30,6 +30,8 @@ function cargos(robos) {
 const nomeFam = f => FAMILIAS[f]?.nome || f;
 
 import { contaDe } from './risco.mjs';
+import { resumoInteligencia } from './inteligencia.mjs';
+import { consultarEventos } from './livro.mjs';
 export function resumo() {
   const agora = Date.now(), hoje = hojeBR(), res = resultadosPorRobo(agora), avs = S.escalacao?.avaliacao || [];
   const iniDia = Math.floor((agora - 3 * 3600e3) / 864e5) * 864e5 + 3 * 3600e3; // meia-noite de Brasília (UTC−3, sem horário de verão)
@@ -143,6 +145,11 @@ export function criarServidor() {
       if (url.pathname.startsWith('/api/central/') || url.pathname.startsWith('/api/admin/')) { if (await rotear(req, res, url)) return; }
       if (url.pathname === '/api/estado') return json(resumo());
       if (url.pathname === '/api/biblioteca') return json(biblioteca());
+      // inteligência de 6 meses (uma moeda com ?m=BTC, ou o resumo de todas)
+      if (url.pathname === '/api/inteligencia') { const m = (url.searchParams.get('m') || '').toUpperCase(); return json(m ? resumoInteligencia(m) || { m, pendente: 'estudo do semestre ainda não rodou' } : resumoInteligencia()); }
+      // estudos guardados no livro (últimos 6 meses por padrão): ?robo=leo&tipo=estudo-robo|estudo-mercado|noticia-efeito|versao-estrategia
+      if (url.pathname === '/api/estudos') { const q = url.searchParams, tipo = ['estudo-robo', 'estudo-mercado', 'noticia-efeito', 'versao-estrategia'].includes(q.get('tipo')) ? q.get('tipo') : 'estudo-robo';
+        const dias = Math.min(366, Math.max(1, +q.get('dias') || 182)); return json({ tipo, dias, ...consultarEventos({ robo: q.get('robo') || undefined, tipo, de: Date.now() - dias * 864e5, por: q.get('por') || 30, pagina: q.get('pagina') || 1 }) }); }
       if (url.pathname === '/api/saude') return json({ ok: true, fonte: fonte.nome, ultimoTick: fonte.ultimoTick, clientes: clientes.size, robos: ROBOS.length });
       let rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
       const arq = path.join(RAIZ, path.normalize(rel).replace(/^([/\\])+/, ''));

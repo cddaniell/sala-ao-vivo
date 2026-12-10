@@ -42,6 +42,10 @@ export async function abrirLivro(arquivo = CFG.banco) {
       CREATE TRIGGER IF NOT EXISTS op_sem_delete BEFORE DELETE ON operacoes BEGIN SELECT RAISE(ABORT, 'livro imutável'); END;
       CREATE TRIGGER IF NOT EXISTS ev_sem_update BEFORE UPDATE ON eventos BEGIN SELECT RAISE(ABORT, 'livro imutável'); END;
       CREATE TRIGGER IF NOT EXISTS ev_sem_delete BEFORE DELETE ON eventos BEGIN SELECT RAISE(ABORT, 'livro imutável'); END;`);
+    // memória de 6 meses: velas de 1 hora por moeda (só horas fechadas; nunca alteradas)
+    db.exec(`CREATE TABLE IF NOT EXISTS velas_hora (moeda TEXT NOT NULL, t INTEGER NOT NULL, o REAL, a REAL, b REAL, c REAL, v REAL, PRIMARY KEY (moeda, t));`);
+    st.insVh = db.prepare('INSERT OR IGNORE INTO velas_hora (moeda,t,o,a,b,c,v) VALUES (?,?,?,?,?,?,?)');
+    st.lerVh = db.prepare('SELECT t,o,a,b,c,v FROM velas_hora WHERE moeda = ? AND t >= ? ORDER BY t');
     st.insOp = db.prepare(`INSERT OR IGNORE INTO operacoes (${COLS.join(',')},dados) VALUES (${COLS.map(() => '?').join(',')},?)`);
     st.insEv = db.prepare('INSERT INTO eventos (t,modo,tipo,ator,robo,op,resumo,dados) VALUES (?,?,?,?,?,?,?,?)');
     st.getOp = db.prepare('SELECT * FROM operacoes WHERE id = ?');
@@ -184,3 +188,17 @@ export function eventosEntre({ de = 0, ate = Date.now() + 1, tipos = null, robo 
   return mem.evs.filter(e => e.t >= de && e.t < ate && (!tipos?.length || tipos.includes(e.tipo)) && (!robo || e.robo === robo)).slice(-limite);
 }
 export function contarOperacoes() { return db ? db.prepare('SELECT count(*) n FROM operacoes').get().n : mem?.ops.length || 0; }
+
+// ---- velas de 1 hora (memória de 6 meses) ----
+export function gravarVelasHora(m, lista) {
+  let n = 0;
+  if (db) { db.exec('BEGIN'); try { for (const x of lista) n += st.insVh.run(m, x.t, x.o, x.a, x.b, x.c, x.v ?? null).changes; db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } return n; }
+  if (!mem) return 0;
+  const vh = (mem.vh ||= {}), ex = (vh[m] ||= new Map());
+  for (const x of lista) if (!ex.has(x.t)) { ex.set(x.t, x); n++; }
+  return n;
+}
+export function lerVelasHora(m, de = 0) {
+  if (db) return st.lerVh.all(m, +de);
+  return [...(mem?.vh?.[m]?.values() || [])].filter(x => x.t >= de).sort((a, b) => a.t - b.t);
+}
