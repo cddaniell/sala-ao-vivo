@@ -17,8 +17,8 @@ import { gestaoEntrada } from './estrategias.mjs';
 export const ESCALA = {
   vagas: process.env.TITULARES !== undefined ? +process.env.TITULARES : 10, // 0 = desliga a escalação (todos operam)
   minOps: 10, minAcerto: 0.5, minPfLucro: 1.2, janela: 30, reavaliarMin: 10,
-  // provisórios: enquanto NINGUÉM passa no rigor, os melhores do treino (7 dias, qualquer versão) ocupam as vagas
-  provisorios: process.env.PROVISORIOS !== '0', provMinOps: 3, provDias: 7,
+  // provisórios: enquanto NINGUÉM passa no rigor, os melhores do último semestre (reais + treino, qualquer versão) ocupam as vagas
+  provisorios: process.env.PROVISORIOS !== '0', provMinOps: 3, provDias: 182, // último semestre
 };
 
 const T = () => (S.treino ||= {});
@@ -31,7 +31,7 @@ let cacheReais = { t: 0, por: {} };
 function reaisPorRobo() {
   if (Date.now() - cacheReais.t > 120000) {
     const por = {};
-    try { for (const o of operacoesLeves({ de: Date.now() - 30 * 864e5 })) if (!o.importada) (por[o.robo] ||= []).push({ pct: o.resultado_pct, t: o.saida_t, versao: o.versao, real: true }); } catch {}
+    try { for (const o of operacoesLeves({ de: Date.now() - Math.max(30, ESCALA.provDias) * 864e5 })) if (!o.importada) (por[o.robo] ||= []).push({ pct: o.resultado_pct, t: o.saida_t, versao: o.versao, real: true }); } catch {}
     cacheReais = { t: Date.now(), por };
   }
   return cacheReais.por;
@@ -74,7 +74,7 @@ export function escalar(forcar = false) {
   const av = S.robos.map(avaliarRobo);
   const aptos = av.filter(a => a.apto && S.controle?.[a.id]?.estado !== 'desativado').sort((a, b) => b.vivo.t - a.vivo.t || b.vivo.acerto - a.vivo.acerto);
   let novos = ESCALA.vagas > 0 ? aptos.slice(0, ESCALA.vagas).map(a => a.id) : S.robos.map(r => r.id), provisorios = [];
-  // ninguém passou no rigor: os melhores do treino operam como PROVISÓRIOS (resultado positivo e 3+ operações em 7 dias)
+  // ninguém passou no rigor: os melhores do treino operam como PROVISÓRIOS (resultado positivo e 3+ operações no último semestre)
   if (ESCALA.vagas > 0 && ESCALA.provisorios && !aptos.length) {
     const livres = id => !['desativado', 'pausado', 'observacao'].includes(S.controle?.[id]?.estado);
     provisorios = S.robos.filter(r => livres(r.id)).map(r => ({ id: r.id, rec: registroRecente(r) }))
@@ -90,7 +90,7 @@ export function escalar(forcar = false) {
     registrarEvento('escalacao', { ator: 'escalação', resumo, dados: { titulares: novos, provisorios, entraram, sairam, criterios: ESCALA, avaliacao: av.map(a => ({ id: a.id, versao: a.versao, apto: a.apto, motivos: a.motivos, vivo: a.vivo })) } });
     alertar('info', resumo);
     for (const id of entraram) diario(id, provisorios.includes(id)
-      ? `Entrei como titular PROVISÓRIO: ninguém passou no rigor ainda e meu treino dos últimos ${ESCALA.provDias} dias está entre os melhores (${av.find(a => a.id === id)?.recente?.n} operações, resultado positivo). Opero com o dinheiro simulado da conta, com o mesmo controle de risco.`
+      ? `Entrei como titular PROVISÓRIO: ninguém passou no rigor ainda e meu resultado do último semestre está entre os melhores (${av.find(a => a.id === id)?.recente?.n} operações, resultado positivo). Opero com o dinheiro simulado da conta, com o mesmo controle de risco.`
       : `Entrei para os titulares: meu registro ao vivo e o backtest passaram no rigor. Agora opero com o dinheiro simulado da conta.`);
     for (const id of sairam) diario(id, `Saí dos titulares: ${av.find(a => a.id === id)?.motivos[0] || 'outro robô tem desempenho melhor'}. Volto ao treino até provar de novo.`);
   }
@@ -115,7 +115,7 @@ export function gerirTreino(r, p, s, agora = Date.now()) {
   if (!motivo) return null;
   const pct = p * (1 - custoIda()) * (1 - custoTaxa()) ** 2 / q.entrada - 1;
   const op = { pct: Math.round(pct * 1e6) / 1e6, t: agora, abriu: q.t, versao: q.versao, m: q.m, motivo, valor: q.valor || null };
-  t.ops.push(op); if (t.ops.length > 80) t.ops.splice(0, t.ops.length - 80);
+  t.ops.push(op); if (t.ops.length > 400) t.ops.splice(0, t.ops.length - 400); // guarda até 400 para a janela do semestre
   t.pos = null;
   registrarEvento('treino-op', { ator: r.id, robo: r.id, resumo: `${r.nome} (treino, sem dinheiro): ${motivo} ${(pct * 100).toFixed(2)}%`, dados: op });
   return op;

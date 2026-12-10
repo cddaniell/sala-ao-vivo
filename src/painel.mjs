@@ -34,7 +34,7 @@ export function resultadosPorRobo(agora = Date.now(), forcar = false) {
 export const ETAPAS = {
   laboratorio: { nome: 'Laboratório', desc: 'Regra ainda sem backtest aprovado no rigor: estuda e testa variações.' },
   reserva: { nome: 'Reserva', desc: 'Backtest aprovado. Prova ao vivo em treino virtual (sem dinheiro) até cumprir o registro mínimo.' },
-  provisorio: { nome: 'Provisório', desc: 'Ninguém passou no rigor ainda: está entre os melhores do treino dos últimos 7 dias e opera com o dinheiro simulado da conta até alguém passar.' },
+  provisorio: { nome: 'Provisório', desc: 'Ninguém passou no rigor ainda: está entre os melhores do último semestre (operações reais + treino) e opera com o dinheiro simulado da conta até alguém passar.' },
   titular: { nome: 'Titular', desc: 'Passou no backtest e no registro ao vivo. Opera com o dinheiro simulado da conta.' },
   observacao: { nome: 'Observação', desc: 'Colocado em observação: só registra o que faria e treina sem dinheiro.' },
   pausado: { nome: 'Pausado', desc: 'Pausado pela administração ou pelo freio de risco. Treina sem dinheiro.' },
