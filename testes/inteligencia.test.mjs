@@ -72,3 +72,19 @@ test('ciclo completo no modo simulado: estuda as 6 moedas e marca as velas', asy
   assert.ok(S.velas.BTC.at(-1).z?.length === 3);
   assert.ok(livro.eventosEntre({ tipos: ['estudo-mercado'] }).length >= 6);
 });
+
+test('teste de 6 meses entra na nota do estudo quando há velas de 1 h', async () => {
+  const estrat = await import('../src/estrategias.mjs');
+  const { avaliar } = await import('../src/estudo.mjs');
+  const { indicadoresHora } = await import('../src/inteligencia.mjs');
+  const { Indicadores } = await import('../src/indicadores.mjs');
+  assert.equal(indicadoresHora('ZZZ'), null);           // moeda sem semestre: sem teste longo
+  assert.ok(indicadoresHora('BTC'));                    // BTC foi preenchido no ciclo simulado anterior
+  const v = []; let c = 100; for (let i = 0; i < 2000; i++) { c *= 1 + (Math.sin(i / 40) * 0.001 + 0.00005); v.push({ t: Date.now() - (2000 - i) * 60000, o: c, a: c * 1.001, b: c * 0.999, c, hu: 0 }); }
+  const lim = { familias: ['tendencia'], moedas: ['BTC'], jan: [3, 1440], alvo: [0.2, 5], stop: [0.2, 5], tamanho: [5, 50], noticias: [0, 2], veto: [-1, 0], pausa: [0, 1], confianca: [0, 0.8], atr: [0, 4], rr: [1.2, 4], trail: [0, 3] };
+  const g = estrat.normalizar({ moeda: 'BTC', estrategia: 'tendencia', p: { janela: 30, gatilho: 0.3 }, alvo: 1, stop: 1, tamanho: 20, noticias: 0, veto: -1, pausa: 0, confianca: 0, atr: 0, rr: 2, trail: 0 }, lim);
+  const a = avaliar(g, new Indicadores(v));
+  assert.ok(typeof a.ret6m === 'number' && a.trades6m > 0);   // teste de 6 meses rodou
+  assert.ok(typeof a.notaBase === 'number');                  // a nota-base continua separada
+  assert.ok(Math.abs(a.nota - (a.notaBase + a.bonus6m)) < 1e-9);
+});

@@ -10,7 +10,7 @@ import { pesoEvidencia } from './biblioteca.mjs';
 import { pct, num, gauss, sorteio, log } from './util.mjs';
 import { limitesAutorizados } from './risco.mjs';
 import { registrarEvento } from './livro.mjs';
-import { fraseRobo } from './inteligencia.mjs';
+import { fraseRobo, indicadoresHora } from './inteligencia.mjs';
 import { paraTf } from './velas.mjs';
 import { melhorQue, podeTrocar, aprovada, reprovacoes, descricaoRigor, acertoFora, RIGOR } from './rigor.mjs';
 
@@ -66,9 +66,18 @@ export function avaliar(g, I, memoria = [], tx = CFG.taxa + CFG.slippage, objeti
   if (g.confianca > 0.01 && A.amostras.length + memoria.length >= 12) modelo = treinar([...A.amostras, ...memoria], null, { epocas: 4 });
   const B = simular(g, I, cA, cB, modelo, false, tx, objetivo), C = simular(g, I, cB, n, modelo, false, tx, objetivo);
   const trades = A.trades + B.trades + C.trades;
-  return { a: A.nota, b: B.nota, c: C.nota, nota: (A.nota + B.nota + C.nota) / 3, trades, acerto: trades ? (A.ganhos + B.ganhos + C.ganhos) / trades : 0,
+  const base = (A.nota + B.nota + C.nota) / 3;
+  // teste longo: a MESMA regra aplicada a 6 meses de velas de 1 h (robustez; premia quem aguenta o semestre, não só os 7 dias).
+  // Em velas de 1 h os parâmetros (em "velas") viram horas, então é um teste aproximado e mais duro, de propósito.
+  let seis = {}; const Ih = indicadoresHora(g.moeda);
+  if (Ih && Ih.n >= 200) { const L = simular({ ...g, tf: 1 }, Ih, 0, Ih.n, null, false, tx, objetivo);
+    seis = { ret6m: L.ret, pf6m: L.pf, trades6m: L.trades, acerto6m: L.trades ? L.ganhos / L.trades : 0, queda6m: L.queda, nota6m: L.nota }; }
+  // a nota ganha um empurrão pequeno pelo resultado em 6 meses (só quando há operações suficientes no semestre)
+  const bonus6m = seis.trades6m >= 20 ? CFG.peso6m * Math.max(-0.5, Math.min(0.5, seis.ret6m)) : 0;
+  return { a: A.nota, b: B.nota, c: C.nota, nota: base + bonus6m, notaBase: base, bonus6m,
+    trades, acerto: trades ? (A.ganhos + B.ganhos + C.ganhos) / trades : 0,
     retB: B.ret, retC: C.ret, bhB: B.bh, bhC: C.bh, quedaMax: Math.max(A.queda, B.queda, C.queda), tradesFora: B.trades + C.trades,
-    retA: A.ret, pfA: A.pf, pfB: B.pf, pfC: C.pf, ganhosFora: B.ganhos + C.ganhos,
+    retA: A.ret, pfA: A.pf, pfB: B.pf, pfC: C.pf, ganhosFora: B.ganhos + C.ganhos, ...seis,
     expFora: B.trades + C.trades ? (B.somaR + C.somaR) / (B.trades + C.trades) : 0, objetivo, tf: g.tf || 1, saiSinal: g.saiSinal !== 0 };
 }
 
@@ -176,10 +185,11 @@ export async function estudar() {
     const ap = aprendizados(r.cerebro);
     if (ap.length) r.ultimoEstudo += ` Cérebro treinado com ${r.cerebro.n} operações (acerta ${num(r.cerebro.acerto * 100, 0)}% fora do treino). ${ap[0]}`;
     { const fs = fraseRobo(melhor.moeda); if (fs) r.ultimoEstudo += ' ' + fs; }
+    if (av.trades6m >= 20) r.ultimoEstudo += ` Teste de 6 meses (velas de 1 h): ${pct(av.ret6m)} em ${av.trades6m} operações, ${Math.round(av.acerto6m * 100)}% de acerto.`;
     r.notaEstudo = av; at[r.id] = av;
     // memória dos estudos: cada estudo de cada robô fica no livro (imutável; consulta dos últimos 6 meses em /api/estudos)
     registrarEvento('estudo-robo', { ator: 'estudo', robo: r.id, resumo: r.ultimoEstudo.slice(0, 400), dados: { estudo: S.estudos, versao: r.versao, mudou: mudouAgora, porFrequencia, moeda: melhor.moeda, estrategia: melhor.estrategia,
-      nota: av.nota, trades: av.trades, tradesFora: av.tradesFora, acerto: av.acerto, expFora: av.expFora, aprovada: aprovada(av), cerebro: { n: r.cerebro.n, acerto: r.cerebro.acerto } } });
+      nota: av.nota, trades: av.trades, tradesFora: av.tradesFora, acerto: av.acerto, expFora: av.expFora, aprovada: aprovada(av), ret6m: av.ret6m ?? null, trades6m: av.trades6m ?? null, acerto6m: av.acerto6m ?? null, cerebro: { n: r.cerebro.n, acerto: r.cerebro.acerto } } });
     // volta da observação automática: só quando a regra passa no rigor fora da amostra (rigor.mjs)
     const ctl = S.controle?.[r.id];
     if (ctl?.auto && ctl.estado === 'observacao' && aprovada(av)) {

@@ -311,3 +311,7 @@ A cena virou uma torre noturna com 8 andares, vista de fora com a fachada aberta
 - **Memória dos estudos**: cada estudo de cada robô vira evento `estudo-robo` e o estudo do semestre de cada moeda vira `estudo-mercado` a cada 6 h (com lição para os robôs daquela moeda). O livro não apaga nada; a consulta padrão mostra 6 meses.
 - APIs: `/api/inteligencia` (todas) e `/api/inteligencia?m=BTC`; `/api/estudos?robo=leo&tipo=estudo-robo|estudo-mercado|noticia-efeito|versao-estrategia&dias=182`.
 - Site: na ficha do robô, "Semestre de <moeda>" e quantos estudos dele estão guardados.
+
+## Teste de 6 meses no estudo (dezembro/2026)
+
+A maior diferença medida entre backtest e ao vivo (70% contra 38%) vinha de regras ajustadas a só 7 dias. Agora, além do walk-forward de 7 dias em velas de 1 min, cada regra também é testada nos **últimos 6 meses em velas de 1 hora** (`src/inteligencia.mjs` → `indicadoresHora`, usados por `avaliar` em `src/estudo.mjs`). É um teste mais duro e mais longo: a mesma lógica da regra rodando sobre o semestre inteiro. O resultado (`ret6m`, `trades6m`, `acerto6m`) entra no livro (evento `estudo-robo`), aparece na ficha do robô e dá um empurrão pequeno na nota (`PESO_6M`, padrão 0,12), premiando a regra que aguenta o semestre, não só a semana. Não é gate rígido: regra sem 6 meses de dados (mercado novo) não é penalizada.

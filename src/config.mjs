@@ -48,6 +48,7 @@ export const CFG = {
   saiSinalLivre: process.env.SAI_SINAL_LIVRE === '1', // o estudo pode desligar a saída por sinal sozinho
   metaAcerto: 0.9,          // objetivo do escritório: acertar 90% das entradas (sem perder dinheiro no total)
   pesoAcerto: 0.004,        // quanto a taxa de acerto pesa na nota de cada regra
+  peso6m: +(process.env.PESO_6M ?? 0.12), // quanto o teste em 6 meses (velas de 1 h) empurra a nota: premia regra que aguenta o semestre, não só os 7 dias
   pesquisaSeg: 12,          // o Centro de Pesquisa roda um teste a cada 12 s
   testesPorIdeia: 14,       // rodadas de melhoria em cada ideia antes do veredito
   apifyToken: process.env.APIFY_TOKEN || '',                        // opcional: lê posts públicos do Instagram via Apify

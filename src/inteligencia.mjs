@@ -12,6 +12,7 @@ import { CFG, MOEDAS, NOME_MOEDA, PRODUTO, BINANCE } from './config.mjs';
 import { S, licao } from './estado.mjs';
 import { pegar, log, num, lim } from './util.mjs';
 import { gravarVelasHora, lerVelasHora, registrarEvento, eventosEntre } from './livro.mjs';
+import { Indicadores } from './indicadores.mjs';
 
 export const SEMESTRE = 182 * 864e5;
 const H = 3600e3, D = 864e5;
@@ -241,6 +242,14 @@ export async function estudarSemestre(agora = Date.now()) {
     for (const rb of S.robos) { const r = INT[rb.genoma.moeda]; if (r) licao(rb, `Estudo do semestre de ${NOME_MOEDA[rb.genoma.moeda]}: ${r.frases.slice(3, 6).join(' ')}`); }
   }
   log(`Inteligência de 6 meses: ${Object.values(INT).map(r => `${r.m} ${r.dias} d`).join(', ') || 'sem dados ainda'}.`);
+}
+
+// Indicadores do semestre em velas de 1 h (para o teste longo do estudo). Reaproveitados entre robôs; refeitos quando chegam velas novas.
+const IH = {};
+export function indicadoresHora(m) {
+  const v = VH[m]; if (!v || v.length < 200) return null;
+  const c = IH[m]; if (c && c.n === v.length) return c.I;
+  const I = new Indicadores(v); IH[m] = { n: v.length, I }; return I;
 }
 
 export const resumoInteligencia = m => m ? INT[m] || null : { t: ultimoEstudo, moedas: Object.fromEntries(Object.entries(INT).map(([k, r]) => [k, { dias: r.dias, frases: r.frases, posFaixa: r.posFaixa, quedaDoTopo: r.quedaDoTopo, volPercentil: r.volPercentil, atual: r.atual, correlacoes: r.correlacoes, lideres: r.lideres }])) };

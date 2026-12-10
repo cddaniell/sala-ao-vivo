@@ -317,6 +317,7 @@ function ficha() {
     t.append(tb); const w = el('div', 'rolagem'); w.style.maxHeight = '360px'; w.append(t); H.append(w);
   }
   if (r.nota) H.append(el('p', 'meta', `No último estudo: nota ${pct(r.nota.nota)} (média de 3 trechos), ${r.nota.trades} operações simuladas, ${Math.round(r.nota.acerto * 100)}% de acerto.`));
+  if (r.nota && r.nota.trades6m >= 20) H.append(el('p', 'meta', `Teste de 6 meses (velas de 1 h): ${pct(r.nota.ret6m)} em ${r.nota.trades6m} operações, ${Math.round(r.nota.acerto6m * 100)}% de acerto. Premia regra que aguenta o semestre, não só os 7 dias.`));
 
   // lições
   L.append(el('h3', '', `O que ${r.nome} aprendeu`));
