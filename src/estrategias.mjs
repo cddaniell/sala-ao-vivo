@@ -75,6 +75,16 @@ export const FAMILIAS = {
     sinal(I, i, p, d) { const st = superTrend(I, p.periodo, p.mult * (1 - d * 0.1)); const dir = st[i]; if (!dir) return 0; return dir > 0 && st[i - 1] <= 0 ? 1 : dir < 0 ? -1 : (dir > 0 ? 0 : 0); },
     texto: p => `compra quando o Supertrend (ATR de ${jan(p.periodo)}, ${num(p.mult, 1)}×) vira para cima e sai quando ele vira para baixo`,
   },
+  // Varredura de liquidez (stop-hunt institucional): o preço fura a mínima das últimas velas (tira os stops embaixo) e FECHA de volta acima dela,
+  // sinal de que os grandes compraram na ponta vendedora. Compra na recuperação; sai quando perde a mínima recente. Conceito público de "smart money".
+  liquidez: {
+    nome: 'Varredura de liquidez (stop-hunt institucional)',
+    params: { janela: { t: J, f: [10, 720], d: 60 }, saida: { t: J, f: [5, 360], d: 20 } },
+    sinal(I, i, p, d) { const lo = I.get('min', p.janela)[i], loS = I.get('min', p.saida)[i], x = I.v[i], c = x.c; if (!fin(lo)) return 0;
+      const furou = (x.b ?? c) < lo * (1 - d * 0.02), voltou = c > lo;          // pavio abaixo da mínima anterior e fechamento de volta acima
+      if (furou && voltou) return 1; if (fin(loS) && c < loS) return -1; return 0; },
+    texto: p => `compra quando o preço fura a mínima dos últimos ${jan(p.janela)} (varre a liquidez) e fecha de volta acima dela, e sai se perder a mínima dos últimos ${jan(p.saida)}`,
+  },
 };
 
 // Supertrend: recorrência padrão (Olson). dir = +1 tendência de alta, -1 de baixa. Guardado em cache por (período, múltiplo).

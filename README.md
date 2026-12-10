@@ -340,3 +340,7 @@ Para elevar a taxa de acerto do que usa o dinheiro da conta, uma entrada **titul
 4. **Última hora em alta**.
 
 Conta só as confirmações aplicáveis (cérebro sem treino não conta). Quando faltam confirmações, o robô **não gasta** o dinheiro da conta e registra o motivo no livro (`decisao-nao-operar`). O **treino continua operando à vontade** (não passa por este filtro), para não parar de juntar evidência. Ajustável no Gerenciador; `confluenciaMin=0` desliga.
+
+## Estratégia institucional: varredura de liquidez (dezembro/2026)
+
+Família nova `liquidez` (`src/estrategias.mjs`), do conceito público de "dinheiro institucional" (smart money): o preço **fura a mínima das últimas velas** (varre os stops de quem estava protegido embaixo) e **fecha de volta acima dela** — sinal de que os grandes compraram na ponta vendedora. Compra na recuperação e sai se perder a mínima recente. Só compra (à vista), sem martingale. Liberada nos estilos reversão, defesa e livre. Passa pelo mesmo rigor, teste de 6 meses e confluência das outras — só vira titular se provar que funciona. Não é promessa de ganho: é mais uma hipótese que o estudo testa e adota só se aguentar fora da amostra.

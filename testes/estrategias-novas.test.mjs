@@ -30,3 +30,20 @@ test('estilos tendência e livre liberam as famílias novas', () => {
   assert.ok(ESTILOS.tendencia.familias.includes('vegas') && ESTILOS.tendencia.familias.includes('supertrend'));
   assert.ok(ESTILOS.livre.familias.includes('vegas'));
 });
+
+test('Varredura de liquidez: compra quando fura a mínima e fecha de volta acima; sai quando perde a mínima curta', () => {
+  const lim2 = { ...lim, familias: ['liquidez'] };
+  const g = normalizar({ moeda: 'XAU', estrategia: 'liquidez', p: { janela: 30, saida: 10 } }, lim2);
+  const v = []; for (let i = 0; i < 80; i++) v.push({ t: i * 60000, o: 100, a: 100.5, b: 99.5, c: 100 });
+  v.push({ t: 80 * 60000, o: 100, a: 100.3, b: 98.5, c: 100.2 });                       // varredura: pavio abaixo de 99.5, fecha acima
+  for (let i = 81; i < 95; i++) v.push({ t: i * 60000, o: 100.2, a: 100.4, b: 100, c: 100.2 });
+  v.push({ t: 95 * 60000, o: 100, a: 100.1, b: 99, c: 99.2 });                            // perde a mínima curta: saída
+  const I = new Indicadores(v);
+  assert.equal(sinal(g, I, 80), 1);
+  assert.equal(sinal(g, I, 70), 0);
+  assert.equal(sinal(g, I, 95), -1);
+});
+
+test('liquidez está nos estilos reversão e livre', () => {
+  assert.ok(ESTILOS.reversao.familias.includes('liquidez') && ESTILOS.livre.familias.includes('liquidez'));
+});

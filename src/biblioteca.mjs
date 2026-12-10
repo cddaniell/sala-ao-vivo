@@ -99,6 +99,7 @@ export const BASE_FAMILIA = {
   keltner: ['keltner', 'wilder'],
   vegas: ['appel', 'ehlers', 'murphy'],
   supertrend: ['wilder', 'keltner', 'faith'],
+  liquidez: ['livermore', 'faith', 'lomackinlay'],
 };
 
 /* ------------- estudos novos (arXiv, acesso aberto) ------------- */
