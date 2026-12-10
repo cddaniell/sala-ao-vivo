@@ -324,3 +324,8 @@ Estudando um robô-modelo de XAUUSD (um Expert Advisor de MT5, compilado e prote
 - **Supertrend** (`supertrend`): banda de ATR que acompanha a tendência e inverte quando o preço fecha do outro lado (cobre o Half Trend / HiLo "escada" do modelo). Estado calculado uma vez por série e guardado em cache.
 
 Liberadas para os estilos tendência, lento e livre. Continuam valendo o filtro de tendência maior (não compra contra a tendência), o alvo/stop por volatilidade e o teste de 6 meses. Só viram titular passando no rigor, como qualquer outra regra.
+
+
+## 3D mais bonito, sem pesar (dezembro/2026)
+
+Mantendo a leveza pedida: mapa de ambiente (reflexos) gerado uma vez a partir do próprio céu noturno (PMREM), então vidro, metal, ouro e telas ganham brilho real sem nenhuma textura pesada; sombras suaves (PCFSoft) e exposição um pouco maior. Tudo isso é **pulado em aparelhos fracos** (poucos núcleos ou tela pequena), que continuam com o modo leve de antes.

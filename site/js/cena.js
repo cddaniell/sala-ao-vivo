@@ -34,10 +34,18 @@ export async function criarCena(palco, api) {
   const R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   const fraco = Math.min(innerWidth, innerHeight) < 500 || (navigator.hardwareConcurrency || 8) <= 4;
   R.setPixelRatio(Math.min(devicePixelRatio, fraco ? 1 : 1.5));
-  R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15;
-  R.shadowMap.enabled = !fraco; R.shadowMap.type = THREE.PCFShadowMap; R.shadowMap.autoUpdate = false; // sombras refeitas poucas vezes por segundo
+  R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.18;
+  R.shadowMap.enabled = !fraco; R.shadowMap.type = fraco ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; // sombras refeitas poucas vezes por segundo
   R.domElement.className = 'cena'; palco.prepend(R.domElement);
   const sc = new THREE.Scene(); sc.background = ceuNoturno(); sc.fog = new THREE.Fog(0x2b2456, 150, 340);
+  // Mapa de ambiente (reflexos) a partir do próprio céu noturno: faz o metal, o vidro, o ouro e as telas ganharem brilho,
+  // sem textura pesada. Gerado uma vez ao ligar (PMREM); pulado em aparelhos fracos para não pesar.
+  if (!fraco) try {
+    const pmrem = new THREE.PMREMGenerator(R); pmrem.compileEquirectangularShader();
+    const ceu = ceuNoturno(); ceu.mapping = THREE.EquirectangularReflectionMapping;
+    sc.environment = pmrem.fromEquirectangular(ceu).texture; sc.environmentIntensity = 0.5;
+    ceu.dispose(); pmrem.dispose();
+  } catch (e) { console.warn('ambiente (PMREM) indisponível:', e.message); }
   const FOV = 30, cam = new THREE.PerspectiveCamera(FOV, 1.6, 0.5, 1500), TANF = Math.tan(FOV / 2 * Math.PI / 180);
   sc.add(new THREE.HemisphereLight(0xdfe4ff, 0x2e2630, 2.0));
   // luz principal quente vinda da frente (ilumina o interior das salas pela fachada aberta) e luar azul de lado
