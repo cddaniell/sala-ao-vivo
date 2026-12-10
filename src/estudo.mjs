@@ -117,6 +117,10 @@ export async function estudar() {
     const ideias = (S.pesquisa?.ideias || []).filter(x => lim.moedas.includes(x.g.moeda) && lim.familias.includes(x.g.estrategia))
       .sort((a, b) => (b.para === r.id) - (a.para === r.id));
     const elite = lim.moedas.flatMap(m => S.elite[m] || []).filter(e => lim.familias.includes(e.g.estrategia));
+    // treino mais ativo: regra que quase nunca entra (< 1 operação/dia no histórico) não junta evidência ao vivo.
+    // Guarda a melhor variação que entra pelo menos 1×/dia, opera 2× mais e não perde fora da amostra.
+    const dias = Math.max(1, I[r.genoma.moeda].n / 1440), poucoAtivo = av.trades / dias < CFG.minOpsDiaTreino;
+    let freq = null, avFreq = null;
     for (let i = 0; i < CFG.tentativas; i++) {
       let c, fonte = '', ideia = null;
       if ((i % 8 === 2 || i % 8 === 6) && ideias.length) { ideia = i < 8 ? ideias[0] : sorteio(ideias); c = Math.random() < 0.6 ? normalizar({ ...ideia.g, p: { ...ideia.g.p } }, lim) : cruzar(melhor, ideia.g, lim); fonte = `da pesquisa (${ideia.autorNome})`; }
@@ -130,6 +134,14 @@ export async function estudar() {
       const n = avaliar(c, I[c.moeda], memDe({ id: r.id, genoma: c }, c.moeda));
       contarFamilia(c.moeda, c.estrategia, n.acerto * n.trades, (1 - n.acerto) * n.trades, 0.02);
       if (melhorQue(n, av)) { melhor = c; av = n; if (fonte) origem = fonte; ideiaUsada = ideia; }
+      else if (poucoAtivo && n.trades / Math.max(1, I[c.moeda].n / 1440) >= CFG.minOpsDiaTreino && n.trades >= 2 * at[r.id].trades
+        && n.tradesFora > 0 && n.expFora > 0 && n.retB >= 0 && n.retC >= 0 && (!avFreq || n.nota > avFreq.nota)) { freq = c; avFreq = n; }
+    }
+    // nenhuma variação passou no rigor, mas a regra atual quase não opera: troca pela mais ativa (continua fora dos titulares até passar no rigor)
+    let porFrequencia = false;
+    if (melhor === r.genoma && freq && !aprovada(at[r.id]) && podeTrocar(r)) {
+      melhor = freq; av = avFreq; porFrequencia = true; ideiaUsada = null;
+      origem = `frequência para treino (de ${num(at[r.id].trades / dias, 1)} para ${num(avFreq.trades / Math.max(1, I[freq.moeda].n / 1440), 1)} operações/dia no histórico)`;
     }
 
     r.variacoesDesdeTroca = (r.variacoesDesdeTroca || 0) + CFG.tentativas; // para medir o teste múltiplo (chance de sobreajuste)
@@ -150,8 +162,10 @@ export async function estudar() {
     if (melhor !== r.genoma) {
       const dif = diferencas(r.genoma, melhor), antes = at[r.id].nota;
       r.genomaAnterior = r.genoma; r.genoma = melhor; r.regras = descreve(melhor); r.versao++; r.versaoEm = Date.now();
-      r.ultimoEstudo = `Estudo ${S.estudos}: testei ${CFG.tentativas} variações em ${horas} h de preço, notícias e calendário${origem ? ', com ideias ' + origem : ''}. Mudei ${dif}. Nota (média dos 3 trechos): ${pct(antes)} → ${pct(av.nota)}.`;
-      registrarEvento('versao-estrategia', { ator: 'estudo', robo: r.id, resumo: `${r.nome}: versão ${r.versao - 1} → ${r.versao} (${dif})`, dados: { versaoAntes: r.versao - 1, versaoDepois: r.versao, mudancas: dif, origem: origem || 'mutação própria', ideia: ideiaUsada?.titulo || null,
+      r.ultimoEstudo = porFrequencia
+        ? `Estudo ${S.estudos}: minha regra quase nunca entrava (${at[r.id].trades} operações em ${horas} h de histórico), então não juntava evidência ao vivo. Troquei por uma variação mais ativa que não perde fora da amostra: ${origem}. Mudei ${dif}. Ela ainda não passa no rigor; sigo em treino até provar.`
+        : `Estudo ${S.estudos}: testei ${CFG.tentativas} variações em ${horas} h de preço, notícias e calendário${origem ? ', com ideias ' + origem : ''}. Mudei ${dif}. Nota (média dos 3 trechos): ${pct(antes)} → ${pct(av.nota)}.`;
+      registrarEvento('versao-estrategia', { ator: 'estudo', robo: r.id, resumo: `${r.nome}: versão ${r.versao - 1} → ${r.versao} (${dif})`, dados: { versaoAntes: r.versao - 1, versaoDepois: r.versao, mudancas: dif, origem: origem || 'mutação própria', porFrequencia, ideia: ideiaUsada?.titulo || null,
         antes: { genoma: at[r.id] && r.genomaAnterior, avaliacao: at[r.id] }, depois: { genoma: melhor, avaliacao: av }, criterio: descricaoRigor(), objetivo: CFG.objetivo, acertoFora: acertoFora(av), tradesFora: av.tradesFora, variacoesTestadas: r.variacoesDesdeTroca, horas: +horas } });
       r.variacoesDesdeTroca = 0;
       licao(r, r.ultimoEstudo); diario(r.id, `Virei a versão ${r.versao}: ${dif}.${ideiaUsada ? ` Usei a ideia "${ideiaUsada.titulo}" ${artigo(ideiaUsada.autor)} ${ideiaUsada.autorNome}.` : ''}`); mudaram.push(r.nome);

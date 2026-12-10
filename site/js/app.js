@@ -140,13 +140,13 @@ function operaTreina() {
   const O = $('operando'), Tr = $('treinando'); if (!O) return; O.textContent = ''; Tr.textContent = ''; $('operandoTotal').textContent = ''; $('treinoTotal').textContent = '';
   const salaNome = r => (sala(r.andar)?.nome || '').replace(/^Sala (do |da )?/, '');
   const agora = r => r.qtd > 0 ? `com ${NM[r.moedaPos] || r.moedaPos}` : r.treino?.aberta ? `treino em ${NM[r.treino.aberta.m] || r.treino.aberta.m}` : r.atividade === 'noticias' ? 'notícias' : 'analisando';
-  const linha = (r, cels) => { const tr = el('tr'); tr.style.setProperty('--ac', r.cor); tr.onclick = () => escolher(r.id, true); const n = el('td', 'sala'); n.append(el('i', '', '●'), r.nome); tr.append(n, el('td', '', salaNome(r)), el('td', '', agora(r)), ...cels); return tr; };
+  const linha = (r, cels) => { const tr = el('tr'); tr.style.setProperty('--ac', r.cor); tr.onclick = () => escolher(r.id, true); const n = el('td', 'sala'); n.append(el('i', '', '●'), r.nome); if (r.provisorio) { const pv = el('span', 'prov', 'provisório'); pv.title = 'Ninguém passou no rigor ainda: está entre os melhores do treino dos últimos 7 dias'; n.append(pv); } tr.append(n, el('td', '', salaNome(r)), el('td', '', agora(r)), ...cels); return tr; };
   const tit = robos().filter(r => r.titular), tre = robos().filter(r => !r.titular);
   let f = 0, a = 0, n = 0;
   for (const r of tit) { f += r.plHoje || 0; a += r.aberto || 0; n += r.fechadasHoje || 0; O.append(linha(r, [el('td', 'num ' + cls(r.plHoje), sgn(r.plHoje || 0)), el('td', 'num ' + cls(r.aberto), r.qtd > 0 ? sgn(r.aberto) : '—'), el('td', 'num', String(r.fechadasHoje || 0))])); }
-  if (!tit.length) { const tr = el('tr'), td = el('td', 'vazio', 'Ninguém agora. Só opera com o dinheiro da conta quem passa no rigor: backtest com 30+ operações e 10+ operações ao vivo acertando mais de 50%. Os outros treinam ao lado, sem dinheiro.'); td.colSpan = 6; tr.append(td); O.append(tr); }
+  if (!tit.length) { const tr = el('tr'), td = el('td', 'vazio', 'Ninguém agora. Só opera com o dinheiro da conta quem passa no rigor: backtest com 30+ operações e 10+ operações ao vivo acertando mais de 50%. Enquanto ninguém passa, operam como provisórios os melhores do treino com 3+ operações e resultado positivo em 7 dias; ainda não há nenhum assim. Os outros treinam ao lado, sem dinheiro.'); td.colSpan = 6; tr.append(td); O.append(tr); }
   else { const tr = el('tr'); tr.append(el('td', 'sala', 'Total'), el('td'), el('td'), el('td', 'num ' + cls(f), sgn(f)), el('td', 'num ' + cls(a), sgn(a)), el('td', 'num', String(n))); $('operandoTotal').append(tr); }
-  $('operandoSub').textContent = `${tit.length} de ${S.escalacao?.vagas ?? 10} vagas`;
+  $('operandoSub').textContent = `${tit.length} de ${S.escalacao?.vagas ?? 10} vagas${S.escalacao?.provisorios?.length ? ` · ${S.escalacao.provisorios.length} provisório(s): ninguém passou no rigor ainda, operam os melhores do treino (7 dias, resultado positivo)` : ''}`;
   let th = 0, ts = 0, nh = 0, ns = 0;
   for (const r of [...tre].sort((x, y) => (y.treino?.semanaUsd || 0) - (x.treino?.semanaUsd || 0))) { const t = r.treino || {}; th += t.hojeUsd || 0; ts += t.semanaUsd || 0; nh += t.hojeN || 0; ns += t.semanaN || 0;
     Tr.append(linha(r, [el('td', 'num ' + cls(t.hojeUsd), t.hojeN ? `${sgn(t.hojeUsd)} · ${t.hojeN}` : '—'), el('td', 'num ' + cls(t.semanaUsd), t.semanaN ? `${sgn(t.semanaUsd)} · ${t.semanaN}` : '—'), el('td', 'num', t.semanaAcerto == null ? '—' : Math.round(t.semanaAcerto * 100) + '%')])); }
@@ -155,20 +155,20 @@ function operaTreina() {
 }
 
 /* ---------- etapas: laboratório → reserva → titular ---------- */
-const NOME_ETAPA = { laboratorio: 'Lab', reserva: 'Reserva', titular: '★ Titular', observacao: 'Observação', pausado: 'Pausado', desativado: 'Desativado' };
+const NOME_ETAPA = { laboratorio: 'Lab', reserva: 'Reserva', titular: '★ Titular', provisorio: '☆ Provisório', observacao: 'Observação', pausado: 'Pausado', desativado: 'Desativado' };
 function etapasUI() {
   const E = $('etapasCols'); if (!E) return; E.textContent = '';
-  const cols = [['laboratorio'], ['reserva'], ['titular'], ['observacao', 'pausado', 'desativado']];
+  const cols = [['laboratorio'], ['reserva'], ['titular', 'provisorio'], ['observacao', 'pausado', 'desativado']];
   for (const ks of cols) {
     const rs = robos().filter(r => ks.includes(r.etapa)), info = S.etapas?.[ks[0]] || {}, c = el('div', 'etapa ' + ks[0]);
-    const h = el('h3'); h.append(ks.length > 1 ? 'Fora da escalação' : info.nome || ks[0], el('em', 'num', String(rs.length))); c.append(h, el('p', 'sub', ks.length > 1 ? 'Observação, pausados e desativados: treinam sem dinheiro ou estão desligados.' : info.desc || ''));
+    const h = el('h3'); h.append(ks[0] === 'observacao' ? 'Fora da escalação' : info.nome || ks[0], el('em', 'num', String(rs.length))); c.append(h, el('p', 'sub', ks[0] === 'titular' && rs.some(r => r.etapa === 'provisorio') ? S.etapas?.provisorio?.desc || '' : ks.length > 1 ? 'Observação, pausados e desativados: treinam sem dinheiro ou estão desligados.' : info.desc || ''));
     if (!rs.length) c.append(el('p', 'vazio', 'Ninguém aqui agora.'));
     const lista = el('div', 'etLista'); c.append(lista);
     rs.sort((a, b) => (b.aoVivo?.n || 0) - (a.aoVivo?.n || 0)).forEach(r => {
-      const b = el('button', 'etRobo'); b.style.setProperty('--c', r.cor); b.onclick = () => escolher(r.id, true);
-      const t = el('span', 'nm'); t.append(el('b', '', r.nome), el('small', '', `${sala(r.andar)?.simbolo || ''} ${sala(r.andar)?.nome.replace('Sala ', '') || ''} · v${r.versao}${ks.length > 1 ? ' · ' + NOME_ETAPA[r.etapa] : ''}`));
+      const b = el('button', 'etRobo' + (r.etapa === 'provisorio' ? ' prov' : '')); b.style.setProperty('--c', r.cor); b.onclick = () => escolher(r.id, true);
+      const t = el('span', 'nm'); t.append(el('b', '', r.nome), el('small', '', `${sala(r.andar)?.simbolo || ''} ${sala(r.andar)?.nome.replace('Sala ', '') || ''} · v${r.versao}${ks.length > 1 && r.etapa !== ks[0] ? ' · ' + NOME_ETAPA[r.etapa] : ''}`));
       const n = Math.min(r.aoVivo?.n || 0, 10), br = el('div', 'barra'), i = el('i'); i.style.width = n * 10 + '%'; br.append(i); br.title = `${r.aoVivo?.n || 0} operações ao vivo na versão atual (mínimo 10)`;
-      b.append(t, br, el('p', '', r.etapa === 'titular' ? `Ao vivo: ${r.aoVivo?.n || 0} op · ${Math.round((r.aoVivo?.acerto || 0) * 100)}% acerto · fator ${num(r.aoVivo?.pf || 0, 2)}` : T(r.faltaTitular?.[0] || '')));
+      b.append(t, br, el('p', '', r.etapa === 'titular' || r.etapa === 'provisorio' ? `Ao vivo: ${r.aoVivo?.n || 0} op · ${Math.round((r.aoVivo?.acerto || 0) * 100)}% acerto · fator ${num(r.aoVivo?.pf || 0, 2)}` : T(r.faltaTitular?.[0] || '')));
       lista.append(b);
     });
     E.append(c);
@@ -271,7 +271,8 @@ function ficha() {
   F.append(el('div', 'k', 'Resultado (livro de registros, sem operações importadas)'), res);
   if ((rr.n30 || 0) < 30) F.append(el('p', 'aviso', `Amostra pequena (${rr.n30 || 0} operações em 30 dias): o resultado ainda não prova nada.`));
   const et = el('div', 'etapaFicha'); et.append(el('em', 'selo ' + (r.etapa || ''), NOME_ETAPA[r.etapa] || r.etapa || '—'));
-  if (r.etapa !== 'titular' && r.faltaTitular?.length) { const ul = el('ul'); r.faltaTitular.forEach(m => ul.append(el('li', '', T(m)))); et.append(el('span', '', 'Falta para virar titular:'), ul); }
+  if (r.etapa !== 'titular' && r.etapa !== 'provisorio' && r.faltaTitular?.length) { const ul = el('ul'); r.faltaTitular.forEach(m => ul.append(el('li', '', T(m)))); et.append(el('span', '', 'Falta para virar titular:'), ul); }
+  else if (r.etapa === 'provisorio') et.append(el('span', '', `Provisório: opera com o dinheiro simulado da conta porque ninguém passou no rigor ainda e o treino dele está entre os melhores`));
   else if (r.etapa === 'titular') et.append(el('span', '', `Opera com o dinheiro simulado da conta · ao vivo ${r.aoVivo?.n || 0} op, ${Math.round((r.aoVivo?.acerto || 0) * 100)}% de acerto`));
   F.append(el('div', 'k', 'Etapa'), et);
   F.append(mini, el('div', 'k', 'Agora'), el('p', '', T(r.atividadeDet ? (r.atividadeDet.startsWith('pausado pela notícia') ? r.atividadeDet : `${SIT[r.situacao]?.[1] || r.situacao}: ${r.atividadeDet}`) : r.status)));

@@ -823,11 +823,11 @@ export async function criarCena(palco, api) {
     else if (r.atividade === 'analisando') { estado = 'ana'; valor = 'analisando'; sub = r.atividadeDet || ''; }
     else if (r.atividade === 'noticias') { const pz = String(r.atividadeDet || '').startsWith('pausado pela notícia'); estado = 'tv'; valor = pz ? 'pausado pela notícia' : 'vendo notícias'; sub = pz ? String(r.atividadeDet).replace(/^pausado pela notícia: /, '') : r.atividadeDet || ''; }
     else { estado = 'esp'; valor = 'aguardando'; sub = r.atividadeDet || ''; }
-    const esc = p.tipo === 'robo' ? ({ titular: 'tit', reserva: 'res', laboratorio: 'lab' }[r.etapa] || (r.etapa ? 'fora' : r.titular != null ? (r.titular ? 'tit' : 'res') : '')) : '';
+    const esc = p.tipo === 'robo' ? ({ titular: 'tit', provisorio: 'prov', reserva: 'res', laboratorio: 'lab' }[r.etapa] || (r.etapa ? 'fora' : r.titular != null ? (r.titular ? 'tit' : 'res') : '')) : '';
     const chave = [estado, valor, sub, sel, r.cargo, esc].join('|'); if (chave === p.chave) return; p.chave = chave;
     b.className = 'balao ' + estado + (sel ? ' sel' : '') + (p.tipo === 'dan' ? ' dan' : '');
     b.textContent = '';
-    const n = el('span', 'bn'); n.append(el('i'), r.nome); if (r.cargo) n.append(el('em', '', ABREV[r.cargo] || r.cargo)); if (esc) { const e = el('em', 'esc ' + esc, { tit: '★', res: 'reserva', lab: 'lab', fora: 'fora' }[esc]); e.title = { tit: 'Titular: opera com o dinheiro simulado da conta', res: 'Reserva: backtest aprovado, treina sem dinheiro até provar ao vivo', lab: 'Laboratório: regra ainda sem backtest aprovado no rigor', fora: 'Fora da escalação: observação, pausado ou desativado' }[esc]; n.append(e); }
+    const n = el('span', 'bn'); n.append(el('i'), r.nome); if (r.cargo) n.append(el('em', '', ABREV[r.cargo] || r.cargo)); if (esc) { const e = el('em', 'esc ' + esc, { tit: '★', prov: '☆ provisório', res: 'reserva', lab: 'lab', fora: 'fora' }[esc]); e.title = { tit: 'Titular: opera com o dinheiro simulado da conta', prov: 'Provisório: ninguém passou no rigor; está entre os melhores do treino e opera com o dinheiro simulado da conta', res: 'Reserva: backtest aprovado, treina sem dinheiro até provar ao vivo', lab: 'Laboratório: regra ainda sem backtest aprovado no rigor', fora: 'Fora da escalação: observação, pausado ou desativado' }[esc]; n.append(e); }
     const bv = el('span', 'bv' + (estado === 'up' || estado === 'dn' || estado === 'flash' ? ' num' : ''), valor); if (estado === 'ana' || estado === 'tv' || estado === 'ent' || estado === 'pq') bv.append(el('b', 'pts'));
     b.append(n, bv, el('span', 'bp', T(sub).slice(0, 60)));
     b.title = `${r.nome}${r.cargo ? ' · ' + r.cargo : ''}: ${valor}${sub ? ' · ' + sub : ''}`;

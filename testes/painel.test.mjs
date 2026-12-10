@@ -107,3 +107,21 @@ test('etapas do robô', () => {
   assert.equal(etapaDe({ titular: false, controle: { estado: 'desativado' }, vagas: 10 }), 'desativado');
   assert.equal(etapaDe({ titular: false, av: av(['backtest: x']), vagas: 0 }), 'titular');
 });
+
+test('etapa provisório: vem antes de titular, mas não passa por cima de pausa/observação', () => {
+  assert.equal(etapaDe({ titular: true, provisorio: true, av: null, vagas: 10 }), 'provisorio');
+  assert.equal(etapaDe({ titular: true, provisorio: true, controle: { estado: 'observacao' }, vagas: 10 }), 'observacao');
+});
+
+test('escalação: ninguém no rigor → os melhores do treino (3+ ops, resultado positivo em 7 dias) viram provisórios', async () => {
+  const { escalar, treinoDe, ehTitular, ehProvisorio } = await import('../src/escalacao.mjs');
+  const agora = Date.now(), [a, b, c] = S.robos;
+  for (const r of S.robos) treinoDe(r.id).ops = [];
+  treinoDe(a.id).ops = [0.01, 0.02, -0.005].map((pct, i) => ({ pct, t: agora - i * 3600e3, versao: a.versao }));
+  treinoDe(b.id).ops = [0.01, -0.03, -0.01].map((pct, i) => ({ pct, t: agora - i * 3600e3, versao: b.versao }));   // negativo: fica fora
+  treinoDe(c.id).ops = [0.05, 0.01].map((pct, i) => ({ pct, t: agora - i * 3600e3, versao: c.versao }));             // só 2 ops: fica fora
+  const e = escalar(true);
+  assert.deepEqual(e.provisorios, [a.id]);
+  assert.ok(ehTitular(a.id) && ehProvisorio(a.id));
+  assert.ok(!ehTitular(b.id) && !ehTitular(c.id));
+});

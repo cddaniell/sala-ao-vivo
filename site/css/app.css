@@ -306,6 +306,9 @@ tr.sel{background:rgba(245,197,66,.07)!important}
 .lado li small{grid-column:1/-1;font-size:11px;color:var(--fraco);padding-left:calc(1.3em + 7px)}
 .balao em.esc{margin-left:4px;padding:0 5px;border-radius:5px;font-style:normal;font-size:10px}
 .balao em.esc.tit{color:#16120a;background:var(--ouro)}
+.balao em.esc.prov{color:#16120a;background:#f2c46d;opacity:.85}
+.etapa.titular .etRobo.prov{border-style:dashed}
+td .prov{color:#f2c46d;font-size:.8em;margin-left:.3em}
 .balao em.esc.res{color:var(--fraco);border:1px solid var(--linha2)}
 @media(max-width:760px){
   .lado{top:auto;bottom:150px;width:min(250px,70vw)}.ladoCorpo{flex:none;max-height:42vh}

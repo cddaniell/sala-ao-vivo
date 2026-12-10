@@ -13,7 +13,7 @@ import { REFERENCIAS, AREAS, BASE_FAMILIA } from './biblioteca.mjs';
 import { r2, agoraISO, hojeBR } from './util.mjs';
 import { resumoPesquisa } from './pesquisa.mjs';
 import { rotear } from './central.mjs';
-import { ehTitular, registroAoVivo, resumoEscalacao, resumoTreino, ESCALA } from './escalacao.mjs';
+import { ehTitular, ehProvisorio, registroAoVivo, resumoEscalacao, resumoTreino, ESCALA } from './escalacao.mjs';
 import zlib from 'node:zlib';
 import { estadoPausa } from './pausa.mjs';
 import { resultadosPorRobo, etapaDe, ETAPAS } from './painel.mjs';
@@ -51,10 +51,10 @@ export function resumo() {
       licoes: r.licoes.slice(-10), ultimoEstudo: r.ultimoEstudo, historico: r.historico.slice(-15), ultimoResultado: r.ultimoResultado,
       entrada: r.entrada ? { t: r.entrada.t, chance: r.entrada.chance, valor: r.entrada.valor } : null,
       resultados: { ...(res[r.id] || { dia: 0, semana: 0, mes: 0, n30: 0, acerto30: null, piorQueda30: 0 }), desdeInicio: r2(r.caixa + (r.qtd > 0 && pm ? r.qtd * pm : 0) - CFG.inicial) },
-      etapa: etapaDe({ titular, av, controle: S.controle?.[r.id], vagas: ESCALA.vagas }), faltaTitular: titular ? [] : (av?.motivos || ['aguardando a próxima escalação']).slice(0, 3),
+      etapa: etapaDe({ titular, provisorio: ehProvisorio(r.id), av, controle: S.controle?.[r.id], vagas: ESCALA.vagas }), faltaTitular: titular ? [] : (av?.motivos || ['aguardando a próxima escalação']).slice(0, 3),
       atividadeT: r.atividadeT || null, precoIdadeS: tickMoeda[mp] ? Math.round((agora - tickMoeda[mp]) / 1000) : null,
       porqueEntrou: r.qtd > 0 && r.entrada?.justificativa ? r.entrada.justificativa.slice(0, 4) : null,
-      nota: r.notaEstudo || null, titular, aoVivo: registroAoVivo(r), treinoAberto: !!S.treino?.[r.id]?.pos, treino: resumoTreino(r, iniDia, agora),
+      nota: r.notaEstudo || null, titular, provisorio: ehProvisorio(r.id), aoVivo: registroAoVivo(r), treinoAberto: !!S.treino?.[r.id]?.pos, treino: resumoTreino(r, iniDia, agora),
       cerebro: { n: r.cerebro.n, acerto: r.cerebro.acerto, base: r.cerebro.base, reais: r.cerebro.reais, ultimaChance: r.cerebro.ultimaChance, pesos: pesosNomeados(r.cerebro), aprendizados: aprendizados(r.cerebro) },
     };
   });

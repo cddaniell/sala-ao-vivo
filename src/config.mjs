@@ -53,6 +53,7 @@ export const CFG = {
   apifyToken: process.env.APIFY_TOKEN || '',                        // opcional: lê posts públicos do Instagram via Apify
   instagramPerfis: (process.env.INSTAGRAM_PERFIS || '').split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean),
   instagramHoras: +process.env.INSTAGRAM_HORAS || 6,
+  minOpsDiaTreino: +(process.env.MIN_OPS_DIA_TREINO || 1), // regra com menos que isso (operações/dia no histórico) é trocada por uma mais ativa para o treino
   minimoVelasEstudo: 300,   // precisa de 300 velas de 1 min para estudar
   velasGuardadas: 10080,    // 7 dias de velas de 1 min por mercado (memória longa, completada ao ligar)
   velasEstudo: +process.env.VELAS_ESTUDO || 10080, // 7 dias entram em cada estudo (walk-forward em 3 trechos)

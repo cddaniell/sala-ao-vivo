@@ -17,10 +17,13 @@ import { gestaoEntrada } from './estrategias.mjs';
 export const ESCALA = {
   vagas: process.env.TITULARES !== undefined ? +process.env.TITULARES : 10, // 0 = desliga a escalação (todos operam)
   minOps: 10, minAcerto: 0.5, minPfLucro: 1.2, janela: 30, reavaliarMin: 10,
+  // provisórios: enquanto NINGUÉM passa no rigor, os melhores do treino (7 dias, qualquer versão) ocupam as vagas
+  provisorios: process.env.PROVISORIOS !== '0', provMinOps: 3, provDias: 7,
 };
 
 const T = () => (S.treino ||= {});
 export const treinoDe = id => (T()[id] ||= { pos: null, ops: [] });
+export const ehProvisorio = id => (S.escalacao?.provisorios || []).includes(id);
 export const ehTitular = id => ESCALA.vagas <= 0 || (S.escalacao?.titulares || []).includes(id);
 
 // operações reais (não importadas) por robô e versão, com cache de 2 min
@@ -57,20 +60,38 @@ export function avaliarRobo(r) {
   return { id: r.id, nome: r.nome, versao: r.versao, apto: !motivos.length, motivos, vivo };
 }
 
+// resultado recente (reais + treino, qualquer versão) para escolher os provisórios
+export function registroRecente(r, agora = Date.now()) {
+  const de = agora - ESCALA.provDias * 864e5;
+  const ops = [...(reaisPorRobo()[r.id] || []), ...treinoDe(r.id).ops].filter(o => o.t >= de);
+  const n = ops.length, soma = ops.reduce((s, o) => s + o.pct, 0);
+  return { n, soma, media: n ? soma / n : 0, acerto: n ? ops.filter(o => o.pct > 0).length / n : 0 };
+}
+
 export function escalar(forcar = false) {
   const e = (S.escalacao ||= { titulares: [], t: 0, avaliacao: [] });
   if (!forcar && Date.now() - e.t < ESCALA.reavaliarMin * 60000) return e;
   const av = S.robos.map(avaliarRobo);
   const aptos = av.filter(a => a.apto && S.controle?.[a.id]?.estado !== 'desativado').sort((a, b) => b.vivo.t - a.vivo.t || b.vivo.acerto - a.vivo.acerto);
-  const novos = ESCALA.vagas > 0 ? aptos.slice(0, ESCALA.vagas).map(a => a.id) : S.robos.map(r => r.id);
+  let novos = ESCALA.vagas > 0 ? aptos.slice(0, ESCALA.vagas).map(a => a.id) : S.robos.map(r => r.id), provisorios = [];
+  // ninguém passou no rigor: os melhores do treino operam como PROVISÓRIOS (resultado positivo e 3+ operações em 7 dias)
+  if (ESCALA.vagas > 0 && ESCALA.provisorios && !aptos.length) {
+    const livres = id => !['desativado', 'pausado', 'observacao'].includes(S.controle?.[id]?.estado);
+    provisorios = S.robos.filter(r => livres(r.id)).map(r => ({ id: r.id, rec: registroRecente(r) }))
+      .filter(x => x.rec.n >= ESCALA.provMinOps && x.rec.media > 0).sort((a, b) => b.rec.soma - a.rec.soma).slice(0, ESCALA.vagas);
+    for (const x of provisorios) { const a = av.find(y => y.id === x.id); if (a) { a.provisorio = true; a.recente = x.rec; } }
+    provisorios = provisorios.map(x => x.id); novos = provisorios;
+  }
   const antes = new Set(e.titulares), entraram = novos.filter(id => !antes.has(id)), sairam = e.titulares.filter(id => !novos.includes(id));
-  Object.assign(e, { titulares: novos, t: Date.now(), avaliacao: av, vagas: ESCALA.vagas });
+  Object.assign(e, { titulares: novos, provisorios, t: Date.now(), avaliacao: av, vagas: ESCALA.vagas });
   const nome = id => S.robos.find(r => r.id === id)?.nome || id;
   if (entraram.length || sairam.length) {
-    const resumo = `Escalação: ${novos.length} titular(es)${entraram.length ? '; entraram ' + entraram.map(nome).join(', ') : ''}${sairam.length ? '; saíram ' + sairam.map(nome).join(', ') : ''}`;
-    registrarEvento('escalacao', { ator: 'escalação', resumo, dados: { titulares: novos, entraram, sairam, criterios: ESCALA, avaliacao: av.map(a => ({ id: a.id, versao: a.versao, apto: a.apto, motivos: a.motivos, vivo: a.vivo })) } });
+    const resumo = `Escalação: ${novos.length} ${provisorios.length ? 'provisório(s), ninguém passou no rigor' : 'titular(es)'}${entraram.length ? '; entraram ' + entraram.map(nome).join(', ') : ''}${sairam.length ? '; saíram ' + sairam.map(nome).join(', ') : ''}`;
+    registrarEvento('escalacao', { ator: 'escalação', resumo, dados: { titulares: novos, provisorios, entraram, sairam, criterios: ESCALA, avaliacao: av.map(a => ({ id: a.id, versao: a.versao, apto: a.apto, motivos: a.motivos, vivo: a.vivo })) } });
     alertar('info', resumo);
-    for (const id of entraram) diario(id, `Entrei para os titulares: meu registro ao vivo e o backtest passaram no rigor. Agora opero com o dinheiro simulado da conta.`);
+    for (const id of entraram) diario(id, provisorios.includes(id)
+      ? `Entrei como titular PROVISÓRIO: ninguém passou no rigor ainda e meu treino dos últimos ${ESCALA.provDias} dias está entre os melhores (${av.find(a => a.id === id)?.recente?.n} operações, resultado positivo). Opero com o dinheiro simulado da conta, com o mesmo controle de risco.`
+      : `Entrei para os titulares: meu registro ao vivo e o backtest passaram no rigor. Agora opero com o dinheiro simulado da conta.`);
     for (const id of sairam) diario(id, `Saí dos titulares: ${av.find(a => a.id === id)?.motivos[0] || 'outro robô tem desempenho melhor'}. Volto ao treino até provar de novo.`);
   }
   return e;
@@ -111,6 +132,6 @@ export function resumoTreino(r, desdeDia, agora = Date.now()) {
 
 export function resumoEscalacao() {
   const e = S.escalacao || { titulares: [], avaliacao: [] };
-  return { vagas: ESCALA.vagas, objetivo: CFG.objetivo, criterios: ESCALA, titulares: e.titulares, t: e.t,
+  return { vagas: ESCALA.vagas, objetivo: CFG.objetivo, criterios: ESCALA, titulares: e.titulares, provisorios: e.provisorios || [], t: e.t,
     robos: (e.avaliacao || []).map(a => ({ ...a, titular: e.titulares.includes(a.id), treinoAberto: !!S.treino?.[a.id]?.pos })) };
 }
