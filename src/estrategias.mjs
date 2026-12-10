@@ -57,7 +57,42 @@ export const FAMILIAS = {
     sinal(I, i, p, d) { const m = I.get('ema', p.janela)[i], a = I.get('atr', p.janela)[i], c = I.v[i].c; if (!fin(a) || i < p.janela) return 0; return c > m + a * p.mult * (1 - d * 0.5) ? 1 : c < m ? -1 : 0; },
     texto: p => `compra quando o preço passa ${num(p.mult, 1)} ATR acima da média de ${jan(p.janela)} e sai quando volta para baixo da média`,
   },
+  // Túnel de Vegas (duas EMAs formam um "túnel"): compra com o preço acima do túnel e o túnel subindo; sai quando o preço perde a EMA lenta.
+  // Método público muito usado em ouro (XAUUSD), presente no robô-modelo estudado. Só compra (à vista).
+  vegas: {
+    nome: 'Túnel de Vegas (duas EMAs)',
+    params: { rapida: { t: J, f: [20, 400], d: 144 }, lenta: { t: J, f: [40, 900], d: 169 } },
+    sinal(I, i, p, d) { const a = I.get('ema', p.rapida)[i], b = I.get('ema', p.lenta)[i], bk = I.get('ema', p.lenta)[i - Math.max(2, Math.round(p.lenta / 8))], c = I.v[i].c;
+      if (i < p.lenta || !fin(a) || !fin(b) || !fin(bk)) return 0; const subindo = b > bk; const folga = 1 + d * 0.1;
+      return c > a * folga && c > b && a > b && subindo ? 1 : c < b ? -1 : 0; },
+    texto: p => `compra quando o preço fica acima do túnel das EMAs de ${jan(p.rapida)} e ${jan(p.lenta)} com o túnel subindo, e sai quando perde a EMA lenta`,
+  },
+  // Supertrend (banda de ATR que vira de lado): acompanha a tendência e inverte quando o preço fecha do outro lado da banda.
+  // Cobre a família Half Trend / HiLo "escada" do robô-modelo. Estado calculado uma vez por série e guardado em cache.
+  supertrend: {
+    nome: 'Supertrend (banda de ATR que acompanha a tendência)',
+    params: { periodo: { t: J, f: [5, 200], d: 10 }, mult: { f: [1, 6], d: 3 } },
+    sinal(I, i, p, d) { const st = superTrend(I, p.periodo, p.mult * (1 - d * 0.1)); const dir = st[i]; if (!dir) return 0; return dir > 0 && st[i - 1] <= 0 ? 1 : dir < 0 ? -1 : (dir > 0 ? 0 : 0); },
+    texto: p => `compra quando o Supertrend (ATR de ${jan(p.periodo)}, ${num(p.mult, 1)}×) vira para cima e sai quando ele vira para baixo`,
+  },
 };
+
+// Supertrend: recorrência padrão (Olson). dir = +1 tendência de alta, -1 de baixa. Guardado em cache por (período, múltiplo).
+function superTrend(I, periodo, mult) {
+  const key = `st:${periodo}:${Math.round(mult * 100)}`; let a = I.cache.get(key); if (a) return a;
+  const v = I.v, atr = I.get('atr', periodo), n = v.length, dir = new Int8Array(n);
+  let fUp = NaN, fLow = NaN, d = 1;
+  for (let i = 0; i < n; i++) {
+    if (!fin(atr[i])) { dir[i] = 0; continue; }
+    const hl2 = ((v[i].a ?? v[i].c) + (v[i].b ?? v[i].c)) / 2, bUp = hl2 + mult * atr[i], bLow = hl2 - mult * atr[i], c = v[i].c, cp = v[i - 1]?.c ?? c;
+    const pUp = fin(fUp) ? fUp : bUp, pLow = fin(fLow) ? fLow : bLow;             // bandas finais da vela anterior
+    fUp = (bUp < pUp || cp > pUp) ? bUp : pUp;                                     // banda de cima só desce (ou reinicia num rompimento)
+    fLow = (bLow > pLow || cp < pLow) ? bLow : pLow;                               // banda de baixo só sobe
+    d = c > pUp ? 1 : c < pLow ? -1 : d;                                           // fechou acima da banda de cima = alta; abaixo da de baixo = baixa
+    dir[i] = d;
+  }
+  I.cache.set(key, dir); return dir;
+}
 for (const [k, f] of Object.entries(FAMILIAS)) f.base = BASE_FAMILIA[k] || [];
 
 // O que o operador está olhando agora: quão perto o mercado está do gatilho da regra (texto curto para o balão).
@@ -133,6 +168,7 @@ export function normalizar(g, lim) {
   }
   if (n.estrategia === 'cruzamento' && n.p.lenta < n.p.rapida * 1.5) n.p.lenta = Math.round(clamp(n.p.rapida * 2, faixa('cruzamento', 'lenta', lim)));
   if (n.estrategia === 'cruzamento' && n.p.lenta <= n.p.rapida) n.p.rapida = Math.max(3, Math.round(n.p.lenta / 2));
+  if (n.estrategia === 'vegas' && n.p.lenta <= n.p.rapida) n.p.lenta = Math.round(clamp(n.p.rapida * 1.2, faixa('vegas', 'lenta', lim)));
   if (n.estrategia === 'donchian' && n.p.saida > n.p.entrada) n.p.saida = Math.max(3, Math.round(n.p.entrada / 2));
   if (n.estrategia === 'rsi' && n.p.venda <= n.p.compra + 5) n.p.venda = Math.min(90, n.p.compra + 20);
   if (!Number.isFinite(+n.rr)) n.rr = 2;
@@ -189,7 +225,7 @@ export function descreve(g) {
     `${g.pausa >= 0.5 ? ' Fica de fora em evento forte do calendário.' : ''}` + `${g.saiSinal === 0 ? ' Só sai pelo alvo, stop ou stop móvel (ignora o sinal de saída).' : ''}`;
 }
 
-const ROTULO = { janela: 'janela', gatilho: 'gatilho %', rapida: 'média rápida', lenta: 'média lenta', periodo: 'período do RSI', compra: 'RSI de compra', venda: 'RSI de venda', k: 'desvios da banda', entrada: 'canal de entrada', saida: 'canal de saída', limiar: 'limiar %', mult: 'múltiplo do ATR' };
+const ROTULO = { janela: 'janela', gatilho: 'gatilho %', rapida: 'média rápida', lenta: 'média lenta', periodo: 'período', compra: 'RSI de compra', venda: 'RSI de venda', k: 'desvios da banda', entrada: 'canal de entrada', saida: 'canal de saída', limiar: 'limiar %', mult: 'múltiplo do ATR' };
 export function diferencas(a, b) {
   const out = [];
   if (a.estrategia !== b.estrategia) out.push(`estratégia ${FAMILIAS[a.estrategia].nome.split(' (')[0]} → ${FAMILIAS[b.estrategia].nome.split(' (')[0]}`);

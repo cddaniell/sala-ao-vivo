@@ -97,6 +97,8 @@ export const BASE_FAMILIA = {
   donchian: ['donchian', 'livermore', 'faith'],
   momentum: ['jt', 'mop', 'hop', 'liu'],
   keltner: ['keltner', 'wilder'],
+  vegas: ['appel', 'ehlers', 'murphy'],
+  supertrend: ['wilder', 'keltner', 'faith'],
 };
 
 /* ------------- estudos novos (arXiv, acesso aberto) ------------- */

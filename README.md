@@ -315,3 +315,12 @@ A cena virou uma torre noturna com 8 andares, vista de fora com a fachada aberta
 ## Teste de 6 meses no estudo (dezembro/2026)
 
 A maior diferença medida entre backtest e ao vivo (70% contra 38%) vinha de regras ajustadas a só 7 dias. Agora, além do walk-forward de 7 dias em velas de 1 min, cada regra também é testada nos **últimos 6 meses em velas de 1 hora** (`src/inteligencia.mjs` → `indicadoresHora`, usados por `avaliar` em `src/estudo.mjs`). É um teste mais duro e mais longo: a mesma lógica da regra rodando sobre o semestre inteiro. O resultado (`ret6m`, `trades6m`, `acerto6m`) entra no livro (evento `estudo-robo`), aparece na ficha do robô e dá um empurrão pequeno na nota (`PESO_6M`, padrão 0,12), premiando a regra que aguenta o semestre, não só a semana. Não é gate rígido: regra sem 6 meses de dados (mercado novo) não é penalizada.
+
+## Confluência de ouro: Túnel de Vegas e Supertrend (dezembro/2026)
+
+Estudando um robô-modelo de XAUUSD (um Expert Advisor de MT5, compilado e protegido — **não** foi descompilado nem copiado; a proteção dele não foi violada e **nada de martingale/grid foi importado**, por ser justamente o que as regras do projeto proíbem), aproveitamos só as ideias **públicas** de indicadores que ele usa, testadas no nosso sistema com o rigor normal:
+
+- **Túnel de Vegas** (`vegas`): duas EMAs formam um túnel; compra com o preço acima do túnel e o túnel subindo, sai quando perde a EMA lenta. Método clássico em ouro.
+- **Supertrend** (`supertrend`): banda de ATR que acompanha a tendência e inverte quando o preço fecha do outro lado (cobre o Half Trend / HiLo "escada" do modelo). Estado calculado uma vez por série e guardado em cache.
+
+Liberadas para os estilos tendência, lento e livre. Continuam valendo o filtro de tendência maior (não compra contra a tendência), o alvo/stop por volatilidade e o teste de 6 meses. Só viram titular passando no rigor, como qualquer outra regra.
