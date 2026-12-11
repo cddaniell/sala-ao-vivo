@@ -266,8 +266,7 @@ export async function criarCena(palco, api) {
       g.fillStyle = '#f5c542'; g.font = '800 54px Sora'; g.textAlign = 'center'; g.fillText('SALA', 256, 120); }
     plano(estatico, NUC - 0.4, NUC - 0.4, new THREE.MeshBasicMaterial({ map: em.t, transparent: true }), xn, alt - 2.0, ZB + 0.03);
   }
-  // térreo de fora: jardim, calçada, rua com carros e a cidade em volta
-  const carros = [];
+  // térreo de fora: jardim, calçada, rua e a cidade em volta
   function montarRua() {
     const g = rua, zr = 11.5;
     const grama = textura(256, 256); { const c = grama.g; c.fillStyle = '#1f3a24'; c.fillRect(0, 0, 256, 256); ruido(c, 256, 256, 5000, () => `rgba(${Math.random() < 0.5 ? '90,140,80' : '10,30,15'},${Math.random() * 0.4})`, 2); }
@@ -292,10 +291,10 @@ export async function criarCena(palco, api) {
     const cal2 = plano(g, 260, 3, new THREE.MeshStandardMaterial({ map: cal.t, color: 0x9a958c, roughness: 0.9 }), 0, -0.37, zr + 4.2); cal2.rotation.x = -Math.PI / 2;
     // postes
     for (let x = -26; x <= 24; x += 10) { malha(g, new THREE.CylinderGeometry(0.06, 0.08, 4.2, 8), M(0x22252c, { metalness: 0.6 }), x, 1.7, 9.4); malha(g, caixa(0.8, 0.06, 0.12), M(0x22252c), x, 3.8, 9.7); malha(g, caixa(0.36, 0.06, 0.2), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), x, 3.76, 9.95).castShadow = false; }
-    // carros parados na frente e passando na rua
+    // carros parados na frente (estáticos, só decoração)
     const NC = ['sedan', 'suv', 'suv_luxury', 'taxi', 'sedan_sports', 'van'];
     [[-14, 8.9], [-6.5, 8.9], [8, 8.9], [14.5, 8.9]].forEach(([x, z], i) => { const c = cidade3d(g, NC[(i * 2) % 6], x, z, Math.PI / 2, null, 1.8); if (c) c.position.y = -0.42; });
-    for (let i = 0; i < 6; i++) { const ida = i % 2 === 0, c = cidade3d(g, NC[(i + 1) % 6], -60 + i * 22, zr + (ida ? 1.25 : -1.25), ida ? Math.PI / 2 : -Math.PI / 2, null, 1.8); if (c) { c.position.y = -0.42; c.traverse(o => { o.userData.vivo = true; o.castShadow = false; }); carros.push({ o: c, v: (ida ? 1 : -1) * (5 + Math.random() * 3) }); } }
+    // (carros em movimento removidos: foco apenas no prédio)
     // prédios da cidade em volta (caixas com janelas acesas), mais altos atrás
     const janelas = [0, 1, 2].map(k => { const t = textura(128, 256), c = t.g; c.fillStyle = ['#151729', '#1b1730', '#121a26'][k]; c.fillRect(0, 0, 128, 256);
       for (let y = 6; y < 256; y += 14) for (let x = 6; x < 128; x += 16) if (Math.random() < 0.45) { c.fillStyle = Math.random() < 0.8 ? '#ffd58a' : '#a6c8ff'; c.globalAlpha = 0.5 + Math.random() * 0.5; c.fillRect(x, y, 9, 7); c.globalAlpha = 1; }
@@ -1064,14 +1063,14 @@ export async function criarCena(palco, api) {
     const t = ms / 1000, dt = Math.min(0.1, Math.max(0, t - ultimoT) || 0.033), agora = Date.now(); ultimoT = t; nQuadro++;
     andandoN = 0; gente.forEach(p => { if (p.andando) andandoN++; });
     if (nQuadro % 8 === 1) R.shadowMap.needsUpdate = true;
+    if (focoAtual && alvoZoom < 0.85) focar(0); // tirar o zoom sai da sala e volta pro prédio inteiro
     az = lerp(az, alvoAz, 0.12); elv = lerp(elv, alvoElv, 0.12); zoom = lerp(zoom, alvoZoom, 0.14); escala = lerp(escala, alvoEscala, 0.12); alvo.lerp(alvoT, 0.14); aplicarCam();
     gente.forEach(p => animarPessoa(p, t, dt, agora));
     if (!quieto) { for (const g of girar) { g.o.rotation.y = t * (g.lento ? 0.25 : 0.6); if (!g.lento) g.o.position.y = g.y + Math.sin(t * 1.4) * (g.flutua ?? 0.08); } piscar.forEach(f => { f.scale.y = 0.8 + Math.random() * 0.4; }); }
     if (bolaBranca && !quieto) { const jog = [...gente.values()].some(p => p.estado === 'lounge' && !p.andando && SPOTS[p.spot]?.pose === 'sinuca'); const ph = (t * 0.45) % 1;
       bolaBranca.position.x = SALAS.lounge.cx + 2.6 - 0.6 + (jog ? (ph < 0.3 ? Math.sin(ph / 0.3 * Math.PI / 2) * 0.9 : ph < 0.7 ? 0.9 : 0.9 * (1 - (ph - 0.7) / 0.3)) : 0); }
     if (tvLounge && t - tvT > 8) { tvT = t; tvIdx++; pintarTV(); }
-    if (!quieto) { if (agua) { agua.offset.x = (agua.offset.x + dt * 0.03) % 1; agua.offset.y = (agua.offset.y + dt * 0.02) % 1; }
-      for (const c of carros) { c.o.position.x += c.v * dt; if (c.o.position.x > 70) c.o.position.x = -70; if (c.o.position.x < -70) c.o.position.x = 70; } }
+    if (!quieto) { if (agua) { agua.offset.x = (agua.offset.x + dt * 0.03) % 1; agua.offset.y = (agua.offset.y + dt * 0.02) % 1; } }
     R.render(sc, cam); if (nQuadro % 6 === 0) linhasLegenda();
     const longe = palco.classList.contains('muitolonge'); if (longe && nQuadro % 5) return; // balões invisíveis de longe: atualiza menos
     const W2 = palco.clientWidth, H2 = palco.clientHeight;
