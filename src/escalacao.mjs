@@ -102,7 +102,7 @@ const custoIda = () => CFG.slippage, custoTaxa = () => CFG.taxa;
 export function abrirTreino(r, m, p, agora = Date.now(), I = null) {
   const t = treinoDe(r.id); if (t.pos) return false;
   const ge = I ? gestaoEntrada(r.genoma, I, I.n - 1) : { stop: r.genoma.stop, alvo: r.genoma.alvo, modo: 'fixo' };
-  t.pos = { m, entrada: p * (1 + custoIda()), t: agora, topo: p, versao: r.versao, est: r.genoma.estrategia, gestao: ge, valor: Math.round(r.caixa * r.genoma.tamanho) / 100 };
+  t.pos = { genoma:structuredClone(r.genoma), m, entrada: p * (1 + custoIda()), t: agora, topo: p, versao: r.versao, est: r.genoma.estrategia, gestao: ge, valor: Math.round(r.caixa * r.genoma.tamanho) / 100 };
   return true;
 }
 // devolve o motivo de saída (ou null) — mesmas regras de saída do operar.decidir
@@ -110,11 +110,11 @@ export function gerirTreino(r, p, s, agora = Date.now()) {
   const t = treinoDe(r.id), q = t.pos; if (!q || !p) return null;
   if (p > q.topo) q.topo = p;
   if (agora - q.t < CFG.esperaEntreOps * 1000) return null;
-  const g = r.genoma, x = p / q.entrada - 1, gs = q.gestao || { stop: g.stop, alvo: g.alvo };
+  const g = q.genoma || r.genoma, x = p / q.entrada - 1, gs = q.gestao || { stop: g.stop, alvo: g.alvo };
   const motivo = x >= gs.alvo / 100 ? 'alvo' : x <= -gs.stop / 100 ? 'stop' : g.trail > 0.01 && q.topo > q.entrada && p <= q.topo * (1 - g.trail / 100) ? 'stop móvel' : q.m !== g.moeda ? 'troca de mercado pelo estudo' : s === -1 && g.saiSinal !== 0 ? 'sinal de saída' : null;
   if (!motivo) return null;
   const pct = p * (1 - custoIda()) * (1 - custoTaxa()) ** 2 / q.entrada - 1;
-  const op = { pct: Math.round(pct * 1e6) / 1e6, t: agora, abriu: q.t, versao: q.versao, m: q.m, motivo, valor: q.valor || null };
+  const op = { genoma:q.genoma??null, origem:q.genoma?'abertura':'legado', pct: Math.round(pct * 1e6) / 1e6, t: agora, abriu: q.t, versao: q.versao, m: q.m, motivo, valor: q.valor || null };
   t.ops.push(op); if (t.ops.length > 400) t.ops.splice(0, t.ops.length - 400); // guarda até 400 para a janela do semestre
   t.pos = null;
   registrarEvento('treino-op', { ator: r.id, robo: r.id, resumo: `${r.nome} (treino, sem dinheiro): ${motivo} ${(pct * 100).toFixed(2)}%`, dados: op });

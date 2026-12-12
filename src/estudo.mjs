@@ -1,7 +1,8 @@
+import { separar, acompanhar } from './auditoria.mjs';
 // Estudo de hora em hora: cada operador testa variações da própria regra no histórico,
 // mistura ideias dos líderes e do "hall da fama", valida fora da amostra (walk-forward, Pardo 2008)
 // e treina o cérebro com as operações simuladas + as reais que já fez.
-import { CFG, MOEDAS, limitesDe, artigo } from './config.mjs';
+import { CFG, QUAL, MOEDAS, limitesDe, artigo } from './config.mjs';
 import { S, diario, licao, salvar } from './estado.mjs';
 import { Indicadores, caracteristicas } from './indicadores.mjs';
 import { sinal, gestaoEntrada, mutar, cruzar, aleatorio, normalizar, descreve, diferencas, chaveGenoma, FAMILIAS } from './estrategias.mjs';
@@ -20,9 +21,19 @@ const feat = (I, i) => (I.fx ||= [])[i] ||= caracteristicas(I, i);
 // Simula a regra entre as velas ini e fim. Com "modelo", o cérebro filtra as entradas.
 // tx = custo por lado (taxa + slippage); o laboratório da central passa outros valores para testar cenários de custo.
 // objetivo: 'acerto' (nota com bônus pela taxa de acerto, comportamento original) ou 'lucro' (só resultado líquido e queda).
-// Com o gene tf > 1 a regra roda em velas agregadas de tf minutos; ini/fim (em velas de 1 min) são convertidos na mesma proporção.
+// Recorta pelo tempo de abertura e fim do período, sem compartilhar barras.
 export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG.taxa + CFG.slippage, objetivo = CFG.objetivo) {
-  if ((g.tf || 1) > 1 && !(I.tf > 1)) { const J = paraTf(I, g.tf), k = J.n / Math.max(1, I.n); ini = Math.floor(ini * k); fim = Math.min(J.n, Math.round(fim * k)); I = J; }
+  if ((g.tf || 1)>1 && !(I.tf>1)) {
+    const J=paraTf(I,g.tf), de=I.v[ini]?.t ?? Infinity, ate=I.v[fim]?.t ?? (I.v.at(-1)?.t+60000);
+    ini=J.v.findIndex(x=>x.t>=de);
+    if(ini<0) ini=J.n;
+    fim=J.v.findIndex(x=>x.t+g.tf*60000>ate);
+    if(fim<0) fim=J.n;
+    I=J;
+  }
+  const slip=tx===CFG.taxa+CFG.slippage?CFG.slippage:0, taxa=tx-slip;
+  const saida=(1-slip)*(1-taxa);
+  let abriu;
   const v = I.v, usaCerebro = modelo && g.confianca > 0.01;
   let caixa = CFG.inicial, qtd = 0, custo = 0, topo = 0, sE = g.stop, aE = g.alvo, pico = CFG.inicial, queda = 0, trades = 0, ganhos = 0, xEnt = null, somaG = 0, somaP = 0, somaR = 0;
   const amostras = [];
@@ -33,21 +44,21 @@ export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG
       const x = p / custo - 1;
       const sai = x >= aE / 100 || x <= -sE / 100 || (s === -1 && g.saiSinal !== 0) || (g.trail > 0.01 && topo > custo && p <= topo * (1 - g.trail / 100));
       if (sai) {
-        caixa += qtd * p * (1 - tx); const r = (p * (1 - tx) * (1 - tx)) / custo - 1;
+        caixa += qtd * p * saida; const r = (p * saida * (1-taxa)) / custo - 1;
         trades++; somaR += r; if (r > 0) { ganhos++; somaG += r; } else somaP -= r;
-        if (coletar && xEnt) amostras.push({ x: xEnt, y: r > 0 ? 1 : 0, r, t: v[i].t });
+        if (coletar && xEnt) amostras.push({ x: xEnt, y: r > 0 ? 1 : 0, r, abriu, t: v[i].t + (I.tf||1)*60000 });
         qtd = 0;
       }
     } else if (s === 1) {
       const x = coletar || usaCerebro ? feat(I, i) : null;
       if (!usaCerebro || prever(modelo, x) >= g.confianca) {
         const ge = gestaoEntrada(g, I, i); sE = ge.stop; aE = ge.alvo;
-        const val = caixa * g.tamanho / 100; caixa -= val; qtd = val * (1 - tx) / p; custo = p; topo = p; xEnt = x;
+        const val = caixa * g.tamanho / 100; caixa -= val; custo=p*(1+slip); qtd=val*(1-taxa)/custo; abriu=v[i].t; topo = p; xEnt = x;
       }
     }
-    const pat = caixa + qtd * p; if (pat > pico) pico = pat; const q = 1 - pat / pico; if (q > queda) queda = q;
+    const pat = caixa + qtd * p * saida; if (pat > pico) pico = pat; const q = 1 - pat / pico; if (q > queda) queda = q;
   }
-  const fimP = v[fim - 1]?.c || 0, ret = (caixa + qtd * fimP) / CFG.inicial - 1;
+  const fimP = v[fim - 1]?.c || 0, ret = (caixa + qtd * fimP * saida) / CFG.inicial - 1;
   // nota: resultado menos a queda máxima, com um bônus pela taxa de acerto (a meta do escritório é 90%)
   const acerto = trades ? ganhos / trades : 0;
   const pena = trades === 0 ? 0.002 : trades < 3 ? 0.0005 * (3 - trades) : 0;
@@ -61,6 +72,7 @@ export function simular(g, I, ini, fim, modelo = null, coletar = false, tx = CFG
 // Walk-forward em 3 trechos: A (50%) treina o cérebro; B (25%) e C (25%) validam o que nunca foi visto.
 export function avaliar(g, I, memoria = [], tx = CFG.taxa + CFG.slippage, objetivo = CFG.objetivo) {
   const n = I.n, cA = Math.floor(n * 0.5), cB = Math.floor(n * 0.75);
+  memoria=memoria.filter(x=>Number.isFinite(x.t) && x.t<I.v[cA]?.t);
   const A = simular(g, I, 0, cA, null, g.confianca > 0.01, tx, objetivo);
   let modelo = null;
   if (g.confianca > 0.01 && A.amostras.length + memoria.length >= 12) modelo = treinar([...A.amostras, ...memoria], null, { epocas: 4 });
@@ -104,7 +116,7 @@ export async function estudar() {
   if (!prontas.length) return;
   const t0 = Date.now();
   S.estudos++; S.ultimoEstudo = Date.now();
-  const I = Object.fromEntries(prontas.map(m => [m, new Indicadores(S.velas[m].slice(-CFG.velasEstudo))]));
+  const I = Object.fromEntries(prontas.map(m => [m, new Indicadores(S.velas[m].filter(x=>x.t+60000<=t0).slice(-CFG.velasEstudo))]));
   const horas = num(Math.min(...prontas.map(m => I[m].n)) / 60, 0);
   const robosProntos = S.robos.filter(r => I[r.genoma.moeda]);
   const limDe = id => { const l = limitesAutorizados(id, limitesDe(id)); return { ...l, moedas: l.moedas.filter(m => I[m]) }; }; // respeita ativos e estratégias autorizados pela administração
@@ -147,56 +159,32 @@ export async function estudar() {
       else if (poucoAtivo && n.trades / Math.max(1, I[c.moeda].n / 1440) >= CFG.minOpsDiaTreino && n.trades >= 2 * at[r.id].trades
         && n.tradesFora > 0 && n.expFora > 0 && n.retB >= 0 && n.retC >= 0 && (!avFreq || n.nota > avFreq.nota)) { freq = c; avFreq = n; }
     }
-    // nenhuma variação passou no rigor, mas a regra atual quase não opera: troca pela mais ativa (continua fora dos titulares até passar no rigor)
-    let porFrequencia = false;
-    if (melhor === r.genoma && freq && !aprovada(at[r.id]) && podeTrocar(r)) {
-      melhor = freq; av = avFreq; porFrequencia = true; ideiaUsada = null;
-      origem = `frequência para treino (de ${num(at[r.id].trades / dias, 1)} para ${num(avFreq.trades / Math.max(1, I[freq.moeda].n / 1440), 1)} operações/dia no histórico)`;
-    }
-
-    r.variacoesDesdeTroca = (r.variacoesDesdeTroca || 0) + CFG.tentativas; // para medir o teste múltiplo (chance de sobreajuste)
-    const trocaBloqueada = melhor !== r.genoma && !podeTrocar(r);
-    if (trocaBloqueada) { r.ultimoEstudo = `Estudo ${S.estudos}: achei uma variação aprovada no rigor, mas a última troca foi há menos de ${RIGOR.esperaTrocaH} h. Mantive a regra para juntar mais evidência ao vivo.`; melhor = r.genoma; av = at[r.id]; }
-
+    r.variacoesDesdeTroca = (r.variacoesDesdeTroca || 0) + CFG.tentativas;
+    const candidata=melhor!==r.genoma ? melhor : freq;
+    acompanhar(r,candidata,S.velas,Date.now(),(g,v)=>simular(g,new Indicadores(v),0,v.length),
+      JSON.stringify([CFG.taxa,CFG.slippage,QUAL,process.env.SALA_REV]),r.variacoesDesdeTroca);
+    // Busca adaptativa no histórico não autoriza promover nem reativar.
+    melhor=r.genoma; av=at[r.id];
+    const porFrequencia=false, mudouAgora=false;
     // treina o cérebro com a regra escolhida: operações simuladas + reais deste operador (pesam 3x) + reais dos colegas do mesmo mercado
     const Im = I[melhor.moeda], sim = simular(melhor, Im, 0, Im.n, null, true).amostras;
     const reais = (S.memoria.robos[r.id] || []).filter(a => a.m === melhor.moeda).map(a => ({ ...a, p: 3 }));
     const colegas = (S.memoria.mercados[melhor.moeda] || []).filter(a => a.robo !== r.id).slice(-300);
-    const todas = [...sim, ...colegas, ...reais].sort((a, b) => a.t - b.t);
-    const corte = Math.floor(todas.length * 0.7);
-    const wTeste = treinar(todas.slice(0, corte), r.cerebro.n ? r.cerebro.w : null);
-    const acerto = acuracia(wTeste, todas.slice(corte));
-    r.cerebro = { ...r.cerebro, w: treinar(todas, r.cerebro.n ? r.cerebro.w : null), n: todas.length, acerto: Math.round(acerto * 1000) / 1000,
+    const todas = [...sim,...colegas,...reais].filter(a=>Number.isFinite(a.t)&&a.t<=t0).sort((a,b)=>a.t-b.t);
+    const {treino,teste}=separar(todas);
+    const acerto=acuracia(treinar(treino,null),teste);
+    r.cerebro = { ...r.cerebro, w: treinar(todas, null), nTeste:teste.length, n: todas.length, acerto: Math.round(acerto * 1000) / 1000,
       base: todas.length ? Math.round(todas.filter(a => a.y).length / todas.length * 1000) / 1000 : 0.5, treinadoEm: Date.now() };
 
-    const mudouAgora = melhor !== r.genoma;
-    if (mudouAgora) {
-      const dif = diferencas(r.genoma, melhor), antes = at[r.id].nota;
-      r.genomaAnterior = r.genoma; r.genoma = melhor; r.regras = descreve(melhor); r.versao++; r.versaoEm = Date.now();
-      r.ultimoEstudo = porFrequencia
-        ? `Estudo ${S.estudos}: minha regra quase nunca entrava (${at[r.id].trades} operações em ${horas} h de histórico), então não juntava evidência ao vivo. Troquei por uma variação mais ativa que não perde fora da amostra: ${origem}. Mudei ${dif}. Ela ainda não passa no rigor; sigo em treino até provar.`
-        : `Estudo ${S.estudos}: testei ${CFG.tentativas} variações em ${horas} h de preço, notícias e calendário${origem ? ', com ideias ' + origem : ''}. Mudei ${dif}. Nota (média dos 3 trechos): ${pct(antes)} → ${pct(av.nota)}.`;
-      registrarEvento('versao-estrategia', { ator: 'estudo', robo: r.id, resumo: `${r.nome}: versão ${r.versao - 1} → ${r.versao} (${dif})`, dados: { versaoAntes: r.versao - 1, versaoDepois: r.versao, mudancas: dif, origem: origem || 'mutação própria', porFrequencia, ideia: ideiaUsada?.titulo || null,
-        antes: { genoma: at[r.id] && r.genomaAnterior, avaliacao: at[r.id] }, depois: { genoma: melhor, avaliacao: av }, criterio: descricaoRigor(), objetivo: CFG.objetivo, acertoFora: acertoFora(av), tradesFora: av.tradesFora, variacoesTestadas: r.variacoesDesdeTroca, horas: +horas } });
-      r.variacoesDesdeTroca = 0;
-      licao(r, r.ultimoEstudo); diario(r.id, `Virei a versão ${r.versao}: ${dif}.${ideiaUsada ? ` Usei a ideia "${ideiaUsada.titulo}" ${artigo(ideiaUsada.autor)} ${ideiaUsada.autorNome}.` : ''}`); mudaram.push(r.nome);
-      if (ideiaUsada && !ideiaUsada.adotadas.includes(r.nome)) ideiaUsada.adotadas.push(r.nome);
-    } else if (!trocaBloqueada) r.ultimoEstudo = `Estudo ${S.estudos}: nenhuma das ${CFG.tentativas} variações passou no rigor (${RIGOR.minTrades}+ operações, ${RIGOR.minFora}+ fora da amostra, acerto fora > ${RIGOR.minAcertoFora * 100}%). Mantive a regra (nota ${pct(av.nota)}${aprovada(av) ? '' : '; a regra atual também não passa: ' + reprovacoes(av)[0]}).`;
+    r.ultimoEstudo = 'Estudo '+S.estudos+': versão mantida. Ensaio prospectivo: '+(r.experimento?.status || 'sem candidata')+'.';
     const ap = aprendizados(r.cerebro);
-    if (ap.length) r.ultimoEstudo += ` Cérebro treinado com ${r.cerebro.n} operações (acerta ${num(r.cerebro.acerto * 100, 0)}% fora do treino). ${ap[0]}`;
+    if (teste.length && ap.length) r.ultimoEstudo += ` Cérebro treinado com ${r.cerebro.n} operações (acerta ${num(r.cerebro.acerto * 100, 0)}% fora do treino). ${ap[0]}`;
     { const fs = fraseRobo(melhor.moeda); if (fs) r.ultimoEstudo += ' ' + fs; }
     if (av.trades6m >= 20) r.ultimoEstudo += ` Teste de 6 meses (velas de 1 h): ${pct(av.ret6m)} em ${av.trades6m} operações, ${Math.round(av.acerto6m * 100)}% de acerto.`;
     r.notaEstudo = av; at[r.id] = av;
     // memória dos estudos: cada estudo de cada robô fica no livro (imutável; consulta dos últimos 6 meses em /api/estudos)
     registrarEvento('estudo-robo', { ator: 'estudo', robo: r.id, resumo: r.ultimoEstudo.slice(0, 400), dados: { estudo: S.estudos, versao: r.versao, mudou: mudouAgora, porFrequencia, moeda: melhor.moeda, estrategia: melhor.estrategia,
       nota: av.nota, trades: av.trades, tradesFora: av.tradesFora, acerto: av.acerto, expFora: av.expFora, aprovada: aprovada(av), ret6m: av.ret6m ?? null, trades6m: av.trades6m ?? null, acerto6m: av.acerto6m ?? null, cerebro: { n: r.cerebro.n, acerto: r.cerebro.acerto } } });
-    // volta da observação automática: só quando a regra passa no rigor fora da amostra (rigor.mjs)
-    const ctl = S.controle?.[r.id];
-    if (ctl?.auto && ctl.estado === 'observacao' && aprovada(av)) {
-      ctl.estado = 'ativo'; ctl.auto = false; ctl.motivoPausa = ''; ctl.liberadoEm = Date.now();
-      registrarEvento('controle', { ator: 'estudo', robo: r.id, resumo: `${r.nome} voltou a operar: a regra v${r.versao} passou no rigor fora da amostra (${pct(av.retB)} e ${pct(av.retC)} em ${av.tradesFora} operações)`, dados: { avaliacao: av, criterio: descricaoRigor() } });
-      diario(r.id, `Voltei a operar: minha regra passou no rigor nos dois trechos de teste (${pct(av.retB)} e ${pct(av.retC)}).`);
-    }
     if (aprovada(av)) S.elite[melhor.moeda].push({ g: melhor, nota: av.nota, acerto: av.acerto, robo: r.id, t: Date.now() });
   }
 

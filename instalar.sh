@@ -67,9 +67,9 @@ WantedBy=timers.target
 SVC
 
 systemctl daemon-reload
-systemctl enable sala-dos-robos sala-dos-robos-atualizar.timer >/dev/null
+systemctl enable sala-dos-robos >/dev/null
 systemctl restart sala-dos-robos
-systemctl start sala-dos-robos-atualizar.timer
+echo "Atualização manual por SHA"
 if command -v ufw >/dev/null; then ufw allow 80/tcp >/dev/null || true; fi
 sleep 3
 IP=$(curl -s --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')

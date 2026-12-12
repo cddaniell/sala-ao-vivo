@@ -28,6 +28,7 @@ import { estudarSemestre } from './src/inteligencia.mjs';
 
 const seguro = (nome, f) => async () => { try { await f(); } catch (e) { log(`Erro em ${nome}:`, e.stack || e.message); } };
 
+if(process.env.EXIGIR_ESTADO==='1' && (CFG.modo!=='paper'||!fs.existsSync(CFG.banco))) throw Error('Ambiente paper ou livro ausente');
 await abrirLivro();
 // commit em produção (para a auditoria saber qual código rodava em cada período)
 function versaoCodigo() {
@@ -35,7 +36,7 @@ function versaoCodigo() {
 }
 await carregar();
 prepararToken();
-registrarEvento('servidor-iniciado', { resumo: `Servidor iniciado no modo ${CFG.modo}`, dados: { modo: CFG.modo, node: process.version, taxa: CFG.taxa, slippage: CFG.slippage, versaoCodigo: versaoCodigo() } });
+registrarEvento('servidor-iniciado', { resumo: `Servidor iniciado no modo ${CFG.modo}`, dados: { modo: CFG.modo, node: process.version, taxa: CFG.taxa, slippage: CFG.slippage, versaoCodigo: process.env.SALA_REV || versaoCodigo() } });
 await aquecer();
 conectar();
 setTimeout(seguro('memória longa', completarHistorico), 20000);           // completa 7 dias de histórico em segundo plano

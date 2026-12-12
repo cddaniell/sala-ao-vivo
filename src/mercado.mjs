@@ -15,11 +15,13 @@ const BINANCE_URLS = ['https://data-api.binance.vision', 'https://api.binance.co
 async function binance(caminho) {
   let erro; for (const u of BINANCE_URLS) { try { return await pegar(u + caminho); } catch (e) { erro = e; } } throw erro;
 }
+export const origens = {};
 export const fonte = { nome: '—', ultimoTick: 0 };
 const DE_PRODUTO = Object.fromEntries(Object.entries(PRODUTO).map(([m, p]) => [p, m]));
 
-export function registrarPreco(m, p, t = Date.now()) {
-  if (!(p > 0) || !S?.velas[m]) return;
+export function registrarPreco(m, p, t = Date.now(), origem = "local") {
+  if (!Number.isFinite(p) || !(p > 0) || !S?.velas[m] || !Number.isFinite(t) || t < tickMoeda[m]) return;
+  origens[m]=origem;
   P[m] = p; fonte.ultimoTick = tickMoeda[m] = t;
   const v = S.velas[m], min = Math.floor(t / 60000) * 60000, hu = Math.round(humorPara(m) * 100) / 100, e = eventoForte(t) ? 1 : 0;
   const u = v.at(-1);
@@ -101,13 +103,13 @@ export function conectar() {
   if (CFG.simular) return simularAoVivo();
   // Binance por consulta, para as moedas fora da Coinbase
   setInterval(async () => {
-    for (const m of MOEDAS) if (!naCoinbase.has(m)) try { registrarPreco(m, +(await binance(`/api/v3/ticker/price?symbol=${BINANCE[m]}`)).price); } catch {}
+    for (const m of MOEDAS) if (!naCoinbase.has(m)) try { registrarPreco(m, +(await binance(`/api/v3/ticker/price?symbol=${BINANCE[m]}`)).price, Date.now(), "Binance REST"); } catch {}
   }, 5000);
   abrirWS();
   // reserva: se uma moeda da Coinbase ficar muda por 30 s, consulta por REST (o PAXG negocia menos)
   setInterval(async () => {
     for (const m of naCoinbase) if (Date.now() - tickMoeda[m] > 30000) try {
-      registrarPreco(m, +(await pegar(`https://api.exchange.coinbase.com/products/${PRODUTO[m]}/ticker`)).price);
+      registrarPreco(m, +(await pegar(`https://api.exchange.coinbase.com/products/${PRODUTO[m]}/ticker`)).price, Date.now(), "Coinbase REST");
       if (Date.now() - fonte.ultimoTick > 30000) fonte.nome = 'Coinbase (consulta)';
     } catch {}
   }, 15000);
@@ -116,7 +118,7 @@ function abrirWS() {
   let ws;
   try { ws = new WebSocket('wss://ws-feed.exchange.coinbase.com'); } catch (e) { log('WebSocket indisponível:', e.message); return setTimeout(abrirWS, 10000); }
   ws.onopen = () => { fonte.nome = 'Coinbase ao vivo'; log('Conectado à Coinbase.'); ws.send(JSON.stringify({ type: 'subscribe', product_ids: [...naCoinbase].map(m => PRODUTO[m]), channels: ['ticker'] })); };
-  ws.onmessage = ev => { try { const d = JSON.parse(ev.data); if (d.type === 'ticker') registrarPreco(DE_PRODUTO[d.product_id], +d.price); else if (d.type === 'error') log('Coinbase:', d.message, d.reason || ''); } catch {} };
+  ws.onmessage = ev => { try { const d = JSON.parse(ev.data); if (d.type === 'ticker') registrarPreco(DE_PRODUTO[d.product_id], +d.price, Date.now(), "Coinbase WS"); else if (d.type === 'error') log('Coinbase:', d.message, d.reason || ''); } catch {} };
   ws.onclose = () => { fonte.nome = 'reconectando'; log('Coinbase caiu, reconectando em 5 s.'); setTimeout(abrirWS, 5000); };
   ws.onerror = () => { try { ws.close(); } catch {} };
 }

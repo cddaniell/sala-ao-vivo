@@ -122,13 +122,13 @@ export const leitura = (g, I, i) => { try { return LEITURA[g.estrategia](I, i, g
 function jan(m) { m = Math.round(m); return m >= 120 ? num(m / 60) + ' h' : m + ' min'; }
 
 // Sinal completo: notícias, veto de notícia ruim e pausa no calendário em volta da regra da família.
-export function sinal(g, I, i) {
+export function sinal(g, I, i, auditoria) {
   const x = I.v[i], h = x.hu || 0;
-  if (h < g.veto) return -1;                                   // notícia ruim demais: não compra e sai
+  if (h < g.veto) { if(auditoria) auditoria.motivo='humor'; return -1; }                                   // notícia ruim demais: não compra e sai
   const d = clamp(g.noticias * h * 0.25, [-0.5, 0.5]);         // notícia boa deixa o operador mais disposto
   const s = FAMILIAS[g.estrategia].sinal(I, i, g.p, d);
-  if (g.pausa >= 0.5 && x.e) return s === 1 ? 0 : -1;          // evento forte no calendário: fica de fora
-  if (s === 1 && QUAL.filtroTendencia && !tendenciaMaiorOk(I, i)) return 0; // só compra a favor da tendência maior
+  if (g.pausa >= 0.5 && x.e) { if(auditoria) auditoria.motivo='calendário'; return s === 1 ? 0 : -1; }          // evento forte no calendário: fica de fora
+  if (s === 1 && QUAL.filtroTendencia && !tendenciaMaiorOk(I, i)) { if(auditoria) auditoria.motivo='tendência'; return 0; } // só compra a favor da tendência maior
   return s;
 }
 // Tendência maior: preço acima da média longa e média subindo (comparada com 1/4 da janela atrás).

@@ -185,6 +185,8 @@ function genomaDaVersao(id, versao) {
   return null;
 }
 function trocarGenoma(r, g, tipo, ator, motivo, extra) {
+  if (r.qtd>0 || S.treino?.[r.id]?.pos) throw Error('Posição aberta');
+  r.versaoEm=Date.now();
   const antes = r.genoma, vAntes = r.versao;
   r.genomaAnterior = antes; r.genoma = { ...g, moeda: g.moeda || antes.moeda }; r.regras = descreve(r.genoma); r.versao++;
   registrarEvento(tipo, { ator, robo: r.id, resumo: `${r.nome}: versão ${vAntes} → ${r.versao} (${tipo === 'versao-restaurada' ? 'restaurada' : 'promovida do laboratório'}) — ${motivo}`, dados: { versaoAntes: vAntes, versaoDepois: r.versao, antes: { genoma: antes }, depois: { genoma: r.genoma }, mudancas: diferencas(antes, r.genoma), motivo, ...extra } });

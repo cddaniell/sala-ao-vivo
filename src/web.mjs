@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { CFG, DIR, MOEDAS, ANDARES, ROBOS, REPORTERES, FUNDADOR, NOME_MOEDA } from './config.mjs';
 import { S, clientes } from './estado.mjs';
-import { P, tickMoeda, fonte } from './mercado.mjs';
+import { P, tickMoeda, fonte, origens } from './mercado.mjs';
 import { calendarioOk, eventoForte } from './calendario.mjs';
 import { FAMILIAS, descreve } from './estrategias.mjs';
 import { pesosNomeados, aprendizados } from './cerebro.mjs';
@@ -142,6 +142,17 @@ export function criarServidor() {
       const json = (d) => { const corpo = JSON.stringify(d), gz = corpo.length > 1024 && /\bgzip\b/.test(aceita);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
         res.end(gz ? zlib.gzipSync(corpo, { level: 6 }) : corpo); };
+      if (url.pathname==='/interno/auditoria') {
+        if(req.method!=='GET' || !['127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || req.headers['x-forwarded-for']) {
+          res.writeHead(404);return res.end();
+        }
+        return json({origens, rev:process.env.SALA_REV,robos:S.robos.map(r=>{
+          const e=r.experimento,u=r.historico.at(-1);
+          return {id:r.id,versao:r.versao,auditoria:r.auditoria,treino:!!S.treino?.[r.id]?.pos,
+            saida:u && {fechou:u.fechou,motivo:u.motivo,res:u.res},
+            ensaio:e && {inicio:e.inicio,status:e.status,versao:e.versao,janelas:e.janelas,tentativas:e.tentativas}};
+        })});
+      }
       if (url.pathname.startsWith('/api/central/') || url.pathname.startsWith('/api/admin/')) { if (await rotear(req, res, url)) return; }
       if (url.pathname === '/api/estado') return json(resumo());
       if (url.pathname === '/api/biblioteca') return json(biblioteca());

@@ -33,7 +33,8 @@ const novoRobo = b => ({ id: b.id, genoma: normalizar(b.gen, b.lim), versao: 1,
 
 export async function carregar() {
   try { S = JSON.parse(await fs.readFile(CFG.arquivo, 'utf8')); log('Estado carregado.'); }
-  catch {
+  catch (erro) {
+    if (erro.code !== "ENOENT" || process.env.EXIGIR_ESTADO === "1") throw erro;
     S = { criado: agoraISO(), estudos: 0, ultimoEstudo: 0, velas: {}, noticias: [], humor: {}, diario: [], robos: [] };
     diario('', `Sala aberta. Cada operador recebeu ${usd(CFG.inicial)} fictícios.`);
   }
@@ -99,10 +100,11 @@ let salvando = false, logo = null;
 // salva poucos segundos depois de cada operação (o estado não fica atrás do livro se o servidor cair)
 export function salvarLogo() { if (!logo) logo = setTimeout(() => { logo = null; salvar(); }, 3000); }
 export async function salvar() {
-  if (salvando || !S) return; salvando = true;
+  if (!S) return;
+  while (salvando) await new Promise(ok => setTimeout(ok, 20)); salvando = true;
   try {
     await fs.mkdir(path.dirname(CFG.arquivo), { recursive: true });
-    await fs.writeFile(CFG.arquivo + '.tmp', JSON.stringify(S));
+    await fs.writeFile(CFG.arquivo + '.tmp', JSON.stringify(S), {flush:true,mode:0o600});
     await fs.rename(CFG.arquivo + '.tmp', CFG.arquivo);
   } catch (e) { log('Erro ao salvar:', e.message); } finally { salvando = false; }
 }
