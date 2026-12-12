@@ -31,18 +31,23 @@ test('velas de 1 h ficam no livro e voltam em ordem', () => {
 });
 
 test('relatório do semestre: frases, horário com padrão forte e quem puxa quem', () => {
-  const n = 24 * 120, t0 = Date.now() - n * H, A = [], B = []; let a = 100, b = 50, ra = 0;
+  // Semente e início fixos. A ordem cronológica não define a força do sinal.
+  let seed=20261212;
+  const ruido=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  const n = 24 * 120, t0 = Date.UTC(2026,5,1), A = [], B = []; let a = 100, b = 50, ra = 0;
   for (let i = 0; i < n; i++) {
     const t = Math.floor((t0 + i * H) / H) * H, h = new Date(t).getUTCHours();
-    const rb = 0.6 * ra + (Math.random() - 0.5) * 0.004;                 // B segue A com 1 h de atraso
-    ra = (Math.random() - 0.5) * 0.01 + (h === 14 ? 0.004 : 0);           // A sobe às 14h UTC
+    const rb = 0.6 * ra + (ruido() - 0.5) * 0.004;                 // B segue A com 1 h de atraso
+    ra = (ruido() - 0.5) * 0.01 + (h === 14 ? 0.004 : 0);           // A sobe às 14h UTC
     a *= 1 + ra; b *= 1 + rb; A.push({ t, o: a, a, b: a, c: a }); B.push({ t, o: b, a: b, b, c: b });
   }
   const r = I.estudarMoeda('ETH', { BTC: A, ETH: B }, []);
   assert.ok(r.frases.length >= 5);
   assert.equal(r.lideres[0].m, 'BTC'); assert.ok(r.lideres[0].corr > 0);
   const rA = I.estudarMoeda('BTC', { BTC: A, ETH: B }, []);
-  assert.equal(rA.horas.filter(x => x.t >= 3).map(x => x.h)[0], 14);
+  const pico=[...rA.horas].sort((a,b)=>b.t-a.t)[0];
+  assert.equal(pico.h,14);
+  assert.ok(pico.t>=3);
   assert.ok(rA.frases.some(f => f.includes('11h (Brasília)')));
 });
 

@@ -206,22 +206,22 @@ export function medirNoticias(agora = Date.now()) {
 /* ---------- fatores do cérebro (sem olhar o futuro) ---------- */
 function prepararContexto(agora) {
   const corte = agora - CFG.velasEstudo * 60000, base = {};
-  for (const m of MOEDAS) base[m] = (VH[m] || []).filter(x => x.t < corte);
+  for (const m of MOEDAS) base[m] = (VH[m] || []).filter(x => x.t + H <= corte);
   for (const m of MOEDAS) {
     const v = VH[m] || []; if (v.length < 24 * 14) { delete CTX[m]; continue; }
     const saz = sazonalidade(retornosHora(base[m])).horas.map(x => lim(x.t / 4));
     const l = lideres(m, base).lideres[0];
     const pmax = [], pmin = []; let a = -Infinity, b = Infinity; for (const x of v) { a = Math.max(a, x.a ?? x.c); b = Math.min(b, x.b ?? x.c); pmax.push(a); pmin.push(b); }
-    CTX[m] = { saz, lider: l ? { m: l.m, s: Math.sign(l.corr) } : null, t: v.map(x => x.t), pmax, pmin };
+    CTX[m] = { corte, saz, lider: l ? { m: l.m, s: Math.sign(l.corr) } : null, t: v.map(x => x.t), pmax, pmin };
   }
 }
 function fixarZ(x, z) { if (Object.prototype.hasOwnProperty.call(x, 'z')) x.z = z; else Object.defineProperty(x, 'z', { value: z, writable: true, enumerable: false, configurable: true }); } // fora do arquivo de estado
 export function contexto(m, t, c) {
-  const k = CTX[m]; if (!k) return null;
+  const k = CTX[m]; if (!k || t<k.corte) return null;
   const zs = k.saz[new Date(t).getUTCHours()] || 0;
   let a = 0, b = k.t.length - 1, i = -1; while (a <= b) { const j = (a + b) >> 1; if (k.t[j] + H <= t) { i = j; a = j + 1; } else b = j - 1; }
   let zf = 0; if (i >= 0) { const mx = Math.max(k.pmax[i], c), mn = Math.min(k.pmin[i], c); zf = mx > mn ? Math.round(((c - mn) / (mx - mn) * 2 - 1) * 100) / 100 : 0; }
-  let zl = 0; if (k.lider) { const p1 = precoEm(k.lider.m, t), p0 = precoEm(k.lider.m, t - H); if (p1 && p0) zl = Math.round(lim(k.lider.s * (p1 / p0 - 1) * 50) * 100) / 100; }
+  let zl = 0; if (k.lider) { const p1 = precoEm(k.lider.m, t-60000), p0 = precoEm(k.lider.m, t-H-60000); if (p1 && p0) zl = Math.round(lim(k.lider.s * (p1 / p0 - 1) * 50) * 100) / 100; }
   return [Math.round(zs * 100) / 100, zf, zl];
 }
 export function marcarVela(m, x) { const z = contexto(m, x.t, x.c); if (z) fixarZ(x, z); }
