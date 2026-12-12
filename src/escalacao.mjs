@@ -109,8 +109,9 @@ export function abrirTreino(r, m, p, agora = Date.now(), I = null) {
 export function gerirTreino(r, p, s, agora = Date.now()) {
   const t = treinoDe(r.id), q = t.pos; if (!q || !p) return null;
   if (p > q.topo) q.topo = p;
-  if (agora - q.t < CFG.esperaEntreOps * 1000) return null;
+
   const g = q.genoma || r.genoma, x = p / q.entrada - 1, gs = q.gestao || { stop: g.stop, alvo: g.alvo };
+  if (agora - q.t < CFG.esperaEntreOps * 1000 && x > -gs.stop/100) return null;
   const motivo = x >= gs.alvo / 100 ? 'alvo' : x <= -gs.stop / 100 ? 'stop' : g.trail > 0.01 && q.topo > q.entrada && p <= q.topo * (1 - g.trail / 100) ? 'stop móvel' : q.m !== g.moeda ? 'troca de mercado pelo estudo' : s === -1 && g.saiSinal !== 0 ? 'sinal de saída' : null;
   if (!motivo) return null;
   const pct = p * (1 - custoIda()) * (1 - custoTaxa()) ** 2 / q.entrada - 1;

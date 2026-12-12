@@ -3,9 +3,9 @@ import { separar, acompanhar } from './auditoria.mjs';
 // mistura ideias dos líderes e do "hall da fama", valida fora da amostra (walk-forward, Pardo 2008)
 // e treina o cérebro com as operações simuladas + as reais que já fez.
 import { CFG, QUAL, MOEDAS, limitesDe, artigo } from './config.mjs';
-import { S, diario, licao, salvar } from './estado.mjs';
+import { S, diario, salvar } from './estado.mjs';
 import { Indicadores, caracteristicas } from './indicadores.mjs';
-import { sinal, gestaoEntrada, mutar, cruzar, aleatorio, normalizar, descreve, diferencas, chaveGenoma, FAMILIAS } from './estrategias.mjs';
+import { sinal, gestaoEntrada, mutar, cruzar, aleatorio, normalizar, chaveGenoma, FAMILIAS } from './estrategias.mjs';
 import { treinar, prever, acuracia, aprendizados } from './cerebro.mjs';
 import { pesoEvidencia } from './biblioteca.mjs';
 import { pct, num, gauss, sorteio, log } from './util.mjs';
@@ -13,7 +13,7 @@ import { limitesAutorizados } from './risco.mjs';
 import { registrarEvento } from './livro.mjs';
 import { fraseRobo, indicadoresHora } from './inteligencia.mjs';
 import { paraTf } from './velas.mjs';
-import { melhorQue, podeTrocar, aprovada, reprovacoes, descricaoRigor, acertoFora, RIGOR } from './rigor.mjs';
+import { melhorQue, aprovada } from './rigor.mjs';
 
 const pausa = () => new Promise(r => setImmediate(r));
 const feat = (I, i) => (I.fx ||= [])[i] ||= caracteristicas(I, i);
@@ -133,7 +133,7 @@ export async function estudar() {
   for (const r of robosProntos) {
     await pausa(); // deixa o site e os preços respirarem entre um operador e outro
     const lim = limDe(r.id), lider = r.andar === 4 ? liderGeral : melhorDe(robosProntos.filter(x => x.andar === r.andar));
-    let melhor = r.genoma, av = at[r.id], origem = '', ideiaUsada = null;
+    let melhor = r.genoma, av = at[r.id], origem = null;
     const forca = r.id === 'nova' ? 0.35 : 0.2;
     // ideias aprovadas pelo Centro de Pesquisa que servem para este operador (as feitas para ele primeiro)
     const ideias = (S.pesquisa?.ideias || []).filter(x => lim.moedas.includes(x.g.moeda) && lim.familias.includes(x.g.estrategia))
@@ -155,14 +155,15 @@ export async function estudar() {
       if (!CFG.saiSinalLivre) c.saiSinal = r.genoma.saiSinal === 0 ? 0 : 1;
       const n = avaliar(c, I[c.moeda], memDe({ id: r.id, genoma: c }, c.moeda));
       contarFamilia(c.moeda, c.estrategia, n.acerto * n.trades, (1 - n.acerto) * n.trades, 0.02);
-      if (melhorQue(n, av)) { melhor = c; av = n; if (fonte) origem = fonte; ideiaUsada = ideia; }
+      if (melhorQue(n, av)) { melhor = c; av = n; origem = fonte || 'mutação'; }
       else if (poucoAtivo && n.trades / Math.max(1, I[c.moeda].n / 1440) >= CFG.minOpsDiaTreino && n.trades >= 2 * at[r.id].trades
         && n.tradesFora > 0 && n.expFora > 0 && n.retB >= 0 && n.retC >= 0 && (!avFreq || n.nota > avFreq.nota)) { freq = c; avFreq = n; }
     }
     r.variacoesDesdeTroca = (r.variacoesDesdeTroca || 0) + CFG.tentativas;
     const candidata=melhor!==r.genoma ? melhor : freq;
-    acompanhar(r,candidata,S.velas,Date.now(),(g,v)=>simular(g,new Indicadores(v),0,v.length),
+    acompanhar(r,JSON.stringify(candidata)===JSON.stringify(r.genoma)?null:candidata,S.velas,Date.now(),(g,v)=>simular(g,new Indicadores(v),0,v.length),
       JSON.stringify([CFG.taxa,CFG.slippage,QUAL,process.env.SALA_REV]),r.variacoesDesdeTroca);
+    if (r.experimento && !r.experimento.origem) r.experimento.origem=origem || 'frequência';
     // Busca adaptativa no histórico não autoriza promover nem reativar.
     melhor=r.genoma; av=at[r.id];
     const porFrequencia=false, mudouAgora=false;

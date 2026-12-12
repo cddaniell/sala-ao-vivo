@@ -182,12 +182,13 @@ export function decidir() {
       if (p > r.topo) r.topo = p;
       if (r.entrada) { const ev2 = r.entrada.evo ||= { mfe: 0, mae: 0 }, dx = p / (r.entrada.precoMercado || r.custo) - 1; if (dx > ev2.mfe) { ev2.mfe = Math.round(dx * 1e6) / 1e6; ev2.tMfe = agora; } if (-dx > ev2.mae) { ev2.mae = Math.round(-dx * 1e6) / 1e6; ev2.tMae = agora; } }
       ativ(r, 'operando', '');
+      const protecao=r.entrada?.gestao?.stop ?? g.stop;
+      if(p/r.custo-1 <= -protecao/100) { vender(r,p,'stop'); continue; }
       if (agora - r.ultimaOp < CFG.esperaEntreOps * 1000) { r.status = `segurando ${NOME_MOEDA[m]} (${pct(p / r.custo - 1)})`; continue; }
       const Jp = indTf(m, g.tf, agora) || I[m];       // sinal de saída no tempo gráfico da regra; alvo e stop pelo preço ao vivo
       const x = p / r.custo - 1, s = sinal(g, Jp, Jp.n - 1);
       const gs = r.entrada?.gestao || { stop: g.stop, alvo: g.alvo };   // stop/alvo definidos na entrada (fixos ou pelo ATR)
       if (x >= gs.alvo / 100) vender(r, p, 'alvo');
-      else if (x <= -gs.stop / 100) vender(r, p, 'stop');
       else if (g.trail > 0.01 && r.topo > r.custo && p <= r.topo * (1 - g.trail / 100)) vender(r, p, 'stop móvel');
       else if (humorPara(m) < g.veto) vender(r, p, 'notícia ruim');
       else if (g.pausa >= 0.5 && ev) vender(r, p, 'evento do calendário');

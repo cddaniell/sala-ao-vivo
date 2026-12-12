@@ -21,5 +21,6 @@ systemd-run --quiet --wait --pipe --collect -p DynamicUser=yes -p PrivateNetwork
 for f in servidor.mjs src/*.mjs ferramentas/*.mjs site/js/*.js; do node --check "$f"; done
 node --test --test-concurrency=1 testes/*.test.mjs'
 test ! -e "$base/$rev"
+find . -type f -print0 | sort -z | xargs -0 sha256sum > "$base/$rev.sha256"
 mv -T "$stage" "$base/$rev"
 echo "Testado $rev"

@@ -52,6 +52,14 @@ test('motor isolado, 27 canais, persistência, falha HTTP e estado inválido',as
  await livro.abrirLivro();await estado.carregar();
  const s=estado.S, inicio=Math.floor(Date.now()/60000)*60000;
  for(const m of Object.keys(s.velas))for(let j=800;j>=0;j--)registrarPreco(m,100+Math.sin(j/30),inicio-j*60000);
+ const {abrirTreino,gerirTreino}=await import('../src/escalacao.mjs');
+ const r=s.robos[0],g=structuredClone(r.genoma);
+ assert.ok(abrirTreino(r,g.moeda,100,inicio));
+ r.genoma.stop=99;
+ const op=gerirTreino(r,50,0,inicio+2000);
+ assert.equal(op.motivo,'stop');assert.deepEqual(op.genoma,g);
+ assert.ok(Math.abs(op.pct-(50*(1-.0005)*(1-.001)**2/(100*1.0005)-1))<1e-6);
+ r.genoma=g;
  const versoes=s.robos.map(r=>r.versao);
  decidir();await estudar();await estado.salvar();
  assert.deepEqual(s.robos.map(r=>r.versao),versoes);
@@ -74,4 +82,37 @@ test('motor isolado, 27 canais, persistência, falha HTTP e estado inválido',as
  assert.equal(await readFile(file,'utf8'),saved);
  await writeFile(file,'{');await assert.rejects(coletar(false));assert.equal(await readFile(file,'utf8'),'{');
  await writeFile(join(d,'estado.json'),'{');await assert.rejects(estado.carregar());
+});
+
+test('IA simulada preserva análise válida ao receber resposta incompleta ou timeout',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'ia-teste-'));
+ process.env.SUPERVISOR_V2_DIR=dir;process.env.SUPERVISOR_URL='http://127.0.0.1';
+ process.env.OPENAI_API_KEY='somente-fixture';process.env.OPENAI_MODEL='fixture';
+ process.env.AUDITORIA_MOTOR='0';
+ const file=join(dir,'estado.json'), original=globalThis.fetch;
+ t.after(async()=>{globalThis.fetch=original;await rm(dir,{recursive:true,force:true})});
+ let calls=0;
+ globalThis.fetch=async(url,opt)=>{
+   const path=new URL(url).pathname;
+   if(path==='/v1/responses'){
+     assert.equal(JSON.parse(opt.body).store,false);
+     assert.ok(!opt.body.includes('somente-fixture'));
+     calls++;
+     if(calls===3)throw new Error('timeout');
+     return Response.json({status:calls===1?'completed':'incomplete',output:[{type:'message',content:[{type:'output_text',text:calls===1?'válido':'truncado'}]}],usage:{total_tokens:120}});
+   }
+   assert.equal(opt.method,'GET');
+   const base={modo:'paper',robos:27,ok:true,livro:'sqlite',operacoesNoLivro:2,itens:[],total:0};
+   return Response.json(path.endsWith('/robos')?Array.from({length:27},(_,i)=>({id:'r'+i})):base);
+ };
+ const pausa=()=>new Promise(ok=>setTimeout(ok,8));
+ await assert.rejects(coletar(true),/sem IA/);
+ await coletar(false);await pausa();await coletar(true);await pausa();await coletar(true);assert.equal(calls,1);
+ for(const motivo of [/incompleto/,/indisponível/]) {
+  const d=JSON.parse(await readFile(file));d.consumo.ultima-=21600001;
+  await writeFile(file,JSON.stringify(d));await pausa();
+  await assert.rejects(coletar(true),motivo);
+  const out=JSON.parse(await readFile(file));assert.equal(out.relatorio.texto,'válido');assert.equal(out.memoria.length,1);assert.ok(out.consumo.alerta);
+ }
+ assert.equal(calls,3);
 });

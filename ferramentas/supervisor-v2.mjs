@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile, rename, appendFile, statfs, chmod, readdir,
 import { resolve, join } from 'node:path';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import {realpathSync} from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const num = n => typeof n === 'number' && Number.isFinite(n);
@@ -107,9 +108,9 @@ export {html};
 async function ai(snap,comp,memoria,lab) {
   const key=process.env.OPENAI_API_KEY,model=process.env.OPENAI_MODEL;
   if(!key||!model)throw Error('Credenciais OpenAI ausentes');
-  const input=JSON.stringify({t:snap.t,modo:snap.modo,alertas:snap.alertas,ticks:snap.ticks,custos:snap.custos,
+  const input=JSON.stringify({t:snap.t,rev:snap.rev,modo:snap.modo,alertas:snap.alertas,ticks:snap.ticks,custos:snap.custos,
     robos:snap.robos.map(({id,versao,ativo,n,liquido,expectativaUsd,dd,taxas,stop,saida,auditoria,ensaio})=>
-      ({id,versao,ativo,n,liquido,expectativaUsd,dd,taxas,stop,saida,motivos:auditoria?.motivos,ensaio:ensaio?.status})),
+      ({id,versao,ativo,n,liquido,expectativaUsd,dd,taxas,stop,saida,motivos:auditoria?.motivos,ultimaEtapa:auditoria?.recentes?.at(-1)?.motivo,ensaio:ensaio?.status})),
     eventos:snap.eventos.map(e=>({tipo:e.tipo,total:e.total,truncado:e.truncado})),novas:comp?.opsNovas,
     hipotesesAnteriores:memoria.slice(-2).map(x=>({t:x.t,texto:txt(x.texto,1200)})),observacoes:lab.resultados.slice(-10)});
   if(Buffer.byteLength(input)>30000)throw Error('Contexto excedeu o limite');
@@ -136,11 +137,12 @@ async function reter(d,agora) {
 export async function coletar(comIA) {
   const d=dir();await mkdir(d,{recursive:true,mode:0o700});await chmod(d,0o700);
   await reter(d,Date.now());
-  const fs=await statfs(d);if(fs.bavail*fs.bsize<100*1024*1024)throw Error('Espaço livre insuficiente');
+  const fs=await statfs(d);if(fs.bavail*fs.bsize<512*1024*1024)throw Error('Espaço livre insuficiente');
   const old=await load(d),inicio=Date.now();
+  if(!old.ultima && comIA) throw Error('Execute primeiro uma coleta sem IA');
   const [robos,sistema,saude,mercado,gerenciador,...pages]=await Promise.all([get('/api/central/robos'),get('/api/central/sistema'),get('/api/saude'),get('/api/estado'),get('/api/central/gerenciador'),...TYPES.map(tipo=>get('/api/central/eventos?tipo='+tipo+'&por=100&de='+(inicio-DAY)))]);
   const snap=snapshot(robos,sistema,saude,mercado,gerenciador,Date.now());
-  if(snap.total!==27 || saude.robos!==27 || sistema.robos!==27 || sistema.livro!=='sqlite'||snap.ms<=old.ultima?.ms)throw Error('Identidade, relógio ou livro divergente');
+  if(!num(snap.opsLivro)||snap.total!==27 || saude.robos!==27 || sistema.robos!==27 || sistema.livro!=='sqlite'||snap.ms<=old.ultima?.ms)throw Error('Identidade, relógio ou livro divergente');
   if(process.env.AUDITORIA_MOTOR==='1') {
     const interno=await get('/interno/auditoria');
     snap.rev=interno.rev;
@@ -153,6 +155,7 @@ export async function coletar(comIA) {
     snap.treinosVisiveis=snap.robos.filter(x=>x.treinoVisivel).length;
   }
   snap.eventos=resumirEventos(TYPES.map((tipo,i)=>({tipo,resposta:pages[i]})),snap.ms);
+  if(old.ultima && old.ultima.robos.some(p=>!snap.robos.some(x=>x.id===p.id)))throw Error('Conjunto de robôs alterado');
   const comp=comparar(old.ultima,snap),lab=laboratorio(old,snap,snap.eventos);
   const next={...old,...lab,ultima:snap,comparacao:comp,series:[...old.series,{t:snap.t,ops:snap.opsLivro,liquido:snap.robos.every(x=>num(x.liquido))?round(snap.robos.reduce((v,x)=>v+x.liquido,0)):null}].slice(-3000)};
   next.fatos=[...(old.fatos||[]),{t:snap.t,rev:snap.rev,alertas:snap.alertas,ops:snap.opsLivro,
@@ -174,6 +177,7 @@ export async function coletar(comIA) {
     await save(d,next);
     await appendFile(join(d,'analises-'+snap.t.slice(0,10)+'.jsonl'),JSON.stringify(rel)+'\n',{mode:0o600});
     if(rel.status!=='completed'||!rel.texto.trim())throw Error('Relatório incompleto: '+(rel.motivo||rel.status));
+    rel.evidencia={coleta:snap.t,rev:snap.rev,operacoes:snap.opsLivro};
     next.relatorio=rel;next.memoria=[...old.memoria,rel].slice(-100);await save(d,next);
     console.log('Análise v2 concluída e gravada.');
   }
@@ -204,7 +208,7 @@ async function painel() {
   server.requestTimeout=15000;server.headersTimeout=10000;
   server.listen(8787,'127.0.0.1',()=>console.log('Painel privado em 127.0.0.1:8787'));
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+if(process.argv[1]&&pathToFileURL(realpathSync(new URL(import.meta.url))).href===pathToFileURL(realpathSync(process.argv[1])).href){
   try{
     if(process.argv.includes('--painel'))await painel();
     else if(process.argv.includes('--coleta')||process.argv.includes('--ia'))await coletar(process.argv.includes('--ia'));

@@ -207,6 +207,12 @@ export function promoverExperimento(expId, versaoExp, motivo, ator) {
   if (!v.aprovada) throw new Error('só versões aprovadas no laboratório podem ser promovidas');
   if (!motivo || String(motivo).trim().length < 5) throw new Error('informe o motivo (mínimo 5 caracteres)');
   const r = S.robos.find(x => x.id === exp.robo);
+  const ensaio=r.experimento;
+  if(!ensaio || ensaio.status!=='medido' || ensaio.versao!==r.versao ||
+      exp.original.versao!==r.versao || JSON.stringify(v.genoma)!==JSON.stringify(ensaio.candidata) ||
+      !ensaio.janelas?.every(([base,c])=>c.trades>=12 && c.media>0 && c.ret>Math.max(0,base.ret) && c.queda<=base.queda)) {
+    throw Error('Sem evidência prospectiva suficiente para esta versão.');
+  }
   trocarGenoma(r, v.genoma, 'versao-promovida', ator, String(motivo).slice(0, 300), { experimento: exp.id, versaoExperimental: v.versao });
   return { ok: true, versao: r.versao, regra: r.regras };
 }
