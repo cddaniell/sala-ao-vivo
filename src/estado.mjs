@@ -1,7 +1,7 @@
 // Estado da sala (carteiras, velas, notícias, memória, cérebros) e eventos ao vivo para o site.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { CFG, MOEDAS, ROBOS, REPORTERES, aplicarQualidade } from './config.mjs';
+import { CFG, MOEDAS, ROBOS, REPORTERES, aplicarQualidade, QUALIDADE_PADRAO } from './config.mjs';
 import { agoraISO, log, usd } from './util.mjs';
 import { descreve, normalizar, migrarGenoma } from './estrategias.mjs';
 import { novoCerebro } from './cerebro.mjs';
@@ -73,6 +73,11 @@ export async function carregar() {
   if (!S.migEstudo60) {
     if (S.qualidade?.estudoMin === 15 && CFG.estudoMin !== 15) { delete S.qualidade.estudoMin; registrarEvento('migracao', { resumo: `Estudo passou de 15 em 15 min para ${CFG.estudoMin} min (padrão novo; ajustável no Gerenciador)`, dados: { antes: 15, depois: CFG.estudoMin } }); }
     S.migEstudo60 = true;
+  }
+  // migração (dez/2026): confluência mínima baixou de 2 para 1 (operar mais). Só troca se ainda estava no padrão antigo e ninguém mexeu à mão.
+  if (!S.migConf1) {
+    if (S.qualidade?.confluenciaMin === 2 && QUALIDADE_PADRAO.confluenciaMin !== 2) { delete S.qualidade.confluenciaMin; registrarEvento('migracao', { resumo: `Confluência mínima baixou de 2 para ${QUALIDADE_PADRAO.confluenciaMin} confirmação (operar mais; ajustável no Gerenciador)`, dados: { antes: 2, depois: QUALIDADE_PADRAO.confluenciaMin } }); }
+    S.migConf1 = true;
   }
   S.qualidade = { ...aplicarQualidade(S.qualidade || {}) };
   importarHistoricoAntigo();

@@ -170,7 +170,7 @@ export const limitesDe = id => ROBOS.find(b => b.id === id)?.lim;
 export const QUALIDADE_PADRAO = {
   filtroTendencia: true,   // só compra se o preço estiver acima da média longa E a média estiver subindo
   tendenciaJanela: 240,    // tamanho da média longa, em minutos (240 = 4 h)
-  confluenciaMin: 2,       // confirmações que precisam concordar para ENTRAR com o dinheiro da conta (0 desliga); o treino não exige
+  confluenciaMin: 1,       // confirmações que precisam concordar para ENTRAR com o dinheiro da conta (0 desliga); o treino não exige
   alvoMinCustos: 3,        // alvo mínimo = 3× o custo de ida e volta (taxa + slippage nas duas pontas)
   stopMinCustos: 1.5,      // stop mínimo = 1,5× o custo de ida e volta (stop menor que isso é só ruído)
   maxOpsDiaRobo: 12,       // operações por dia por robô (operar demais paga taxa demais)
