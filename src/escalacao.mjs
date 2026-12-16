@@ -19,6 +19,8 @@ export const ESCALA = {
   minOps: 10, minAcerto: 0.5, minPfLucro: 1.2, janela: 30, reavaliarMin: 10,
   // provisórios: enquanto NINGUÉM passa no rigor, os melhores do último semestre (reais + treino, qualquer versão) ocupam as vagas
   provisorios: process.env.PROVISORIOS !== '0', provMinOps: 3, provDias: 182, // último semestre
+  // caminho extra: também vira provisório quem tem backtest de 6 meses positivo (com volume e acerto mínimos), mesmo sem operações recentes positivas
+  provBt6m: true, provTrades6mMin: 20, provRet6mMin: 0, provAcerto6mMin: 0.33,
 };
 
 const T = () => (S.treino ||= {});
@@ -77,9 +79,13 @@ export function escalar(forcar = false) {
   // ninguém passou no rigor: os melhores do treino operam como PROVISÓRIOS (resultado positivo e 3+ operações no último semestre)
   if (ESCALA.vagas > 0 && ESCALA.provisorios && !aptos.length) {
     const livres = id => !['desativado', 'pausado', 'observacao'].includes(S.controle?.[id]?.estado);
-    provisorios = S.robos.filter(r => livres(r.id)).map(r => ({ id: r.id, rec: registroRecente(r) }))
-      .filter(x => x.rec.n >= ESCALA.provMinOps && x.rec.media > 0).sort((a, b) => b.rec.soma - a.rec.soma).slice(0, ESCALA.vagas);
-    for (const x of provisorios) { const a = av.find(y => y.id === x.id); if (a) { a.provisorio = true; a.recente = x.rec; } }
+    provisorios = S.robos.filter(r => livres(r.id)).map(r => {
+      const rec = registroRecente(r), n = r.notaEstudo;
+      const recOk = rec.n >= ESCALA.provMinOps && rec.media > 0;
+      const btOk = ESCALA.provBt6m && n && n.trades6m >= ESCALA.provTrades6mMin && n.ret6m > ESCALA.provRet6mMin && n.acerto6m >= ESCALA.provAcerto6mMin;
+      return { id: r.id, rec, bt: btOk ? n : null, ok: recOk || btOk, via: recOk ? 'recente' : 'backtest6m', score: (recOk ? rec.media : 0) + (btOk ? n.ret6m : 0) };
+    }).filter(x => x.ok).sort((a, b) => b.score - a.score).slice(0, ESCALA.vagas);
+    for (const x of provisorios) { const a = av.find(y => y.id === x.id); if (a) { a.provisorio = true; a.recente = x.rec; a.provVia = x.via; a.bt6m = x.bt; } }
     provisorios = provisorios.map(x => x.id); novos = provisorios;
   }
   const antes = new Set(e.titulares), entraram = novos.filter(id => !antes.has(id)), sairam = e.titulares.filter(id => !novos.includes(id));
@@ -89,9 +95,11 @@ export function escalar(forcar = false) {
     const resumo = `Escalação: ${novos.length} ${provisorios.length ? 'provisório(s), ninguém passou no rigor' : 'titular(es)'}${entraram.length ? '; entraram ' + entraram.map(nome).join(', ') : ''}${sairam.length ? '; saíram ' + sairam.map(nome).join(', ') : ''}`;
     registrarEvento('escalacao', { ator: 'escalação', resumo, dados: { titulares: novos, provisorios, entraram, sairam, criterios: ESCALA, avaliacao: av.map(a => ({ id: a.id, versao: a.versao, apto: a.apto, motivos: a.motivos, vivo: a.vivo })) } });
     alertar('info', resumo);
-    for (const id of entraram) diario(id, provisorios.includes(id)
-      ? `Entrei como titular PROVISÓRIO: ninguém passou no rigor ainda e meu resultado do último semestre está entre os melhores (${av.find(a => a.id === id)?.recente?.n} operações, resultado positivo). Opero com o dinheiro simulado da conta, com o mesmo controle de risco.`
-      : `Entrei para os titulares: meu registro ao vivo e o backtest passaram no rigor. Agora opero com o dinheiro simulado da conta.`);
+    for (const id of entraram) { const a = av.find(x => x.id === id); diario(id, provisorios.includes(id)
+      ? (a?.provVia === 'backtest6m' && a?.bt6m
+        ? `Entrei como titular PROVISÓRIO: ninguém passou no rigor ainda e meu backtest dos últimos 6 meses está entre os melhores (${Math.round((a.bt6m.ret6m || 0) * 1000) / 10}% em ${a.bt6m.trades6m} operações, ${Math.round((a.bt6m.acerto6m || 0) * 100)}% de acerto). Opero com o dinheiro simulado da conta, com o mesmo controle de risco.`
+        : `Entrei como titular PROVISÓRIO: ninguém passou no rigor ainda e meu resultado do último semestre está entre os melhores (${a?.recente?.n} operações, resultado positivo). Opero com o dinheiro simulado da conta, com o mesmo controle de risco.`)
+      : `Entrei para os titulares: meu registro ao vivo e o backtest passaram no rigor. Agora opero com o dinheiro simulado da conta.`); }
     for (const id of sairam) diario(id, `Saí dos titulares: ${av.find(a => a.id === id)?.motivos[0] || 'outro robô tem desempenho melhor'}. Volto ao treino até provar de novo.`);
   }
   return e;

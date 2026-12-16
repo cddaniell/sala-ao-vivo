@@ -125,3 +125,18 @@ test('escalação: ninguém no rigor → os melhores do treino (3+ ops, resultad
   assert.ok(ehTitular(a.id) && ehProvisorio(a.id));
   assert.ok(!ehTitular(b.id) && !ehTitular(c.id));
 });
+
+test('escalação: robô com backtest de 6 meses positivo vira provisório mesmo sem operações recentes', async () => {
+  const { escalar, treinoDe, ehProvisorio } = await import('../src/escalacao.mjs');
+  const [a, b, c] = S.robos;
+  S.controle = {};
+  for (const r of S.robos) { treinoDe(r.id).ops = []; delete r.notaEstudo; }
+  // c não tem ops recentes, mas tem backtest de 6 meses forte → entra pelo novo caminho
+  c.notaEstudo = { ret6m: 0.1, trades6m: 25, acerto6m: 0.45, aprovada: false };
+  // b tem backtest positivo mas poucos trades → não entra
+  b.notaEstudo = { ret6m: 0.2, trades6m: 5, acerto6m: 0.5, aprovada: false };
+  const e = escalar(true);
+  assert.ok(e.provisorios.includes(c.id) && ehProvisorio(c.id));
+  assert.ok(!e.provisorios.includes(b.id));
+  delete c.notaEstudo; delete b.notaEstudo;
+});
