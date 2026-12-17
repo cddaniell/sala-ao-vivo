@@ -1,5 +1,17 @@
 # Reconstrução — AI Trading Engine V3
 
+> **Como retomar (após /clear ou em nova sessão):** leia este arquivo inteiro. Código em
+> `engine/` (Python, roda/testa no Linux: `cd engine && python3 -m pytest -q`). Branch
+> `reconstrucao/ai-trading-engine-v3`. **Pronto:** Motor de Risco (AGENTE 06), dados+indicadores
+> (FASE 4), estratégias de referência (AGENTE 03) e Opportunity Scanner (AGENTE 02) — 31 testes OK.
+> **Decisões do usuário:** reconstruir em MT5/Python; tem conta demo; universo = 20 ativos × M5/M15/H1;
+> conta demo US$ 1.000, risco 1%. **Próximo passo:** escrever a ponte MT5 (lado Windows) para ler o
+> histórico real dos 20 ativos e depois executar na demo. **Aguardando do usuário:** nome da
+> corretora/servidor MT5 (ex.: "XM-Demo") e os nomes dos símbolos no broker.
+> **Pendências paralelas:** (1) VPS do sistema atual não reinicia desde ~12/12 — precisa de
+> `sudo systemctl restart sala-dos-robos` na VPS; (2) tarefa diária de acompanhamento do acerto
+> segue rodando sozinha.
+
 Branch isolada: `reconstrucao/ai-trading-engine-v3`. O sistema atual (Node/cripto, paper)
 permanece intacto em `main` e `claude/happy-carson-uveqsu` — rollback sempre possível.
 **Nada neste trabalho movimenta dinheiro real.** Operação real só com autorização humana explícita.
