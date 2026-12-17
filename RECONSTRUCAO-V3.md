@@ -36,8 +36,8 @@ Backtest/validação → (aprovado?) volta para Strategy; (não) volta para Lear
 | # | Agente | Estado |
 |---|--------|--------|
 | 01 | Market Intelligence (regime de mercado) | ⏳ |
-| 02 | Opportunity Scanner | ⏳ |
-| 03 | Strategy Engine (trend/meanrev/breakout/pullback/momentum/reversão…) | ⏳ |
+| 02 | **Opportunity Scanner** (multi-ativo × M5/M15/H1, já passa pelo risco) | ✅ pronto e testado (`engine/ai_engine/scanner`) |
+| 03 | **Strategy Engine** (tendência EMA, rompimento Donchian, reversão Bollinger) | ✅ 1ª leva pronta e testada (`engine/ai_engine/strategies`) |
 | 04 | Machine Learning (começar simples: logística/XGBoost; RL depois) | ⏳ |
 | 05 | Decision Engine (BUY/SELL/HOLD/CLOSE/REDUCE) | ⏳ |
 | 06 | **Risk Engine (soberano)** | ✅ **pronto e testado** (`engine/ai_engine/risk`, 20 testes) |
@@ -53,9 +53,9 @@ walk-forward, Monte Carlo), painel e centrais por robô: fases seguintes.
 - FASE 1 — Auditoria: ✅ (acima)
 - FASE 2 — Backup/branch isolada: ✅ (`reconstrucao/ai-trading-engine-v3`)
 - FASE 3 — Projetos de referência (rl-trader, FinRL, AI-bot): ⏳ (validar disponibilidade e licença)
-- FASE 4 — Motor de dados (ingestão MT5/CSV, sem look-ahead): ⏳ (próxima)
+- FASE 4 — Motor de dados (candles, indicadores sem look-ahead, loader CSV MT5): ✅
 - FASE 5 — Motor de risco: ✅
-- FASE 6 — Estratégias de referência: ⏳
+- FASE 6 — Estratégias de referência (tendência/rompimento/reversão): ✅ 1ª leva
 - FASE 7 — Agentes de IA: ⏳
 - FASE 8 — Integração MT5 (lado Windows): ⏳
 - FASE 9 — Memória permanente: ⏳
@@ -73,6 +73,7 @@ walk-forward, Monte Carlo), painel e centrais por robô: fases seguintes.
 
 ## 7. Próximo passo imediato
 
-FASE 4 — motor de dados (candles/tick em formato MT5, com proteção contra uso de informação
-futura) + a primeira estratégia de referência e o backtest realista, para medir expectativa
-líquida de verdade antes de qualquer execução.
+FASE 10 — **backtest realista** (spread, slippage, swap, comissão, latência, walk-forward,
+Monte Carlo) para medir expectativa líquida de verdade das estratégias antes de operar.
+Em paralelo, a **ponte MT5** (lado Windows) para ler o histórico real dos 20 ativos e, depois,
+executar na conta demo. Universo e timeframes já definidos: 20 ativos × M5/M15/H1, conta US$ 1.000.
