@@ -1,0 +1,3 @@
+# Execução no MetaTrader 5 — roda SOMENTE na máquina Windows com o terminal MT5 aberto.
+# (A biblioteca MetaTrader5 só existe para Windows. Não instalar no servidor Linux.)
+MetaTrader5==5.0.4993

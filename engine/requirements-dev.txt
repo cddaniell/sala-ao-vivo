@@ -1,0 +1,2 @@
+# Ferramentas de desenvolvimento/teste do núcleo em Python (roda no Linux daqui).
+pytest==9.1.1
