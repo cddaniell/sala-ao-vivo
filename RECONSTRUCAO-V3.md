@@ -1,46 +1,53 @@
 # Reconstrução — AI Trading Engine V3
 
 > **Como retomar (após /clear ou em nova sessão):** leia este arquivo inteiro. Código em
-> `engine/` (Python, roda/testa no Linux: `cd engine && python3 -m pytest -q`). Branch
-> `reconstrucao/ai-trading-engine-v3`. **Pronto:** Motor de Risco (AGENTE 06), dados+indicadores
-> (FASE 4), estratégias de referência (AGENTE 03) e Opportunity Scanner (AGENTE 02) — 31 testes OK.
-> **Decisões do usuário:** reconstruir em MT5/Python; tem conta demo; universo = 20 ativos × M5/M15/H1;
-> conta demo US$ 1.000, risco 1%. **Próximo passo:** escrever a ponte MT5 (lado Windows) para ler o
-> histórico real dos 20 ativos e depois executar na demo. **Aguardando do usuário:** nome da
-> corretora/servidor MT5 (ex.: "XM-Demo") e os nomes dos símbolos no broker.
-> **Pendências paralelas:** (1) VPS do sistema atual não reinicia desde ~12/12 — precisa de
-> `sudo systemctl restart sala-dos-robos` na VPS; (2) tarefa diária de acompanhamento do acerto
-> segue rodando sozinha.
+> `engine/` (Python puro, roda/testa no Linux: `cd engine && python3 -m pytest -q` → **48 testes OK**).
+> Branch `reconstrucao/ai-trading-engine-v3`.
+>
+> **PIVÔ (18/12):** abandonado MT5/forex. Decisão do usuário = **"Trocar p/ cripto (100% nuvem)"** —
+> corretora de cripto com **API REST** rodando inteiro num **servidor Linux na nuvem**, SEM Windows e
+> SEM a máquina do usuário. "Conta demo" em cripto = **testnet** (API real + dinheiro fake).
+>
+> **Pronto e testado:** Motor de Risco soberano (AGENTE 06), dados+indicadores sem look-ahead (FASE 4),
+> estratégias de referência (AGENTE 03), Opportunity Scanner (AGENTE 02), **camada de execução**
+> (interface `Exchange` + `PaperExchange` offline + cliente `BinanceSpot` testnet), **backtest realista**
+> (taxa+slippage, pior caso, sem look-ahead), **universo cripto** (20 pares USDT).
+>
+> **Bloqueio real atual (externo):** (1) este contêiner **não alcança** nenhuma fonte de candles de
+> cripto (Binance/Coinbase/Kraken → 403), então backtest/operação com dados REAIS só roda no **host de
+> deploy**; (2) falta **definir o host Linux 24h** e (3) a **chave de API testnet** (via fluxo seguro,
+> nunca colada no chat). O engine já opera ponta a ponta **offline** (provado nos testes).
+>
+> **Próximo passo:** decidir host (VPS novo barato vs. o VPS atual, que é caixa-preta e não reinicia) e
+> criar a conta **Binance Spot Testnet**; então ligar o loop ao vivo (paper→testnet) e rodar o backtest
+> com dados reais no host.
 
-Branch isolada: `reconstrucao/ai-trading-engine-v3`. O sistema atual (Node/cripto, paper)
-permanece intacto em `main` e `claude/happy-carson-uveqsu` — rollback sempre possível.
-**Nada neste trabalho movimenta dinheiro real.** Operação real só com autorização humana explícita.
+Branch isolada: `reconstrucao/ai-trading-engine-v3`. O sistema atual (Node/cripto, paper) permanece
+intacto em `main` e `claude/happy-carson-uveqsu` — rollback sempre possível.
+**Nada neste trabalho movimenta dinheiro real.** Operação real só com autorização humana explícita
+(trava dupla no código: `allow_live=True` + `SALA_LIVE_OK="EU_AUTORIZO"`).
 
-## 1. Auditoria do sistema atual (FASE 1) — factual, desta sessão
+## 1. Auditoria do sistema atual (FASE 1) — factual
 
-- **Acerto:** ~29,4% em ~298 operações (objetivo configurado = acerto).
-- **Pouquíssimas operações reais:** só 2 robôs escalados; sistema é **long-only** (só compra) num
-  mercado em queda, com filtro de tendência — os gatilhos quase nunca disparam.
-- **Famílias novas** (Vegas/Supertrend) já foram adotadas pelo estudo genético; liquidez ainda não.
-- **Achado crítico de infraestrutura:** o processo do VPS roda desde ~12/12 e **não reinicia** ao
-  recerber código novo (confirmado por `/api/central/sistema → desde`). Correções recentes de
-  `.mjs` (confluência, escalação) estão no disco do VPS mas **não estão em execução**. Sem SSH nem
-  token de admin, não é possível reiniciar daqui.
-- **Conclusão:** o sistema atual é cripto/Node; o alvo V3 é MT5/Python (forex/CFD, compra e venda).
-  É reconstrução, não refatoração. Decisão do usuário (17/12): **reconstruir em MT5/Python**, com
-  **conta demo** disponível.
+- **Acerto:** ~29% em ~298 operações. Sistema atual é cripto/Node, long-only, paper na Coinbase.
+- **Infra:** o processo do VPS roda desde ~12/12 e **não reinicia** ao receber código novo; sem SSH
+  nem token de admin não dá para reiniciar daqui. Isso é relevante para o host (seção 6).
+- **Conclusão do pivô:** manter cripto (já era 100% nuvem no sistema antigo), mas reconstruir como
+  engine Python V3 com risco soberano, scanner, backtest honesto e execução REST por testnet.
 
-## 2. Divisão de execução (importante)
+## 2. Divisão de execução (pós-pivô)
 
-- **Núcleo Python** (risco, dados, estratégias, backtest, ML, memória, agentes): roda e é testado
-  no **Linux** (aqui). O bloqueio do VPS Linux **não** afeta este trilho.
-- **Execução MT5**: a lib `MetaTrader5` só existe para **Windows**. Roda na **máquina Windows do
-  usuário com o terminal MT5 + conta demo**. O núcleo entrega ordens já aprovadas; a ponte executa.
+- **Núcleo Python** (risco, dados, estratégias, scanner, backtest, execução): roda e é testado no
+  **Linux** — aqui e no host de deploy. Sem Windows, sem MT5, sem a máquina do usuário.
+- **Execução**: interface neutra `Exchange`. Implementações:
+  - `PaperExchange` — simulada, offline, custos reais (taxa+slippage). Roda em qualquer lugar.
+  - `BinanceSpot` — API REST, **testnet por padrão**; LIVE só com trava dupla. Roda no host (os
+    domínios da Binance são bloqueados neste contêiner de dev).
 
-## 3. Arquitetura (fluxo aprovado)
+## 3. Arquitetura (fluxo)
 
-Dados MT5 → Market Intelligence → Opportunity Scanner → Strategy Engine → ML Engine →
-Decision Engine → **Risk Engine (soberano)** → MT5 Execution → Memória → Learning →
+Candles (REST) → Market Intelligence → Opportunity Scanner → Strategy Engine → ML Engine →
+Decision Engine → **Risk Engine (soberano)** → Execução (Paper/Testnet/Live) → Memória → Learning →
 Backtest/validação → (aprovado?) volta para Strategy; (não) volta para Learning.
 
 ## 4. Agentes e estado
@@ -48,44 +55,46 @@ Backtest/validação → (aprovado?) volta para Strategy; (não) volta para Lear
 | # | Agente | Estado |
 |---|--------|--------|
 | 01 | Market Intelligence (regime de mercado) | ⏳ |
-| 02 | **Opportunity Scanner** (multi-ativo × M5/M15/H1, já passa pelo risco) | ✅ pronto e testado (`engine/ai_engine/scanner`) |
-| 03 | **Strategy Engine** (tendência EMA, rompimento Donchian, reversão Bollinger) | ✅ 1ª leva pronta e testada (`engine/ai_engine/strategies`) |
+| 02 | **Opportunity Scanner** (multi-ativo × M5/M15/H1, já passa pelo risco) | ✅ (`engine/ai_engine/scanner`) |
+| 03 | **Strategy Engine** (tendência EMA, rompimento Donchian, reversão Bollinger) | ✅ 1ª leva (`engine/ai_engine/strategies`) |
 | 04 | Machine Learning (começar simples: logística/XGBoost; RL depois) | ⏳ |
 | 05 | Decision Engine (BUY/SELL/HOLD/CLOSE/REDUCE) | ⏳ |
-| 06 | **Risk Engine (soberano)** | ✅ **pronto e testado** (`engine/ai_engine/risk`, 20 testes) |
-| 07 | MT5 Execution (ponte Python↔MT5, só Windows) | ⏳ |
+| 06 | **Risk Engine (soberano)** | ✅ (`engine/ai_engine/risk`) |
+| 07 | **Execução cripto (REST)** — interface + PaperExchange + BinanceSpot testnet | ✅ (`engine/ai_engine/exchange`) |
 | 08 | Learning (champion/challenger, validação antes de produção) | ⏳ |
 | 09 | Supervisor Geral | ⏳ |
 
-Memória permanente auditável, backtest realista (spread/slippage/swap/comissão/latência,
-walk-forward, Monte Carlo), painel e centrais por robô: fases seguintes.
+Memória permanente auditável, ML, painel e centrais por robô: fases seguintes.
 
-## 5. Fases (do documento V3) e andamento
+## 5. Fases e andamento
 
-- FASE 1 — Auditoria: ✅ (acima)
-- FASE 2 — Backup/branch isolada: ✅ (`reconstrucao/ai-trading-engine-v3`)
-- FASE 3 — Projetos de referência (rl-trader, FinRL, AI-bot): ⏳ (validar disponibilidade e licença)
-- FASE 4 — Motor de dados (candles, indicadores sem look-ahead, loader CSV MT5): ✅
-- FASE 5 — Motor de risco: ✅
-- FASE 6 — Estratégias de referência (tendência/rompimento/reversão): ✅ 1ª leva
-- FASE 7 — Agentes de IA: ⏳
-- FASE 8 — Integração MT5 (lado Windows): ⏳
+- FASE 1 — Auditoria: ✅
+- FASE 2 — Backup/branch isolada: ✅
+- FASE 3 — Projetos de referência (rl-trader, FinRL, AI-bot): ⏳ (validar licença/deps)
+- FASE 4 — Motor de dados (candles, indicadores sem look-ahead, loader de linhas): ✅
+- FASE 5 — Motor de risco soberano: ✅
+- FASE 6 — Estratégias de referência: ✅ 1ª leva
+- FASE 7 — Agentes de IA (ML, decisão, supervisor): ⏳
+- FASE 8 — Execução cripto REST (paper→testnet→live com trava): ✅ paper+testnet prontos; loop ao vivo ⏳
 - FASE 9 — Memória permanente: ⏳
-- FASE 10 — Backtest/robustez: ⏳
-- FASES 11-18 — Painel, integração, demo/shadow, avaliação, relatório, (real só com autorização): ⏳
+- FASE 10 — Backtest realista (taxa+slippage, pior caso, sem look-ahead): ✅ motor pronto e testado;
+  **falta rodar com dados reais no host** (candles bloqueados neste contêiner)
+- FASES 11-18 — Painel, demo/shadow, avaliação, relatório, (real só com autorização): ⏳
 
 ## 6. Bloqueios e o que depende do usuário
 
-- **VPS Linux não reinicia** (não afeta o trilho MT5, mas segue pendente p/ o sistema atual).
-- **MT5 (Windows + conta demo):** disponível pelo usuário. Para a FASE 8, vamos precisar:
-  exportar dados históricos do(s) ativo(s) escolhido(s) (ou rodar a ponte de dados na máquina
-  Windows), e definir ativos autorizados, horários e tamanho de conta demo.
-- **Projetos de referência:** alguns podem estar indisponíveis/incompletos; cada uso será
-  registrado com commit/versão, e substituições documentadas.
+1. **Host Linux 24h** (não é a máquina do usuário): decidir entre
+   (a) VPS novo pequeno (~US$ 5/mês) que o usuário provisiona e eu configuro com script, ou
+   (b) o VPS atual `salaaovivo.duckdns.org` — mas ele é caixa-preta (não reinicia, sem SSH/admin aqui).
+   Eu **não** consigo provisionar/pagar servidor; preciso da decisão.
+2. **Conta Binance Spot Testnet** (grátis, dinheiro fake): o usuário cria e gera API key/secret.
+   A chave entra pelo **fluxo seguro** (`request_credential`) ou direto no host — **nunca no chat**.
+3. **Dados de candle no host:** no host de deploy a Binance é alcançável, então o backtest com dados
+   reais e o loop ao vivo passam a funcionar. Neste contêiner de dev, não.
 
 ## 7. Próximo passo imediato
 
-FASE 10 — **backtest realista** (spread, slippage, swap, comissão, latência, walk-forward,
-Monte Carlo) para medir expectativa líquida de verdade das estratégias antes de operar.
-Em paralelo, a **ponte MT5** (lado Windows) para ler o histórico real dos 20 ativos e, depois,
-executar na conta demo. Universo e timeframes já definidos: 20 ativos × M5/M15/H1, conta US$ 1.000.
+Assim que o host e a testnet existirem: (1) rodar o **backtest realista com dados reais** dos 20 pares
+× M5/M15/H1 para medir expectativa líquida de verdade; (2) ligar o **loop paper→testnet** (shadow) sem
+dinheiro real; (3) só depois, com autorização explícita, considerar live. Enquanto isso, seguir com ML
+(AGENTE 04), Decision Engine (05) e memória permanente — tudo testável offline aqui.
