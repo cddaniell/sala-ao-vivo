@@ -8,10 +8,16 @@
 > corretora de cripto com **API REST** rodando inteiro num **servidor Linux na nuvem**, SEM Windows e
 > SEM a máquina do usuário. "Conta demo" em cripto = **testnet** (API real + dinheiro fake).
 >
-> **Pronto e testado:** Motor de Risco soberano (AGENTE 06), dados+indicadores sem look-ahead (FASE 4),
-> estratégias de referência (AGENTE 03), Opportunity Scanner (AGENTE 02), **camada de execução**
-> (interface `Exchange` + `PaperExchange` offline + cliente `BinanceSpot` testnet), **backtest realista**
-> (taxa+slippage, pior caso, sem look-ahead), **universo cripto** (20 pares USDT).
+> **Mercado escolhido (19/12):** **cripto na Binance** — usuário conecta a conta, treina na demo
+> (testnet) e depois pode ligar o dinheiro real (com trava).
+>
+> **Pronto e testado (53 testes):** Motor de Risco soberano (AGENTE 06), dados+indicadores sem
+> look-ahead (FASE 4), estratégias de referência (AGENTE 03), Opportunity Scanner (AGENTE 02),
+> **camada de execução** (interface `Exchange` + `PaperExchange` offline + cliente `BinanceSpot`
+> testnet), **backtest realista** (taxa+slippage, pior caso, sem look-ahead), **universo cripto**
+> (20 pares USDT), e o **robô/loop 24h** (`ai_engine/runner` + `engine/run_bot.py`): busca candles →
+> scanner → risco → execução, com gestão de stop/alvo, kill switch e disjuntor de perda diária.
+> Guia de deploy no VPS em `engine/DEPLOY-VPS.md`.
 >
 > **Bloqueio real atual (externo):** (1) este contêiner **não alcança** nenhuma fonte de candles de
 > cripto (Binance/Coinbase/Kraken → 403), então backtest/operação com dados REAIS só roda no **host de
@@ -60,7 +66,7 @@ Backtest/validação → (aprovado?) volta para Strategy; (não) volta para Lear
 | 04 | Machine Learning (começar simples: logística/XGBoost; RL depois) | ⏳ |
 | 05 | Decision Engine (BUY/SELL/HOLD/CLOSE/REDUCE) | ⏳ |
 | 06 | **Risk Engine (soberano)** | ✅ (`engine/ai_engine/risk`) |
-| 07 | **Execução cripto (REST)** — interface + PaperExchange + BinanceSpot testnet | ✅ (`engine/ai_engine/exchange`) |
+| 07 | **Execução cripto (REST)** — interface + PaperExchange + BinanceSpot testnet + **robô/loop 24h** | ✅ (`engine/ai_engine/exchange`, `engine/ai_engine/runner`, `engine/run_bot.py`) |
 | 08 | Learning (champion/challenger, validação antes de produção) | ⏳ |
 | 09 | Supervisor Geral | ⏳ |
 
@@ -83,14 +89,13 @@ Memória permanente auditável, ML, painel e centrais por robô: fases seguintes
 
 ## 6. Bloqueios e o que depende do usuário
 
-1. **Host Linux 24h** (não é a máquina do usuário): decidir entre
-   (a) VPS novo pequeno (~US$ 5/mês) que o usuário provisiona e eu configuro com script, ou
-   (b) o VPS atual `salaaovivo.duckdns.org` — mas ele é caixa-preta (não reinicia, sem SSH/admin aqui).
-   Eu **não** consigo provisionar/pagar servidor; preciso da decisão.
-2. **Conta Binance Spot Testnet** (grátis, dinheiro fake): o usuário cria e gera API key/secret.
-   A chave entra pelo **fluxo seguro** (`request_credential`) ou direto no host — **nunca no chat**.
-3. **Dados de candle no host:** no host de deploy a Binance é alcançável, então o backtest com dados
-   reais e o loop ao vivo passam a funcionar. Neste contêiner de dev, não.
+1. **Acesso ao VPS Linux** (`salaaovivo.duckdns.org`): o usuário tem SSH/console? Com acesso, eu passo
+   o passo a passo (`engine/DEPLOY-VPS.md`) para instalar e subir o robô como serviço systemd. Sem
+   acesso, recuperar o acesso ou subir um VPS Linux novo (barato). Eu **não** provisiono/pago servidor.
+2. **Conta Binance Spot Testnet** (grátis, dinheiro fake): o usuário cria em testnet.binance.vision e
+   gera API key/secret de testnet. As chaves vão como variáveis de ambiente no VPS — **nunca no chat**.
+3. **Dados de candle no host:** no VPS a Binance é alcançável, então backtest com dados reais e o loop
+   ao vivo funcionam. Neste contêiner de dev, não (Binance bloqueada).
 
 ## 7. Próximo passo imediato
 

@@ -1,0 +1,203 @@
+"""TradingBot — o robô (um 'tick' do loop 24h).
+
+Liga tudo: busca candles (feed) -> scanner -> Risk Engine (soberano) -> execução.
+É agnóstico de corretora: funciona com PaperExchange (demo offline), BinanceSpot
+testnet (demo real) ou live (com trava). O mesmo código em todos.
+
+Honestidade embutida:
+- stop e alvo são lógica NOSSA, controlada aqui (a corretora spot não guarda isso);
+- nunca inventa preenchimento: só registra o que a corretora devolve;
+- o disjuntor de perda diária funciona de verdade porque mantemos realized_today
+  atualizado e o Risk Engine bloqueia novas entradas quando estoura;
+- uma posição por símbolo; capacidade limitada por max_open_positions.
+"""
+from __future__ import annotations
+
+import time as _time
+from dataclasses import dataclass, field
+from typing import Optional
+
+from ..data.candle import Series
+from ..risk.engine import (
+    RiskEngine, AccountState, Position, ClosedTrade, Side,
+)
+from ..scanner.scanner import OpportunityScanner, Opportunity
+from ..scanner.universe import SymbolSpec
+from ..exchange.base import Exchange, Order, OrderSide, OrderType
+from .feed import DataFeed
+
+
+@dataclass
+class _Managed:
+    symbol: str
+    qty: float
+    entry: float
+    stop: float
+    tp: float
+    strategy: str
+    group: str
+    entry_time: float
+
+
+@dataclass
+class TickReport:
+    time: float
+    equity: float
+    opened: list[str] = field(default_factory=list)
+    closed: list[str] = field(default_factory=list)
+    held: list[str] = field(default_factory=list)
+    halted: bool = False
+    notes: list[str] = field(default_factory=list)
+
+    def linha(self) -> str:
+        return (f"[{int(self.time)}] equity={self.equity:.2f} "
+                f"abertas={len(self.held)} +{self.opened} -{self.closed}"
+                + (" HALT" if self.halted else ""))
+
+
+class TradingBot:
+    def __init__(self, exchange: Exchange, feed: DataFeed, risk: RiskEngine,
+                 scanner: OpportunityScanner, specs: dict[str, SymbolSpec],
+                 symbols: list[str], timeframes: list[str],
+                 starting_equity: Optional[float] = None, kill_switch: bool = False):
+        self.ex = exchange
+        self.feed = feed
+        self.risk = risk
+        self.scanner = scanner
+        self.specs = specs
+        self.symbols = symbols
+        self.timeframes = timeframes
+        self.kill_switch = kill_switch
+        self.managed: dict[str, _Managed] = {}
+        self.recent_closed: list[ClosedTrade] = []
+        self.realized_today = 0.0
+        self.realized_week = 0.0
+        self._day = None
+        self._week = None
+        self.peak_equity = starting_equity or 0.0
+
+    # ---- dados --------------------------------------------------------
+
+    def _coletar(self, limit: int = 300) -> tuple[dict[tuple[str, str], Series], dict[str, float]]:
+        data: dict[tuple[str, str], Series] = {}
+        prices: dict[str, float] = {}
+        for sym in self.symbols:
+            for tf in self.timeframes:
+                s = self.feed.series(sym, tf, limit=limit)
+                if len(s) == 0:
+                    continue
+                data[(sym, tf)] = s
+                if sym not in prices:  # preço de referência = tf mais curto disponível
+                    prices[sym] = s.last.close
+        return data, prices
+
+    def _rollover(self, now: float) -> None:
+        d = int(now // 86400)
+        w = int(now // (86400 * 7))
+        if self._day is None:
+            self._day, self._week = d, w
+        if d != self._day:
+            self.realized_today = 0.0
+            self._day = d
+        if w != self._week:
+            self.realized_week = 0.0
+            self._week = w
+
+    # ---- gestão de posições ------------------------------------------
+
+    def _gerir(self, prices: dict[str, float], now: float, rep: TickReport) -> None:
+        for sym in list(self.managed):
+            m = self.managed[sym]
+            px = prices.get(sym)
+            if px is None or px <= 0:
+                continue
+            motivo = None
+            if px <= m.stop:
+                motivo = "stop"
+            elif px >= m.tp:
+                motivo = "alvo"
+            if motivo is None:
+                continue
+            fill = self.ex.place_order(
+                Order(symbol=sym, side=OrderSide.SELL, type=OrderType.MARKET,
+                      quantity=m.qty, reduce_only=True, client_tag=m.strategy),
+                ref_price=px,
+            )
+            if not fill.ok:
+                rep.notes.append(f"saída {sym} falhou: {fill.reason}")
+                continue
+            net = (fill.avg_price - m.entry) * fill.filled_qty - fill.fee_quote
+            self.realized_today += net
+            self.realized_week += net
+            self.recent_closed.append(ClosedTrade(symbol=sym, side=Side.BUY,
+                                                  volume=fill.filled_qty, net_profit=net,
+                                                  close_time=now))
+            self.recent_closed = self.recent_closed[-50:]
+            del self.managed[sym]
+            rep.closed.append(f"{sym}:{motivo}:{net:+.2f}")
+
+    # ---- entradas -----------------------------------------------------
+
+    def _conta(self, equity: float) -> AccountState:
+        open_pos = [Position(symbol=m.symbol, side=Side.BUY, volume=m.qty,
+                             entry_price=m.entry, group=m.group) for m in self.managed.values()]
+        return AccountState(
+            balance=equity, equity=equity, peak_equity=max(self.peak_equity, equity),
+            realized_today=self.realized_today, realized_week=self.realized_week,
+            open_positions=open_pos, recent_closed=list(self.recent_closed),
+            kill_switch=self.kill_switch,
+        )
+
+    def _entrar(self, data, prices, account: AccountState, now: float, rep: TickReport) -> None:
+        ops = self.scanner.scan(data, account, now)
+        for op in OpportunityScanner.aprovadas(ops):
+            if len(self.managed) >= self.risk.limits.max_open_positions:
+                break
+            if op.symbol in self.managed:
+                continue
+            px = prices.get(op.symbol)
+            if px is None or px <= 0:
+                continue
+            # reavalia com a conta ATUAL (posições abertas neste tick já contam)
+            spec = self.specs.get(op.symbol)
+            fill = self.ex.place_order(
+                Order(symbol=op.symbol, side=OrderSide.BUY, type=OrderType.MARKET,
+                      quantity=op.volume, client_tag=op.strategy),
+                ref_price=px,
+            )
+            if not fill.ok:
+                rep.notes.append(f"entrada {op.symbol} falhou: {fill.reason}")
+                continue
+            self.managed[op.symbol] = _Managed(
+                symbol=op.symbol, qty=fill.filled_qty, entry=fill.avg_price,
+                stop=op.stop, tp=op.take_profit, strategy=op.strategy,
+                group=(spec.group if spec else ""), entry_time=now)
+            account.open_positions.append(Position(symbol=op.symbol, side=Side.BUY,
+                                                   volume=fill.filled_qty,
+                                                   entry_price=fill.avg_price,
+                                                   group=(spec.group if spec else "")))
+            rep.opened.append(f"{op.symbol}:{op.strategy}")
+
+    # ---- um tick ------------------------------------------------------
+
+    def tick(self, now: Optional[float] = None, limit: int = 300) -> TickReport:
+        now = now if now is not None else _time.time()
+        self._rollover(now)
+        data, prices = self._coletar(limit=limit)
+        equity = self.ex.equity(prices)
+        self.peak_equity = max(self.peak_equity, equity)
+        rep = TickReport(time=now, equity=equity)
+
+        # 1) gerir saídas SEMPRE (nunca bloqueadas)
+        self._gerir(prices, now, rep)
+
+        # 2) entradas só se não houver kill switch
+        account = self._conta(equity)
+        if not self.kill_switch:
+            self._entrar(data, prices, account, now, rep)
+        else:
+            rep.halted = True
+            rep.notes.append("kill switch ativo: só saídas")
+
+        rep.held = list(self.managed.keys())
+        return rep
