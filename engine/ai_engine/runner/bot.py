@@ -78,12 +78,20 @@ class TradingBot:
 
     # ---- dados --------------------------------------------------------
 
-    def _coletar(self, limit: int = 300) -> tuple[dict[tuple[str, str], Series], dict[str, float]]:
+    def _coletar(self, limit: int = 300,
+                 falhas: Optional[list[str]] = None) -> tuple[dict[tuple[str, str], Series], dict[str, float]]:
         data: dict[tuple[str, str], Series] = {}
         prices: dict[str, float] = {}
         for sym in self.symbols:
             for tf in self.timeframes:
-                s = self.feed.series(sym, tf, limit=limit)
+                try:
+                    s = self.feed.series(sym, tf, limit=limit)
+                except Exception as e:
+                    # par inexistente na corretora (ex.: testnet) ou erro de rede:
+                    # pula este par/timeframe e segue; não derruba o ciclo inteiro
+                    if falhas is not None:
+                        falhas.append(f"{sym} {tf}: {type(e).__name__}")
+                    continue
                 if len(s) == 0:
                     continue
                 data[(sym, tf)] = s
@@ -183,7 +191,8 @@ class TradingBot:
     def tick(self, now: Optional[float] = None, limit: int = 300) -> TickReport:
         now = now if now is not None else _time.time()
         self._rollover(now)
-        data, prices = self._coletar(limit=limit)
+        falhas: list[str] = []
+        data, prices = self._coletar(limit=limit, falhas=falhas)
         equity = self.ex.equity(prices)
         self.peak_equity = max(self.peak_equity, equity)
         rep = TickReport(time=now, equity=equity)
@@ -199,5 +208,8 @@ class TradingBot:
             rep.halted = True
             rep.notes.append("kill switch ativo: só saídas")
 
+        if falhas:
+            rep.notes.append(f"{len(falhas)} par/tf sem dados (pulados): "
+                             + ", ".join(falhas[:6]) + ("…" if len(falhas) > 6 else ""))
         rep.held = list(self.managed.keys())
         return rep
