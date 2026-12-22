@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sala ao Vivo — Robô (3D)</title>
+<style>
+ html,body{margin:0;height:100%;background:#0b0e11;overflow:hidden;color:#eaecef;
+  font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+ #palco{position:fixed;inset:0}
+ canvas{display:block;width:100vw;height:100vh;touch-action:none}
+ #hud{position:fixed;top:14px;left:14px;right:14px;pointer-events:none}
+ .tag{display:inline-block;background:rgba(43,49,58,.85);color:#f0b90b;font-size:11px;
+  padding:3px 9px;border-radius:7px;font-weight:600;letter-spacing:.3px}
+ .eq{font-size:clamp(26px,7vw,40px);font-weight:800;margin-top:8px;text-shadow:0 2px 10px #000}
+ .ret{font-size:clamp(15px,4.5vw,20px);font-weight:700;margin-top:2px;text-shadow:0 2px 8px #000}
+ .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+ .chip{background:rgba(30,35,41,.82);border-radius:10px;padding:7px 11px;font-size:12px;color:#c8cdd4;backdrop-filter:blur(3px)}
+ .chip b{display:block;font-size:16px;margin-top:2px;color:#eaecef}
+ #pos{position:fixed;left:14px;bottom:14px;right:14px;max-width:460px;background:rgba(17,21,26,.82);
+  border-radius:12px;padding:10px 12px;font-size:13px;backdrop-filter:blur(5px);pointer-events:none}
+ #pos h3{margin:0 0 6px;font-size:11px;color:#848e9c;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+ #pos ul{margin:0;padding:0;list-style:none} #pos li{padding:3px 0;display:flex;justify-content:space-between;gap:10px}
+ #pos li b{color:#f0b90b} #pos li span{color:#9aa3ad} .vazio{color:#848e9c!important}
+ a.link{position:fixed;top:14px;right:14px;pointer-events:auto;color:#f0b90b;font-size:12px;
+  text-decoration:none;background:rgba(43,49,58,.85);padding:5px 10px;border-radius:7px}
+ #carregando{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:#0b0e11;color:#f0b90b;font-size:15px;z-index:9;transition:opacity .6s} #carregando.fora{opacity:0;pointer-events:none}
+ .falha{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
+  padding:30px;color:#c8cdd4;font-size:15px;line-height:1.5}
+ .dica{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);color:#5c6672;font-size:11px;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="palco"></div>
+<div id="carregando">montando a sala…</div>
+<div id="hud">
+ <span class="tag">🤖 SALA AO VIVO · DEMO / TESTNET · dinheiro fake</span>
+ <div class="eq" id="eq">US$ —</div>
+ <div class="ret" id="ret">—</div>
+ <div class="row">
+  <div class="chip">Realizado<b id="rz">—</b></div>
+  <div class="chip">Trades<b id="tr">—</b></div>
+  <div class="chip">Acerto<b id="ac">—</b></div>
+  <div class="chip">Operando agora<b id="ab">—</b></div>
+ </div>
+</div>
+<a class="link" href="/simples">painel simples</a>
+<div class="dica">arraste para girar · pinça/scroll para zoom</div>
+<div id="pos"><h3>Posições abertas</h3><ul id="lista"><li class="vazio">carregando…</li></ul></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "/vendor/three/build/three.module.min.js",
+  "three/addons/": "/vendor/three/addons/"
+} }
+</script>
+<script type="module">
+  import('/js/robo3d.js')
+    .then(m => m.criarSala(document.getElementById('palco')))
+    .then(() => document.getElementById('carregando').classList.add('fora'))
+    .catch(err => {
+      console.error(err);
+      document.getElementById('carregando').classList.add('fora');
+      const d = document.createElement('div');
+      d.className = 'falha';
+      d.textContent = 'Este aparelho não conseguiu abrir a sala 3D. Use o link "painel simples" no topo para ver os números.';
+      document.getElementById('palco').append(d);
+    });
+</script>
+</body>
+</html>
