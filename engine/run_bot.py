@@ -73,6 +73,13 @@ def montar():
 
 
 def main() -> int:
+    # rodando como serviço (systemd), o stdout fica em buffer e as linhas de ciclo
+    # não aparecem no journal até encher o buffer. Linha-a-linha resolve.
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+        sys.stderr.reconfigure(line_buffering=True)
+    except Exception:
+        pass
     try:
         bot, mode, symbols = montar()
     except BinanceError as e:

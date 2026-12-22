@@ -59,7 +59,7 @@ Environment=BINANCE_API_KEY=...
 Environment=BINANCE_API_SECRET=...
 Environment=SALA_RISK_PCT=1.0
 Environment=SALA_INTERVAL=60
-ExecStart=/usr/bin/python3 run_bot.py
+ExecStart=/usr/bin/python3 -u run_bot.py
 Restart=always
 RestartSec=10
 
