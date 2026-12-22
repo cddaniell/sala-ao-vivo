@@ -82,6 +82,16 @@ class TradingBot:
         self._last_tick = 0.0
         self.managed: dict[str, _Managed] = {}
         self.recent_closed: list[ClosedTrade] = []
+        # dados ricos para o dashboard (tudo real):
+        self.history: list[dict] = []        # fechadas detalhadas (recentes)
+        self.equity_hist: list[list] = []    # curva de patrimônio: [[t, equity], ...]
+        self.by_strategy: dict[str, dict] = {}  # estratégia -> {trades,wins,net}
+        self.by_symbol: dict[str, dict] = {}    # par -> {trades,wins,net}
+        self.opened_count = 0                # total de entradas realizadas
+        try:
+            self.max_open = int(self.risk.limits.max_open_positions)
+        except Exception:
+            self.max_open = 0
         self.realized_today = 0.0
         self.realized_week = 0.0
         self._day = None
@@ -107,6 +117,11 @@ class TradingBot:
         self.realized_today = d.get("realized_today", 0.0)
         self.realized_week = d.get("realized_week", 0.0)
         self.peak_equity = d.get("peak_equity", self.peak_equity)
+        self.history = d.get("history", [])
+        self.equity_hist = d.get("equity_hist", [])
+        self.by_strategy = d.get("by_strategy", {})
+        self.by_symbol = d.get("by_symbol", {})
+        self.opened_count = d.get("opened_count", 0)
         self._day = d.get("day")
         self._week = d.get("week")
         for sym, m in d.get("managed", {}).items():
@@ -137,6 +152,12 @@ class TradingBot:
             "week": self._week,
             "managed": {s: asdict(m) for s, m in self.managed.items()},
             "recent_closed": [asdict(c) for c in self.recent_closed[-50:]],
+            "history": self.history[-200:],
+            "equity_hist": self.equity_hist[-480:],
+            "by_strategy": self.by_strategy,
+            "by_symbol": self.by_symbol,
+            "opened_count": self.opened_count,
+            "max_open": self.max_open,
             "last_equity": self._last_equity,
             "last_tick": self._last_tick,
         }
@@ -230,6 +251,19 @@ class TradingBot:
                                                   volume=fill.filled_qty, net_profit=net,
                                                   close_time=now))
             self.recent_closed = self.recent_closed[-50:]
+            # histórico rico + agregados (tudo real) para o dashboard
+            self.history.append({
+                "t": now, "symbol": sym, "strategy": m.strategy,
+                "qty": fill.filled_qty, "entry": m.entry, "exit": fill.avg_price,
+                "net": net, "motivo": motivo,
+            })
+            self.history = self.history[-200:]
+            for mapa, chave in ((self.by_strategy, m.strategy), (self.by_symbol, sym)):
+                ag = mapa.setdefault(chave, {"trades": 0, "wins": 0, "net": 0.0})
+                ag["trades"] += 1
+                ag["net"] += net
+                if net > 0:
+                    ag["wins"] += 1
             del self.managed[sym]
             rep.closed.append(f"{sym}:{motivo}:{net:+.2f}")
 
@@ -269,6 +303,7 @@ class TradingBot:
                 symbol=op.symbol, qty=fill.filled_qty, entry=fill.avg_price,
                 stop=op.stop, tp=op.take_profit, strategy=op.strategy,
                 group=(spec.group if spec else ""), entry_time=now)
+            self.opened_count += 1
             account.open_positions.append(Position(symbol=op.symbol, side=Side.BUY,
                                                    volume=fill.filled_qty,
                                                    entry_price=fill.avg_price,
@@ -286,6 +321,10 @@ class TradingBot:
         self.peak_equity = max(self.peak_equity, equity)
         self._last_equity = equity
         self._last_tick = now
+        # curva de patrimônio (amostra a cada ~5 min para não inchar o estado)
+        if not self.equity_hist or now - self.equity_hist[-1][0] >= 300:
+            self.equity_hist.append([now, round(equity, 2)])
+            self.equity_hist = self.equity_hist[-480:]
         rep = TickReport(time=now, equity=equity)
 
         # 1) gerir saídas SEMPRE (nunca bloqueadas)

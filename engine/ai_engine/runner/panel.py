@@ -40,14 +40,46 @@ def _ler_estado(state_path: str, virtual: float) -> dict:
     closed = d.get("closed_count", 0)
     wins = d.get("wins_count", 0)
     equity = d.get("last_equity", virtual + realized)
+    peak = max(d.get("peak_equity", 0.0) or 0.0, equity, virtual)
+    abertas = d.get("managed", {})
+    history = d.get("history", [])
+    max_open = int(d.get("max_open", 0) or 0)
+
+    # payoff / expectativa a partir do histórico recente (dados reais)
+    nets = [h.get("net", 0.0) for h in history]
+    ganhos = [n for n in nets if n > 0]
+    perdas = [-n for n in nets if n < 0]
+    avg_win = sum(ganhos) / len(ganhos) if ganhos else 0.0
+    avg_loss = sum(perdas) / len(perdas) if perdas else 0.0
+    payoff = (avg_win / avg_loss) if avg_loss > 0 else None
+    acerto = (wins / closed) if closed else 0.0
+    expectativa = acerto * avg_win - (1 - acerto) * avg_loss if closed else 0.0
+
     return {
         "virtual": virtual,
         "equity": equity,
         "retorno_pct": (equity / virtual - 1.0) * 100.0 if virtual else 0.0,
         "realizado": realized,
+        "realizado_hoje": d.get("realized_today", 0.0),
+        "realizado_semana": d.get("realized_week", 0.0),
         "trades": closed,
-        "acerto_pct": (100.0 * wins / closed) if closed else 0.0,
-        "abertas": d.get("managed", {}),
+        "wins": wins,
+        "acerto_pct": acerto * 100.0,
+        "pico": peak,
+        "drawdown_pct": ((peak - equity) / peak * 100.0) if peak > 0 else 0.0,
+        "payoff": payoff,
+        "expectativa": expectativa,
+        "avg_win": avg_win,
+        "avg_loss": avg_loss,
+        "entradas": int(d.get("opened_count", 0) or 0),
+        "max_open": max_open,
+        "abertas_n": len(abertas),
+        "uso_pct": (100.0 * len(abertas) / max_open) if max_open else 0.0,
+        "abertas": abertas,
+        "history": history[-60:],
+        "by_strategy": d.get("by_strategy", {}),
+        "by_symbol": d.get("by_symbol", {}),
+        "equity_hist": d.get("equity_hist", []),
         "atualizado": d.get("last_tick", 0),
     }
 
@@ -130,11 +162,18 @@ def start_panel(port: int, state_path: str, virtual: float) -> None:
                 rota = self.path.split("?")[0]
                 limpa = rota.rstrip("/")
                 if rota in ("/", "") or limpa == "":
+                    srv = _servir_estatico("dash.html")
+                    if srv:
+                        self._envia(*srv)
+                    else:  # fallback: se o dashboard não existir, usa o painel simples
+                        self._envia(_html(_ler_estado(state_path, virtual)).encode(), "text/html; charset=utf-8")
+                    return
+                if limpa == "/sala":
                     srv = _servir_estatico("robo.html")
                     if srv:
                         self._envia(*srv)
-                    else:  # fallback: se site/robo.html não existir, usa o painel simples
-                        self._envia(_html(_ler_estado(state_path, virtual)).encode(), "text/html; charset=utf-8")
+                    else:
+                        self._envia(b"sala 3D indisponivel", "text/plain; charset=utf-8", 404)
                     return
                 if limpa == "/data":
                     self._envia(json.dumps(_ler_estado(state_path, virtual)).encode(), "application/json")

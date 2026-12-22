@@ -132,6 +132,37 @@ def test_memoria_permanente_retoma_posicao(tmp_path):
     assert bot2.managed["TESTUSDT"].tp == 104.0
 
 
+def test_dados_do_dashboard(tmp_path):
+    """Fechar um trade alimenta histórico/agregados e o painel lê tudo (dados reais)."""
+    estado = str(tmp_path / "estado.json")
+    feed = _Feed()
+    risk = RiskEngine(RiskLimits(max_loss_per_trade_pct=1.0, min_reward_risk=1.5))
+    scanner = OpportunityScanner(risk, strategies=[_CompraEm100()], specs=SPECS)
+    bot = TradingBot(PaperExchange(starting_cash=1000.0, fee_rate=0.0, slippage_rate=0.0),
+                     feed, risk, scanner, SPECS, symbols=["TESTUSDT"], timeframes=["M5"],
+                     virtual_start=1000.0, state_path=estado)
+    bot.tick(now=feed.now)                 # abre (entrada contada)
+    assert bot.opened_count == 1
+    feed.close = 104.0; feed.now += 300
+    bot.tick(now=feed.now)                 # fecha no alvo (lucro)
+    assert len(bot.history) == 1
+    h = bot.history[0]
+    assert h["symbol"] == "TESTUSDT" and h["motivo"] == "alvo" and h["net"] > 0
+    assert bot.by_strategy["compra_em_100"]["trades"] == 1
+    assert bot.by_strategy["compra_em_100"]["wins"] == 1
+    assert bot.by_symbol["TESTUSDT"]["net"] > 0
+    assert len(bot.equity_hist) >= 1
+
+    # o painel lê o estado salvo e calcula as métricas
+    from ai_engine.runner.panel import _ler_estado
+    d = _ler_estado(estado, 1000.0)
+    assert d["trades"] == 1 and d["wins"] == 1 and d["acerto_pct"] == 100.0
+    assert d["entradas"] == 1 and d["max_open"] == risk.limits.max_open_positions
+    assert len(d["history"]) == 1 and "compra_em_100" in d["by_strategy"]
+    import json
+    json.dumps(d)                          # /data serializa
+
+
 def test_uma_posicao_por_simbolo():
     bot, feed = _bot()
     bot.tick(now=feed.now)
