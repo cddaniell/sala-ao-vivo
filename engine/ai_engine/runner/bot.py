@@ -76,6 +76,8 @@ class TradingBot:
         # As ordens continuam reais na corretora, apenas pequenas.
         self.virtual_start = virtual_start
         self.realized_total = 0.0
+        self.closed_count = 0      # total de trades fechados (histórico)
+        self.wins_count = 0        # total de trades vencedores (histórico)
         self.managed: dict[str, _Managed] = {}
         self.recent_closed: list[ClosedTrade] = []
         self.realized_today = 0.0
@@ -98,6 +100,8 @@ class TradingBot:
         except Exception:
             return  # estado corrompido: começa limpo, não derruba o robô
         self.realized_total = d.get("realized_total", 0.0)
+        self.closed_count = d.get("closed_count", 0)
+        self.wins_count = d.get("wins_count", 0)
         self.realized_today = d.get("realized_today", 0.0)
         self.realized_week = d.get("realized_week", 0.0)
         self.peak_equity = d.get("peak_equity", self.peak_equity)
@@ -122,6 +126,8 @@ class TradingBot:
             return
         d = {
             "realized_total": self.realized_total,
+            "closed_count": self.closed_count,
+            "wins_count": self.wins_count,
             "realized_today": self.realized_today,
             "realized_week": self.realized_week,
             "peak_equity": self.peak_equity,
@@ -213,6 +219,9 @@ class TradingBot:
             self.realized_today += net
             self.realized_week += net
             self.realized_total += net
+            self.closed_count += 1
+            if net > 0:
+                self.wins_count += 1
             self.recent_closed.append(ClosedTrade(symbol=sym, side=Side.BUY,
                                                   volume=fill.filled_qty, net_profit=net,
                                                   close_time=now))

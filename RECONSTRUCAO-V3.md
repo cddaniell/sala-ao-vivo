@@ -24,9 +24,14 @@
 > deploy**; (2) falta **definir o host Linux 24h** e (3) a **chave de API testnet** (via fluxo seguro,
 > nunca colada no chat). O engine já opera ponta a ponta **offline** (provado nos testes).
 >
-> **Próximo passo:** decidir host (VPS novo barato vs. o VPS atual, que é caixa-preta e não reinicia) e
-> criar a conta **Binance Spot Testnet**; então ligar o loop ao vivo (paper→testnet) e rodar o backtest
-> com dados reais no host.
+> **NO AR (22/12):** robô rodando 24h no VPS Hostinger (Ubuntu 26.04, Python 3.14) como serviço
+> systemd `sala-robo`, na **Binance testnet**, com **saldo virtual US$ 1.000** (`SALA_EQUITY=1000`),
+> **memória permanente** (`~/sala-robo-estado.json`, retoma após reiniciar) e conta limpa via `flatten.py`.
+> 20 pares (MATIC→POL). Logs: `journalctl -u sala-robo`. Chaves em `/root/sala-robo.env` (não versionado).
+>
+> **Próximo passo:** observar 3–7 dias na demo, medir desempenho real (trades/acerto/líquido), então
+> melhorar estratégias, entrar em ML (AGENTE 04)/Decision (05)/memória auditável e, se quiser, um painel
+> web. Dinheiro real só com autorização explícita (trava dupla `SALA_MODE=live` + `SALA_LIVE_OK`).
 
 Branch isolada: `reconstrucao/ai-trading-engine-v3`. O sistema atual (Node/cripto, paper) permanece
 intacto em `main` e `claude/happy-carson-uveqsu` — rollback sempre possível.
