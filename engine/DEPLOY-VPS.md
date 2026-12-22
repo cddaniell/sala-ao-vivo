@@ -33,6 +33,7 @@ export SALA_MODE=testnet
 export BINANCE_API_KEY="...sua api key de TESTNET..."
 export BINANCE_API_SECRET="...sua secret de TESTNET..."
 export SALA_RISK_PCT=1.0        # risco por operação (%)
+export SALA_EQUITY=1000         # saldo virtual: opera/mede como US$ 1.000 (testnet dá moedas de brinde)
 export SALA_INTERVAL=60         # segundos entre leituras
 ```
 
@@ -58,6 +59,7 @@ Environment=SALA_MODE=testnet
 Environment=BINANCE_API_KEY=...
 Environment=BINANCE_API_SECRET=...
 Environment=SALA_RISK_PCT=1.0
+Environment=SALA_EQUITY=1000
 Environment=SALA_INTERVAL=60
 ExecStart=/usr/bin/python3 -u run_bot.py
 Restart=always

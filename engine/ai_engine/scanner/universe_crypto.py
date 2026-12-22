@@ -49,7 +49,7 @@ SYMBOL_SPECS: dict[str, SymbolSpec] = {s.symbol: s for s in [
     _crypto("LINKUSDT", 0.01, 0.01, 0.1),
     _crypto("DOTUSDT", 0.01, 0.01, 0.05),
     _crypto("TRXUSDT", 1.0, 1.0, 0.002),
-    _crypto("MATICUSDT", 0.1, 0.1, 0.005),
+    _crypto("POLUSDT", 0.1, 0.1, 0.005),   # sucessor do MATIC (Polygon)
     _crypto("LTCUSDT", 0.001, 0.001, 0.5),
     _crypto("ATOMUSDT", 0.01, 0.01, 0.05),
     _crypto("UNIUSDT", 0.01, 0.01, 0.05),

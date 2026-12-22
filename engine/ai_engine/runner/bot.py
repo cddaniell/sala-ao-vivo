@@ -59,7 +59,8 @@ class TradingBot:
     def __init__(self, exchange: Exchange, feed: DataFeed, risk: RiskEngine,
                  scanner: OpportunityScanner, specs: dict[str, SymbolSpec],
                  symbols: list[str], timeframes: list[str],
-                 starting_equity: Optional[float] = None, kill_switch: bool = False):
+                 starting_equity: Optional[float] = None, kill_switch: bool = False,
+                 virtual_start: Optional[float] = None):
         self.ex = exchange
         self.feed = feed
         self.risk = risk
@@ -68,13 +69,18 @@ class TradingBot:
         self.symbols = symbols
         self.timeframes = timeframes
         self.kill_switch = kill_switch
+        # saldo virtual: quando definido, o robô dimensiona e mede como se a conta
+        # tivesse esse valor (ex.: US$ 1.000), ignorando moedas de brinde da testnet.
+        # As ordens continuam reais na corretora, apenas pequenas.
+        self.virtual_start = virtual_start
+        self.realized_total = 0.0
         self.managed: dict[str, _Managed] = {}
         self.recent_closed: list[ClosedTrade] = []
         self.realized_today = 0.0
         self.realized_week = 0.0
         self._day = None
         self._week = None
-        self.peak_equity = starting_equity or 0.0
+        self.peak_equity = starting_equity or (virtual_start or 0.0)
 
     # ---- dados --------------------------------------------------------
 
@@ -111,6 +117,19 @@ class TradingBot:
             self.realized_week = 0.0
             self._week = w
 
+    def _equity(self, prices: dict[str, float]) -> float:
+        """Patrimônio usado para dimensionar e medir.
+
+        Com saldo virtual (ex.: US$ 1.000), ignora o saldo real da testnet (com
+        moedas de brinde) e usa: virtual + resultado realizado + não realizado das
+        posições abertas. Sem saldo virtual, usa o patrimônio real da corretora.
+        """
+        if self.virtual_start is None:
+            return self.ex.equity(prices)
+        nao_realizado = sum(
+            (prices.get(m.symbol, m.entry) - m.entry) * m.qty for m in self.managed.values())
+        return self.virtual_start + self.realized_total + nao_realizado
+
     # ---- gestão de posições ------------------------------------------
 
     def _gerir(self, prices: dict[str, float], now: float, rep: TickReport) -> None:
@@ -137,6 +156,7 @@ class TradingBot:
             net = (fill.avg_price - m.entry) * fill.filled_qty - fill.fee_quote
             self.realized_today += net
             self.realized_week += net
+            self.realized_total += net
             self.recent_closed.append(ClosedTrade(symbol=sym, side=Side.BUY,
                                                   volume=fill.filled_qty, net_profit=net,
                                                   close_time=now))
@@ -193,7 +213,7 @@ class TradingBot:
         self._rollover(now)
         falhas: list[str] = []
         data, prices = self._coletar(limit=limit, falhas=falhas)
-        equity = self.ex.equity(prices)
+        equity = self._equity(prices)
         self.peak_equity = max(self.peak_equity, equity)
         rep = TickReport(time=now, equity=equity)
 

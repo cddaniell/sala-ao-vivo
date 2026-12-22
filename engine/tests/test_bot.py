@@ -93,6 +93,22 @@ def test_kill_switch_nao_bloqueia_saida():
     assert "TESTUSDT" not in bot.managed
 
 
+def test_saldo_virtual_dimensiona_por_1000():
+    feed = _Feed()
+    risk = RiskEngine(RiskLimits(max_loss_per_trade_pct=1.0, min_reward_risk=1.5))
+    scanner = OpportunityScanner(risk, strategies=[_CompraEm100()], specs=SPECS)
+    # corretora com MUITO caixa, mas saldo virtual de US$ 1.000
+    bot = TradingBot(PaperExchange(starting_cash=1_000_000.0, fee_rate=0.0, slippage_rate=0.0),
+                     feed, risk, scanner, SPECS, symbols=["TESTUSDT"], timeframes=["M5"],
+                     virtual_start=1000.0)
+    r = bot.tick(now=feed.now)
+    assert "TESTUSDT" in bot.managed
+    # risco 1% de 1000 = 10; distância do stop = 2 (100->98); qty ~ 10/2 = 5
+    assert abs(bot.managed["TESTUSDT"].qty - 5.0) < 0.01
+    # equity reportado segue o saldo virtual, não o caixa real da corretora
+    assert abs(r.equity - 1000.0) < 1e-6
+
+
 def test_uma_posicao_por_simbolo():
     bot, feed = _bot()
     bot.tick(now=feed.now)

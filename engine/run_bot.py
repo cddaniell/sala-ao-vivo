@@ -10,6 +10,8 @@ Configuração por variáveis de ambiente (NUNCA chaves no código/chat):
   SALA_SYMBOLS     lista separada por vírgula (padrão: 20 pares USDT do universo)
   SALA_TIMEFRAMES  padrão: M5,M15,H1
   SALA_RISK_PCT    risco por operação em % (padrão: 1.0)
+  SALA_EQUITY      saldo virtual (ex.: 1000) p/ dimensionar/medir como US$ 1.000,
+                   ignorando moedas de brinde da testnet (vazio = usa saldo real)
   SALA_INTERVAL    segundos entre ticks (padrão: 60)
   SALA_RUN_ONCE    "1" roda um tick só e sai (teste/cron)
   SALA_KILL        "1" liga o kill switch (só saídas, nenhuma entrada nova)
@@ -50,17 +52,33 @@ def montar():
     timeframes = _env_list("SALA_TIMEFRAMES", TIMEFRAMES)
     risk_pct = float(os.environ.get("SALA_RISK_PCT", "1.0"))
 
-    # specs: parte dos padrões e corrige com os filtros REAIS da corretora
-    specs = {s: SYMBOL_SPECS[s] for s in symbols if s in SYMBOL_SPECS}
-    for sym, spec in specs.items():
+    # specs: parte dos padrões, corrige com os filtros REAIS da corretora e
+    # REMOVE da lista qualquer par que não exista aqui (ex.: na testnet)
+    specs: dict = {}
+    for sym in symbols:
+        if sym not in SYMBOL_SPECS:
+            continue
+        spec = SYMBOL_SPECS[sym]
         try:
             f = client.exchange_filters(sym)
             if f.get("min_lot"):
                 spec.min_lot = f["min_lot"]
             if f.get("lot_step"):
                 spec.lot_step = f["lot_step"]
+            specs[sym] = spec
         except BinanceError as e:
-            print(f"[aviso] filtros de {sym} não lidos: {e}", file=sys.stderr)
+            msg = str(e)
+            if "Invalid symbol" in msg or "-1121" in msg:
+                print(f"[info] {sym} não existe nesta corretora — removido da lista", file=sys.stderr)
+            else:
+                print(f"[aviso] filtros de {sym} não lidos ({e}); mantido com padrão", file=sys.stderr)
+                specs[sym] = spec
+    symbols = list(specs.keys())
+
+    # saldo virtual opcional: SALA_EQUITY=1000 faz o robô dimensionar/medir como
+    # se a conta tivesse US$ 1.000, mesmo a testnet dando moedas de brinde.
+    virtual_env = os.environ.get("SALA_EQUITY", "").strip()
+    virtual_start = float(virtual_env) if virtual_env else None
 
     limits = RiskLimits(max_loss_per_trade_pct=risk_pct)
     risk = RiskEngine(limits)
@@ -68,8 +86,8 @@ def montar():
 
     kill = os.environ.get("SALA_KILL", "0") == "1"
     bot = TradingBot(client, feed, risk, scanner, specs, symbols, timeframes,
-                     kill_switch=kill)
-    return bot, mode, symbols
+                     kill_switch=kill, virtual_start=virtual_start)
+    return bot, mode, symbols, virtual_start
 
 
 def main() -> int:
@@ -81,13 +99,14 @@ def main() -> int:
     except Exception:
         pass
     try:
-        bot, mode, symbols = montar()
+        bot, mode, symbols, virtual_start = montar()
     except BinanceError as e:
         print(f"[ERRO] {e}", file=sys.stderr)
         return 2
 
+    saldo = f"saldo virtual US$ {virtual_start:.0f}" if virtual_start else "saldo real da conta"
     print(f"[robô] modo={mode.value} pares={len(symbols)} tf={bot.timeframes} "
-          f"(dinheiro {'REAL' if mode == Mode.LIVE else 'FAKE/testnet'})")
+          f"({saldo}; dinheiro {'REAL' if mode == Mode.LIVE else 'FAKE/testnet'})")
     if mode == Mode.LIVE:
         print("[robô] ATENÇÃO: modo LIVE com dinheiro real (trava SALA_LIVE_OK conferida).")
 
