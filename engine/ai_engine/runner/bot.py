@@ -13,8 +13,10 @@ Honestidade embutida:
 """
 from __future__ import annotations
 
+import json
+import os
 import time as _time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, asdict
 from typing import Optional
 
 from ..data.candle import Series
@@ -60,7 +62,7 @@ class TradingBot:
                  scanner: OpportunityScanner, specs: dict[str, SymbolSpec],
                  symbols: list[str], timeframes: list[str],
                  starting_equity: Optional[float] = None, kill_switch: bool = False,
-                 virtual_start: Optional[float] = None):
+                 virtual_start: Optional[float] = None, state_path: Optional[str] = None):
         self.ex = exchange
         self.feed = feed
         self.risk = risk
@@ -81,6 +83,60 @@ class TradingBot:
         self._day = None
         self._week = None
         self.peak_equity = starting_equity or (virtual_start or 0.0)
+        # memória permanente: retoma posições e resultados após reiniciar
+        self.state_path = state_path
+        self._load_state()
+
+    # ---- memória permanente ------------------------------------------
+
+    def _load_state(self) -> None:
+        if not self.state_path or not os.path.exists(self.state_path):
+            return
+        try:
+            with open(self.state_path, encoding="utf-8") as f:
+                d = json.load(f)
+        except Exception:
+            return  # estado corrompido: começa limpo, não derruba o robô
+        self.realized_total = d.get("realized_total", 0.0)
+        self.realized_today = d.get("realized_today", 0.0)
+        self.realized_week = d.get("realized_week", 0.0)
+        self.peak_equity = d.get("peak_equity", self.peak_equity)
+        self._day = d.get("day")
+        self._week = d.get("week")
+        for sym, m in d.get("managed", {}).items():
+            try:
+                self.managed[sym] = _Managed(**m)
+            except Exception:
+                continue
+        for c in d.get("recent_closed", []):
+            try:
+                self.recent_closed.append(ClosedTrade(
+                    symbol=c["symbol"], side=Side(c.get("side", "BUY")),
+                    volume=c["volume"], net_profit=c["net_profit"],
+                    close_time=c.get("close_time", 0.0)))
+            except Exception:
+                continue
+
+    def _save_state(self) -> None:
+        if not self.state_path:
+            return
+        d = {
+            "realized_total": self.realized_total,
+            "realized_today": self.realized_today,
+            "realized_week": self.realized_week,
+            "peak_equity": self.peak_equity,
+            "day": self._day,
+            "week": self._week,
+            "managed": {s: asdict(m) for s, m in self.managed.items()},
+            "recent_closed": [asdict(c) for c in self.recent_closed[-50:]],
+        }
+        try:
+            tmp = self.state_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(tmp, self.state_path)  # gravação atômica
+        except Exception:
+            pass  # falha ao salvar não pode derrubar o robô
 
     # ---- dados --------------------------------------------------------
 
@@ -232,4 +288,5 @@ class TradingBot:
             rep.notes.append(f"{len(falhas)} par/tf sem dados (pulados): "
                              + ", ".join(falhas[:6]) + ("…" if len(falhas) > 6 else ""))
         rep.held = list(self.managed.keys())
+        self._save_state()  # memória permanente após cada ciclo
         return rep

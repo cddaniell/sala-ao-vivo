@@ -85,8 +85,10 @@ def montar():
     scanner = OpportunityScanner(risk, specs=specs)
 
     kill = os.environ.get("SALA_KILL", "0") == "1"
+    # memória permanente: por padrão em ~/sala-robo-estado.json
+    state_path = os.environ.get("SALA_STATE") or os.path.expanduser("~/sala-robo-estado.json")
     bot = TradingBot(client, feed, risk, scanner, specs, symbols, timeframes,
-                     kill_switch=kill, virtual_start=virtual_start)
+                     kill_switch=kill, virtual_start=virtual_start, state_path=state_path)
     return bot, mode, symbols, virtual_start
 
 

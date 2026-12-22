@@ -109,6 +109,29 @@ def test_saldo_virtual_dimensiona_por_1000():
     assert abs(r.equity - 1000.0) < 1e-6
 
 
+def test_memoria_permanente_retoma_posicao(tmp_path):
+    estado = str(tmp_path / "estado.json")
+    # 1º robô: abre posição e salva estado
+    feed = _Feed()
+    risk = RiskEngine(RiskLimits(max_loss_per_trade_pct=1.0, min_reward_risk=1.5))
+    scanner = OpportunityScanner(risk, strategies=[_CompraEm100()], specs=SPECS)
+    bot = TradingBot(PaperExchange(starting_cash=1000.0, fee_rate=0.0, slippage_rate=0.0),
+                     feed, risk, scanner, SPECS, symbols=["TESTUSDT"], timeframes=["M5"],
+                     virtual_start=1000.0, state_path=estado)
+    bot.tick(now=feed.now)
+    assert "TESTUSDT" in bot.managed
+    qty = bot.managed["TESTUSDT"].qty
+
+    # 2º robô (como se tivesse reiniciado): carrega o MESMO estado
+    bot2 = TradingBot(PaperExchange(starting_cash=1000.0, fee_rate=0.0, slippage_rate=0.0),
+                      _Feed(), risk, scanner, SPECS, symbols=["TESTUSDT"], timeframes=["M5"],
+                      virtual_start=1000.0, state_path=estado)
+    assert "TESTUSDT" in bot2.managed                       # retomou a posição
+    assert abs(bot2.managed["TESTUSDT"].qty - qty) < 1e-9
+    assert bot2.managed["TESTUSDT"].stop == 98.0            # com stop/alvo preservados
+    assert bot2.managed["TESTUSDT"].tp == 104.0
+
+
 def test_uma_posicao_por_simbolo():
     bot, feed = _bot()
     bot.tick(now=feed.now)

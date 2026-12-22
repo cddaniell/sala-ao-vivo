@@ -3,3 +3,8 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.egg-info/
+
+# estado do robô (memória permanente)
+sala-robo-estado.json
+*.estado.json
+estado.json

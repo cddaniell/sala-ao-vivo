@@ -75,6 +75,20 @@ sudo systemctl enable --now sala-robo
 journalctl -u sala-robo -f     # acompanhar os logs ao vivo
 ```
 
+## Memória permanente e limpeza
+
+- O robô salva o estado (posições abertas, stops/alvos, resultado acumulado) em
+  `~/sala-robo-estado.json` a cada ciclo. Ao reiniciar, **retoma de onde parou** —
+  não esquece posições abertas. Mude o caminho com `SALA_STATE` se quiser.
+- Para começar o teste do zero (vender tudo para USDT e limpar posições soltas):
+  ```bash
+  systemctl stop sala-robo
+  set -a; . /root/sala-robo.env; set +a
+  python3 flatten.py          # vende todo saldo != USDT de volta para USDT
+  rm -f ~/sala-robo-estado.json
+  systemctl start sala-robo
+  ```
+
 ## Segurança / limites (reforço das regras do projeto)
 
 - **Demo por padrão.** Dinheiro real exige DOIS gestos deliberados:
