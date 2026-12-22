@@ -78,6 +78,8 @@ class TradingBot:
         self.realized_total = 0.0
         self.closed_count = 0      # total de trades fechados (histórico)
         self.wins_count = 0        # total de trades vencedores (histórico)
+        self._last_equity = virtual_start or 0.0  # para o painel web
+        self._last_tick = 0.0
         self.managed: dict[str, _Managed] = {}
         self.recent_closed: list[ClosedTrade] = []
         self.realized_today = 0.0
@@ -135,6 +137,8 @@ class TradingBot:
             "week": self._week,
             "managed": {s: asdict(m) for s, m in self.managed.items()},
             "recent_closed": [asdict(c) for c in self.recent_closed[-50:]],
+            "last_equity": self._last_equity,
+            "last_tick": self._last_tick,
         }
         try:
             tmp = self.state_path + ".tmp"
@@ -280,6 +284,8 @@ class TradingBot:
         data, prices = self._coletar(limit=limit, falhas=falhas)
         equity = self._equity(prices)
         self.peak_equity = max(self.peak_equity, equity)
+        self._last_equity = equity
+        self._last_tick = now
         rep = TickReport(time=now, equity=equity)
 
         # 1) gerir saídas SEMPRE (nunca bloqueadas)

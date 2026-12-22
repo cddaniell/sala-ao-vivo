@@ -75,6 +75,21 @@ sudo systemctl enable --now sala-robo
 journalctl -u sala-robo -f     # acompanhar os logs ao vivo
 ```
 
+## Painel web (acompanhar pelo navegador)
+
+Defina a porta e o robô serve uma página só-leitura (patrimônio, retorno, trades,
+posições). Acesse em `http://SEU_IP:8080`.
+
+```bash
+echo 'SALA_PANEL=8080' >> /root/sala-robo.env
+systemctl restart sala-robo
+hostname -I | awk '{print $1}'        # mostra o IP do VPS p/ montar o link
+# se não abrir e o firewall estiver ativo: ufw allow 8080
+```
+
+A página não expõe chaves nem comanda o robô. É pública (quem tiver o link vê os
+números da demo) — para restringir depois, use firewall por IP ou um proxy com senha.
+
 ## Memória permanente e limpeza
 
 - O robô salva o estado (posições abertas, stops/alvos, resultado acumulado) em

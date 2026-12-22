@@ -15,6 +15,7 @@ Configuração por variáveis de ambiente (NUNCA chaves no código/chat):
   SALA_INTERVAL    segundos entre ticks (padrão: 60)
   SALA_RUN_ONCE    "1" roda um tick só e sai (teste/cron)
   SALA_KILL        "1" liga o kill switch (só saídas, nenhuma entrada nova)
+  SALA_PANEL       porta do painel web de acompanhamento (ex.: 8080; vazio = desligado)
   SALA_LIVE_OK     precisa ser "EU_AUTORIZO" para o modo live (trava de dinheiro real)
 
 Demo (recomendado): crie chaves em https://testnet.binance.vision (grátis, saldo
@@ -109,6 +110,16 @@ def main() -> int:
     saldo = f"saldo virtual US$ {virtual_start:.0f}" if virtual_start else "saldo real da conta"
     print(f"[robô] modo={mode.value} pares={len(symbols)} tf={bot.timeframes} "
           f"({saldo}; dinheiro {'REAL' if mode == Mode.LIVE else 'FAKE/testnet'})")
+
+    # painel web opcional (só leitura): SALA_PANEL=8080 liga a página de acompanhamento
+    panel_port = os.environ.get("SALA_PANEL", "").strip()
+    if panel_port:
+        try:
+            from ai_engine.runner.panel import start_panel
+            start_panel(int(panel_port), bot.state_path, virtual_start or 0.0)
+            print(f"[robô] painel web ligado na porta {panel_port}")
+        except Exception as e:
+            print(f"[aviso] painel não iniciou: {e}", file=sys.stderr)
     if mode == Mode.LIVE:
         print("[robô] ATENÇÃO: modo LIVE com dinheiro real (trava SALA_LIVE_OK conferida).")
 

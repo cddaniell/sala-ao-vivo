@@ -1,0 +1,107 @@
+"""Painel web do robô — página simples, só leitura, para acompanhar pelo navegador.
+
+Lê o estado salvo em disco (o mesmo arquivo da memória permanente) e serve uma
+página que atualiza sozinha. NÃO expõe chaves nem permite comandar o robô —
+mostra apenas patrimônio, retorno, trades e posições abertas.
+
+Roda numa thread de fundo dentro do run_bot.py quando SALA_PANEL (porta) é definido.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+def _ler_estado(state_path: str, virtual: float) -> dict:
+    try:
+        with open(state_path, encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        d = {}
+    realized = d.get("realized_total", 0.0)
+    closed = d.get("closed_count", 0)
+    wins = d.get("wins_count", 0)
+    equity = d.get("last_equity", virtual + realized)
+    return {
+        "virtual": virtual,
+        "equity": equity,
+        "retorno_pct": (equity / virtual - 1.0) * 100.0 if virtual else 0.0,
+        "realizado": realized,
+        "trades": closed,
+        "acerto_pct": (100.0 * wins / closed) if closed else 0.0,
+        "abertas": d.get("managed", {}),
+        "atualizado": d.get("last_tick", 0),
+    }
+
+
+def _html(s: dict) -> str:
+    cor = "#16c784" if s["retorno_pct"] >= 0 else "#ea3943"
+    linhas = ""
+    for sym, m in s["abertas"].items():
+        linhas += (f"<tr><td>{sym}</td><td>{m.get('qty')}</td><td>{m.get('entry')}</td>"
+                   f"<td>{m.get('stop')}</td><td>{m.get('tp')}</td>"
+                   f"<td>{m.get('strategy','')}</td></tr>")
+    if not linhas:
+        linhas = '<tr><td colspan="6" style="text-align:center;color:#888">nenhuma posição aberta agora</td></tr>'
+    quando = time.strftime("%d/%m %H:%M", time.localtime(s["atualizado"])) if s["atualizado"] else "—"
+    return f"""<!doctype html><html lang="pt-br"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="20">
+<title>Sala ao Vivo — Robô</title>
+<style>
+ body{{margin:0;background:#0b0e11;color:#eaecef;font-family:-apple-system,Segoe UI,Roboto,sans-serif}}
+ .wrap{{max-width:640px;margin:0 auto;padding:20px}}
+ h1{{font-size:18px;color:#f0b90b;margin:0 0 4px}}
+ .sub{{color:#848e9c;font-size:13px;margin-bottom:20px}}
+ .eq{{font-size:40px;font-weight:700}}
+ .ret{{font-size:20px;font-weight:600;color:{cor}}}
+ .cards{{display:flex;gap:12px;margin:18px 0}}
+ .card{{flex:1;background:#1e2329;border-radius:12px;padding:14px}}
+ .card .k{{color:#848e9c;font-size:12px}} .card .v{{font-size:20px;font-weight:600;margin-top:4px}}
+ table{{width:100%;border-collapse:collapse;background:#1e2329;border-radius:12px;overflow:hidden}}
+ th,td{{padding:10px;text-align:left;font-size:13px;border-bottom:1px solid #2b313a}}
+ th{{color:#848e9c;font-weight:500}}
+ .foot{{color:#555c66;font-size:12px;margin-top:16px;text-align:center}}
+ .tag{{display:inline-block;background:#2b313a;color:#f0b90b;font-size:11px;padding:2px 8px;border-radius:6px}}
+</style></head><body><div class="wrap">
+ <h1>🤖 Sala ao Vivo — Robô de Cripto</h1>
+ <div class="sub"><span class="tag">DEMO / TESTNET</span> &nbsp;dinheiro fake · atualiza sozinho</div>
+ <div class="eq">US$ {s['equity']:,.2f}</div>
+ <div class="ret">{s['retorno_pct']:+.2f}%</div>
+ <div class="cards">
+   <div class="card"><div class="k">Realizado</div><div class="v">{s['realizado']:+,.2f}</div></div>
+   <div class="card"><div class="k">Trades</div><div class="v">{s['trades']}</div></div>
+   <div class="card"><div class="k">Acerto</div><div class="v">{s['acerto_pct']:.0f}%</div></div>
+ </div>
+ <table><tr><th>Par</th><th>Qtd</th><th>Entrada</th><th>Stop</th><th>Alvo</th><th>Estratégia</th></tr>
+ {linhas}</table>
+ <div class="foot">base US$ {s['virtual']:,.0f} · último ciclo: {quando} · nada movimenta dinheiro real</div>
+</div></body></html>"""
+
+
+def start_panel(port: int, state_path: str, virtual: float) -> None:
+    def handler_factory():
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                s = _ler_estado(state_path, virtual)
+                if self.path.rstrip("/") == "/data":
+                    body = json.dumps(s).encode()
+                    ctype = "application/json"
+                else:
+                    body = _html(s).encode()
+                    ctype = "text/html; charset=utf-8"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):  # silencia o log de acesso
+                pass
+        return H
+
+    srv = ThreadingHTTPServer(("0.0.0.0", port), handler_factory())
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
