@@ -81,8 +81,8 @@ export async function criarSala(palco) {
     for (let i = 0; i < 2400; i++) { g.fillStyle = `rgba(${90 + Math.random() * 40 | 0},${60 + Math.random() * 30 | 0},${40 + Math.random() * 25 | 0},.5)`; g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); }
     g.strokeStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < 512; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
     tx.t.wrapS = tx.t.wrapT = THREE.RepeatWrapping; tx.t.repeat.set(6, 4); return tx.t; })();
-  const chao = new THREE.Mesh(new THREE.PlaneGeometry(18, 11), new THREE.MeshStandardMaterial({ map: piso, roughness: 0.85 }));
-  chao.rotation.x = -Math.PI / 2; chao.position.set(0, 0, -2); chao.receiveShadow = true; sala.add(chao);
+  const chao = new THREE.Mesh(new THREE.PlaneGeometry(18, 24), new THREE.MeshStandardMaterial({ map: piso, roughness: 0.85 }));
+  chao.rotation.x = -Math.PI / 2; chao.position.set(0, 0, 0); chao.receiveShadow = true; sala.add(chao);
   const matParede = new THREE.MeshStandardMaterial({ color: 0x20242e, roughness: 0.9 });
   const fundo = new THREE.Mesh(new THREE.PlaneGeometry(18, 6.5), matParede); fundo.position.set(0, 3.25, -7.5); fundo.receiveShadow = true; sala.add(fundo);
   for (const s of [-1, 1]) { const par = new THREE.Mesh(new THREE.PlaneGeometry(11, 6.5), matParede); par.position.set(s * 9, 3.25, -2); par.rotation.y = -s * Math.PI / 2; sala.add(par); }
@@ -166,8 +166,8 @@ export async function criarSala(palco) {
   }
 
   /* ---------- câmera em órbita (própria, sem addon) ---------- */
-  const alvo = new THREE.Vector3(0, 2.2, -2.5);
-  let raio = 15.5, theta = 0, phi = 1.15, aTheta = 0, aPhi = 1.15, aRaio = 15.5, auto = true, ultimoToque = 0;
+  const alvo = new THREE.Vector3(0, 1.5, -3.4);
+  let raio = 11.5, theta = 0.35, phi = 1.32, aTheta = 0.35, aPhi = 1.32, aRaio = 11.5, auto = true, ultimoToque = 0;
   function aplicaCam() {
     theta = lerp(theta, aTheta, 0.12); phi = lerp(phi, aPhi, 0.12); raio = lerp(raio, aRaio, 0.12);
     cam.position.set(alvo.x + raio * Math.sin(phi) * Math.sin(theta), alvo.y + raio * Math.cos(phi), alvo.z + raio * Math.sin(phi) * Math.cos(theta));
@@ -176,11 +176,11 @@ export async function criarSala(palco) {
   const dom = R.domElement; let arrast = null;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   dom.addEventListener('pointerdown', e => { arrast = { x: e.clientX, y: e.clientY }; auto = false; ultimoToque = performance.now(); dom.setPointerCapture(e.pointerId); });
-  dom.addEventListener('pointermove', e => { if (!arrast) return; aTheta -= (e.clientX - arrast.x) * 0.006; aPhi = clamp(aPhi - (e.clientY - arrast.y) * 0.005, 0.35, 1.45); arrast = { x: e.clientX, y: e.clientY }; });
+  dom.addEventListener('pointermove', e => { if (!arrast) return; aTheta -= (e.clientX - arrast.x) * 0.006; aPhi = clamp(aPhi - (e.clientY - arrast.y) * 0.005, 0.8, 1.47); arrast = { x: e.clientX, y: e.clientY }; });
   dom.addEventListener('pointerup', () => { arrast = null; });
-  dom.addEventListener('wheel', e => { e.preventDefault(); aRaio = clamp(aRaio + Math.sign(e.deltaY) * 1.1, 7, 26); auto = false; ultimoToque = performance.now(); }, { passive: false });
+  dom.addEventListener('wheel', e => { e.preventDefault(); aRaio = clamp(aRaio + Math.sign(e.deltaY) * 1.1, 6.5, 22); auto = false; ultimoToque = performance.now(); }, { passive: false });
   let pinca = 0;
-  dom.addEventListener('touchmove', e => { if (e.touches.length === 2) { const dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY, d = Math.hypot(dx, dy); if (pinca) aRaio = clamp(aRaio + (pinca - d) * 0.03, 7, 26); pinca = d; auto = false; ultimoToque = performance.now(); } }, { passive: true });
+  dom.addEventListener('touchmove', e => { if (e.touches.length === 2) { const dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY, d = Math.hypot(dx, dy); if (pinca) aRaio = clamp(aRaio + (pinca - d) * 0.03, 6.5, 22); pinca = d; auto = false; ultimoToque = performance.now(); } }, { passive: true });
   dom.addEventListener('touchend', () => { pinca = 0; });
 
   /* ---------- dados reais ---------- */
